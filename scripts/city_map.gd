@@ -11,7 +11,7 @@ var selected_landmark_key := ""
 
 const CITY_LANDMARKS := [
 	{"key": "shop", "position": Vector3(0.0, 0.0, 6.4)},
-	{"key": "restaurant", "position": Vector3(112.0, 0.0, 5.0)},
+	{"key": "restaurant", "position": Vector3(112.0, 0.0, -5.0)},
 	{"key": "employment", "position": Vector3(55.0, 0.0, -35.0)},
 	{"key": "delivery", "position": Vector3(60.0, 0.0, -33.0)},
 	{"key": "city_guide", "position": Vector3(-48, 0, 6.75)},
