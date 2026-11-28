@@ -11,8 +11,8 @@ var selected_landmark_key := ""
 
 const CITY_LANDMARKS := [
 	{"key": "shop", "position": Vector3(0.0, 0.0, 6.4)},
-	{"key": "restaurant", "position": Vector3(120.0, 0.0, -35.4)},
-	{"key": "employment", "position": Vector3(60.0, 0.0, -35.4)},
+	{"key": "restaurant", "position": Vector3(112.0, 0.0, 5.0)},
+	{"key": "employment", "position": Vector3(55.0, 0.0, -35.0)},
 	{"key": "delivery", "position": Vector3(60.0, 0.0, -33.0)},
 	{"key": "city_guide", "position": Vector3(-48, 0, 6.75)},
 	{"key": "maintenance", "position": Vector3(9, 0, 36)},
@@ -21,8 +21,8 @@ const CITY_LANDMARKS := [
 	{"key": "pyramids_camp", "position": Vector3(-105.0, 0.0, 230.0)},
 	{"key": "fuel_station", "position": Vector3(-150, 0, 57)},
 	{"key": "marina_terminal", "position": Vector3(150, 0, 57)},
-	{"key": "royal_yacht_club", "position": Vector3(150, 0, 87)},
-	{"key": "desert_lodge", "position": Vector3(80.0, 0.0, 270.0)},
+	{"key": "royal_yacht_club", "position": Vector3(150, 0, 75)},
+	{"key": "desert_lodge", "position": Vector3(-150.0, 0.0, 125.0)},
 	{"key": "mountain_temple", "position": Vector3(130, 0, 390.0)},
 	{"key": "royal_ship", "position": Vector3(-45.0, 0.0, -657.0)},
 	{"key": "beach_handball", "position": Vector3(180.0, 0.0, -430.0)}
