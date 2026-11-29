@@ -410,5 +410,96 @@
     "Ground and elevated route edges remain grade-separated except at declared endpoints.",
     "No accidental road-road overlap is accepted as a junction.",
     "Do not move approved buildings or alter the existing three rings."
-  ]
+  ],
+  "perimeter_intersection_candidates": [
+    {
+      "id": "perimeter_west_ring_r215_north",
+      "x": -205,
+      "z": -119.807,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 215,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_west_ring_r215_south",
+      "x": -205,
+      "z": 9.807000000000002,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 215,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_east_ring_r215_north",
+      "x": 205,
+      "z": -119.807,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 215,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_east_ring_r215_south",
+      "x": 205,
+      "z": 9.807000000000002,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 215,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_west_ring_r255_north",
+      "x": -205,
+      "z": -206.658,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 255,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_west_ring_r255_south",
+      "x": -205,
+      "z": 96.65799999999999,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 255,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_east_ring_r255_north",
+      "x": 205,
+      "z": -206.658,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 255,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_east_ring_r255_south",
+      "x": 205,
+      "z": 96.65799999999999,
+      "level": "ground",
+      "kind": "perimeter_ring_crossing_candidate",
+      "ring_radius_m": 255,
+      "junction_required": true
+    },
+    {
+      "id": "perimeter_north_outer_ring_overlap",
+      "x": 0,
+      "z": -310,
+      "level": "ground",
+      "kind": "north_perimeter_outer_ring_overlap_candidate",
+      "ring_radius_m": 255,
+      "junction_required": true,
+      "note": "North perimeter road centreline is 5 m beyond the outer ring's northernmost centreline; road widths create a plan-view overlap."
+    }
+  ],
+  "integration_status": {
+    "perimeter_geometry_mapped": true,
+    "perimeter_junctions_built": false,
+    "local_access_edges_integrated": false,
+    "production_meshes_changed": false,
+    "note": "These are measured plan-view candidates only. They are not connected graph nodes until the road meshes are split and explicit junction surfaces/collisions are implemented."
+  }
 }
