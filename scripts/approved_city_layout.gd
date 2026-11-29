@@ -313,7 +313,7 @@ func _build_districts() -> void:
 		["apartment_palace_1","قصر الشقق الأول",Vector3(-112, 0, 55),Vector2(18,18),18.0],
 		["apartment_palace_2","قصر الشقق الثاني",Vector3(-85, 0, 35),Vector2(18,18),18.0],
 		["apartment_palace_3","قصر الشقق الثالث",Vector3(0, 0, 88),Vector2(18,18),18.0],
-		["apartment_palace_4","قصر الشقق الرابع",Vector2(18,18),18.0],
+		["apartment_palace_4","قصر الشقق الرابع",Vector3(85, 0, 35),Vector2(18,18),18.0],
 		["cinema","السينما",Vector3(112, 0, -145),Vector2(12,10),7.0],
 		["royal_theater","المسرح الملكي",Vector3(-112, 0, -145),Vector2(13,11),9.0],
 		["stadium","الملعب الرياضي",Vector3(-55, 0, -125),Vector2(16,12),8.0],
