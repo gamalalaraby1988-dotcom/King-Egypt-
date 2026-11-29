@@ -152,6 +152,22 @@ func _run_graph_manifest_test() -> void:
 	var run_record: Dictionary = diagnostic.get("run", {})
 	_expect(str(run_record.get("result", "")) == "failure", "Latest measured geometry run remains honestly recorded as failed")
 	_expect(int(run_record.get("actual_blocking_failures", 0)) == 3, "Run record preserves the three hard clearance failures")
+
+	var blocking_geometry: Dictionary = graph.get("blocking_junction_geometry_review", {})
+	var blocking_junctions: Array = blocking_geometry.get("junctions", [])
+	_expect(str(blocking_geometry.get("status", "")) == "measured_candidate_geometry_only_not_built", "Blocking junction measurements are not misreported as built geometry")
+	_expect(blocking_junctions.size() == 3, "All three blocking ring junctions have measured candidate geometry")
+	var expected_gaps := {
+		"apartment_palace_1_front_to_R1": 8.116,
+		"royal_yacht_club_front_to_R2": 10.679,
+		"adventure_center_front_to_R2": 10.679
+	}
+	for junction in blocking_junctions:
+		var junction_id := str(junction.get("id", ""))
+		_expect(expected_gaps.has(junction_id), "Blocking junction %s has a recognized measured ID" % junction_id)
+		if expected_gaps.has(junction_id):
+			_expect(absf(float(junction.get("remaining_approach_distance_m", 0.0)) - float(expected_gaps[junction_id])) < 0.002, "Blocking junction %s retains its measured approach gap" % junction_id)
+		_expect(str(junction.get("required_design", "")).contains("shared junction surface/collision"), "Blocking junction %s requires a shared surface/collision design" % junction_id)
 	var elevated_edges := 0
 	for edge in edges:
 		if str(edge.get("level", "")) == "elevated_route":
