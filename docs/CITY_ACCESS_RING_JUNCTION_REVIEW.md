@@ -218,3 +218,29 @@ The emitted overlap inventory identifies several different geometric situations 
 3. **Ring-edge contacts needing junction review:** the three strict dual-gate failures plus FuelStationAccessSpur, WestAdventureAccess, AdventureCenterEntranceWalk, RoyalBeachClubEntranceWalk, WaterCityEntranceWalk, DailyArcadeEntranceWalk, NorthDistrictAccess_RowNorth, PoliceServiceAccess/PoliceEntranceTurn/PoliceFrontWalk, CourthouseServiceAccess/CourthouseEntranceTurn/CourthouseFrontWalk, FireFrontWalk, TrainFrontWalk, and the beach-handball promenade/apron links. Several touch more than one adjacent ring segment because the current circular roads are tangent-oriented expanded boxes.
 
 No production geometry was changed by this audit. This inventory is a classification aid only: no overlap has been declared acceptable, and no test exception has been added. A proper fix must replace overlapping boxes at each approved junction with continuous shared road geometry and a non-duplicated collision surface, then rerun the entire clearance test.
+
+
+## Implemented shared junctions and successful Godot validation
+
+The three blocking dual-gate/ring conflicts have now been replaced by real shared road surfaces in production code.
+
+| Junction | Ring segments consolidated | Approach |
+|---|---|---|
+| Apartment Palace 1 → R1 | R1/S12 | Front 8m approach extended to the ring centreline |
+| Royal Yacht Club → R2 | R2/S4 and R2/S5 | Front 8m approach extended to the ring centreline |
+| Adventure Center → R2 | R2/S12 and R2/S13 | Front 8m approach extended to the ring centreline |
+
+Implementation details:
+- Each road junction is the polygon union of the affected ring-segment footprints and the extended approach.
+- Each union is triangulated into one road mesh and one `StaticBody3D` carrying a `ConcavePolygonShape3D`.
+- The original access-road mesh/collision and the replaced ring-segment meshes/collisions are removed only after the shared surface and collision have been created successfully.
+- The 3 ring radii, 10m ring width, 8m approach width, and approved building positions remain unchanged.
+- The three patches are checked by the production clearance test for presence, collision shape, triangulated faces, and removal of the source boxes.
+
+The survival race checkpoints were also moved from the retired straight internal street to five positions on the approved inner circular road. Client and authoritative-server checkpoint coordinates are now aligned.
+
+### Validation result
+
+Godot workflow run `46313670761` on commit `9fd8c715817920ca54496b1eb460e064088e8af8` completed successfully. The dual-gate access test, city geometry clearance test, expanded-city contract test, city-adventure contract test, headless main-scene startup, and production-scene render capture passed.
+
+The updated full-access diagnostic now reports 98 tagged local access roads, with 8 access/building contacts, 23 access/ring contacts, and 23 access/access contacts. These are still review items, not approved overlaps. The three original blocking dual-gate/ring failures are no longer present, and no blanket whitelist was added.
