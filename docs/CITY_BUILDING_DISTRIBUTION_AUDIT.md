@@ -160,3 +160,21 @@ For each candidate, record:
 5. SAT/mesh clearance result and a production-scene screenshot.
 
 A candidate is rejected if its remaining polygon is narrower than the building footprint plus the required clearance, or if its access route cannot join the road network at a named junction. Do not shrink an approved building template or narrow an approved road to force a fit.
+
+
+## 11. First-pass outer-band plot candidates (not approved for production)
+
+For reproducible screening, the six sector midlines are sampled at radius 235 m from the ring centre (0, -55). These are **test centres only**, not construction approvals:
+
+| Sector angle | Candidate centre (X, Z) | Initial disposition |
+|---:|---:|---|
+| 30° | (203.5, 62.5) | Candidate for exact scene test |
+| 90° | (0, 180) | Candidate for exact scene test |
+| 150° | (-203.5, 62.5) | Candidate for exact scene test |
+| 210° | (-203.5, -172.5) | Candidate for exact scene test |
+| 270° | (0, -290) | Landmark-sensitive; test against pyramid/Sphinx geometry |
+| 330° | (203.5, -172.5) | Exclude from first pass: logistics compound and its access apron occupy this sector |
+
+A useful first reusable template to test is a 16 m tangential × 18 m radial building, oriented so its front and rear gates face the two neighbouring circular roads. At radius 235 m this leaves nominal 9 m from each building face to the nearest paved ring edge; a 6 m access strip from each gate would nominally reach the ring edge. This arithmetic is only a layout hypothesis: it does not prove a connected junction, safe turning apron, collision clearance, or a clear plot.
+
+The four candidate centres at 30°, 90°, 150°, and 210° must each be checked against the complete production scene, including all 26 buildings, the full local-access inventory, the 97 remaining ring/radial segments, the five existing shared road-junction surfaces, logistics and landmark meshes/collisions, and any other tagged world geometry. The 270° north sector requires explicit landmark clearance before it can be considered. No building has been placed and no production geometry has been changed by this audit.
