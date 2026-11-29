@@ -29,7 +29,7 @@ func _run_market_dual_gate_test() -> void:
 	var rear_anchor := building.get_node_or_null("RearActivityEntranceAnchor") as Node3D
 	var front_mission := scene.get_node_or_null("Functional_المتجر") as Node3D
 	var shop_owner: Node3D = null
-	for candidate in scene.get_nodes_in_group("city_service_staff"):
+	for candidate in get_tree().get_nodes_in_group("city_service_staff"):
 		if is_instance_valid(candidate) and candidate.has_method("is_shop_owner") and candidate.is_shop_owner():
 			shop_owner = candidate as Node3D
 			break
