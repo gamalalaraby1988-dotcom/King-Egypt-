@@ -292,8 +292,8 @@ func _build_districts() -> void:
 		["train_station","محطة القطار",Vector3(145, 0, 10.0),Vector2(13,9),7.0],
 				["royal_yacht_club","النادي الشاطئي الملكي",Vector3(150, 0, 75),Vector2(13,9),7.0],
 		["adventure_center","مركز المغامرات",Vector3(-150, 0, 75),Vector2(11,9),7.0],
-		["desert_lodge","نزل المخيم الصحراوي الملكي",Vector3(-150, 0, 112.50),Vector2(12,10),6.0],
-		["mountain_temple","المعبد الملكي أعلى الجبل",Vector3(150, 0, 112.50),Vector2(13,11),10.0]
+		["desert_lodge","نزل المخيم الصحراوي الملكي",Vector3(-125, 0, 95),Vector2(12,10),6.0],
+		["mountain_temple","المعبد الملكي أعلى الجبل",Vector3(125, 0, 95),Vector2(13,11),10.0]
 	]
 	for i in range(entries.size()):
 		var e: Array = entries[i]
