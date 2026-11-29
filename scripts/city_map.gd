@@ -23,7 +23,7 @@ const CITY_LANDMARKS := [
 	{"key": "marina_terminal", "position": Vector3(150, 0, 57)},
 	{"key": "royal_yacht_club", "position": Vector3(150, 0, 75)},
 	{"key": "desert_lodge", "position": Vector3(-125.0, 0.0, 95.0)},
-	{"key": "mountain_temple", "position": Vector3(130, 0, 390.0)},
+	{"key": "mountain_temple", "position": Vector3(125.0, 0.0, 95.0)},
 	{"key": "royal_ship", "position": Vector3(-45.0, 0.0, -657.0)},
 	{"key": "beach_handball", "position": Vector3(180.0, 0.0, -430.0)}
 ]
