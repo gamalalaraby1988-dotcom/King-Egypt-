@@ -59,6 +59,7 @@ func _ready() -> void:
 		_create_circular_city_transport_network()
 		_create_approved_city_layout()
 		_build_approved_road_junctions()
+		_build_connected_access_chains()
 		_create_city_signage()
 		var local_player := get_node_or_null("Player")
 		if is_instance_valid(local_player):
@@ -73,6 +74,7 @@ func _ready() -> void:
 	_create_circular_city_transport_network()
 	_create_approved_city_layout()
 	_build_approved_road_junctions()
+	_build_connected_access_chains()
 	_create_city_signage()
 	_create_mobile_hud()
 	var initial_player := get_node_or_null("Player") as CharacterBody3D
@@ -192,6 +194,55 @@ func _build_approved_road_junctions() -> void:
 			source_ring_meshes[index].free()
 			source_ring_bodies[index].free()
 		print("Built shared road junction: %s" % str(spec["id"]))
+
+
+
+func _build_connected_access_chains() -> void:
+	var layout := get_node_or_null("ApprovedCityLayout") as Node3D
+	if layout == null:
+		push_error("Connected access-chain builder requires ApprovedCityLayout.")
+		return
+	var chains := [
+		{"id": "police_access_chain", "segments": ["PoliceServiceAccess", "PoliceEntranceTurn", "PoliceFrontWalk"]},
+		{"id": "courthouse_access_chain", "segments": ["CourthouseServiceAccess", "CourthouseEntranceTurn", "CourthouseFrontWalk"]}
+	]
+	for chain in chains:
+		var merged: Array[PackedVector2Array] = []
+		var source_meshes: Array[MeshInstance3D] = []
+		var source_bodies: Array[Node] = []
+		var valid := true
+		for segment_name_variant in chain["segments"]:
+			var segment_name := str(segment_name_variant)
+			var road := layout.get_node_or_null(segment_name) as MeshInstance3D
+			var body := layout.get_node_or_null(segment_name + "WalkCollision")
+			if road == null or body == null or not (road.mesh is BoxMesh):
+				valid = false
+				push_error("Connected access chain source missing: " + segment_name)
+				break
+			var road_box := road.mesh as BoxMesh
+			var road_polygon := _road_rectangle_polygon(Vector2(road.global_position.x, road.global_position.z), road_box.size.x, road_box.size.z, road.global_rotation.y)
+			if merged.is_empty():
+				merged.append(road_polygon)
+			else:
+				var combined := Geometry2D.merge_polygons(merged[0], road_polygon)
+				if combined.size() != 1:
+					valid = false
+					push_error("Access chain does not form one continuous polygon: " + str(chain["id"]))
+					break
+				merged = combined
+			source_meshes.append(road)
+			source_bodies.append(body)
+		if not valid or merged.size() != 1 or Geometry2D.triangulate_polygon(merged[0]).is_empty():
+			continue
+		var patch := _create_road_junction_surface(str(chain["id"]), merged[0], 0.12)
+		if patch == null:
+			push_error("Could not create shared access-chain surface: " + str(chain["id"]))
+			continue
+		patch.set_meta("junction_kind", "local_access_chain")
+		for index in range(source_meshes.size()):
+			source_meshes[index].free()
+			source_bodies[index].free()
+		print("Built shared access chain: %s" % str(chain["id"]))
 
 
 func _road_rectangle_polygon(center: Vector2, width: float, length: float, yaw: float) -> PackedVector2Array:
