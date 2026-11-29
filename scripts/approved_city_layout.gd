@@ -1402,7 +1402,7 @@ func _add_static_box_collision(parent: Node3D, label: String, size: Vector3, at:
 
 func _build_access_roads_and_parking() -> void:
 	# A short connector links the royal square to the internal street grid.
-	_box(self, "RoyalSquareSouthConnector", Vector3(5.0, 0.08, 12.0), Vector3(0, 0.01, -21.0), DARK)
+	_box(self, "RoyalSquareSouthConnector", Vector3(8.0, 0.08, 12.0), Vector3(0, 0.01, -21.0), DARK)
 	# Small parking courts sit beside the service edge, outside building footprints and the main carriageways.
 	for side in [-1.0, 1.0]:
 		# Keep each court in the narrow clear strip between the outer service buildings and perimeter road.
@@ -1413,20 +1413,20 @@ func _build_access_roads_and_parking() -> void:
 			_box(parking, "ParkingBayLine", Vector3(0.12, 0.025, 4.8), Vector3(-3.6 + float(slot) * 3.6, 0.06, 0), IVORY)
 	# Dedicated access spurs connect the perimeter roads to service destinations.
 	# Fuel station: the west spur opens directly into the outdoor forecourt.
-	_path_segment(self, "FuelStationAccessSpur", Vector3(-190.00, 0.12, 57.00), Vector3(-171.00, 0.12, 57.00), 4.2, DARK)
+	_path_segment(self, "FuelStationAccessSpur", Vector3(-190.00, 0.12, 57.00), Vector3(-171.00, 0.12, 57.00),  8.0, DARK)
 	# Move the west parking court away from the fuel forecourt; preserve the east parking court.
 	# Desert lodge and adventure district pedestrian access.
-	_path_segment(self, "WestAdventureAccess_01", Vector3(-190.00, 0.12, 87.00), Vector3(-168.00, 0.12, 87.00), 3.6, SAND)
-	_path_segment(self, "WestAdventureAccess_02", Vector3(-168.00, 0.12, 87.00), Vector3(-168.00, 0.12, 112.50), 3.6, SAND)
-	_path_segment(self, "AdventureCenterEntranceWalk", Vector3(-168.00, 0.12, 93.75), Vector3(-150.00, 0.12, 93.90), 3.0, SAND)
-	_path_segment(self, "DesertLodgeEntranceWalk", Vector3(-168.00, 0.12, 112.50), Vector3(-150.00, 0.12, 121.05), 3.0, SAND)
+	_path_segment(self, "WestAdventureAccess_01", Vector3(-190.00, 0.12, 87.00), Vector3(-168.00, 0.12, 87.00),  8.0, SAND)
+	_path_segment(self, "WestAdventureAccess_02", Vector3(-168.00, 0.12, 87.00), Vector3(-168.00, 0.12, 112.50),  8.0, SAND)
+	_path_segment(self, "AdventureCenterEntranceWalk", Vector3(-168.00, 0.12, 93.75), Vector3(-150.00, 0.12, 93.90),  8.0, SAND)
+	_path_segment(self, "DesertLodgeEntranceWalk", Vector3(-168.00, 0.12, 112.50), Vector3(-150.00, 0.12, 121.05),  8.0, SAND)
 	# The former yacht-club building is now the Royal Beach Club; no marina terminal remains.
-	_path_segment(self, "RoyalBeachClubEntranceWalk", Vector3(168.00, 0.12, 93.00), Vector3(150.00, 0.12, 93.90), 3.0, SAND)
+	_path_segment(self, "RoyalBeachClubEntranceWalk", Vector3(168.00, 0.12, 93.00), Vector3(150.00, 0.12, 93.90),  8.0, SAND)
 	# Beach handball access stays on dry land east of the expanded open sea.
-	_path_segment(self, "BeachHandballPromenadeConnector", Vector3(144.00, 0.12, 114.00), Vector3(144.00, 0.12, 159.00), 3.6, SAND)
-	_path_segment(self, "BeachHandballApronEntry", Vector3(144.00, 0.12, 159.00), Vector3(180.00, 0.12, 168.00), 3.6, SAND)
+	_path_segment(self, "BeachHandballPromenadeConnector", Vector3(144.00, 0.12, 114.00), Vector3(144.00, 0.12, 159.00),  8.0, SAND)
+	_path_segment(self, "BeachHandballApronEntry", Vector3(144.00, 0.12, 159.00), Vector3(180.00, 0.12, 168.00),  8.0, SAND)
 	# Temple approach branches from the mountain trail without moving the temple or summit.
-	_path_segment(self, "MountainTempleEntranceWalk", Vector3(166.00, 0.12, 102.00), Vector3(150.00, 0.12, 121.05), 3.2, SAND)
+	_path_segment(self, "MountainTempleEntranceWalk", Vector3(166.00, 0.12, 102.00), Vector3(150.00, 0.12, 121.05),  8.0, SAND)
 	# Short, collision-backed approaches connect visible entrances to the nearest public walk.
 	var entrance_walks := [
 		["RoyalPalaceEntranceWalk", Vector3(0.00, 0.12, -104.70), Vector3(0.00, 0.12, -87.75)],
@@ -1449,23 +1449,23 @@ func _build_access_roads_and_parking() -> void:
 		["DailyArcadeEntranceWalk", Vector3(70.00, 0.12, -214.65), Vector3(70.00, 0.12, -207.00)]
 	]
 	for walk in entrance_walks:
-		_path_segment(self, str(walk[0]), walk[1], walk[2], 2.6, SAND)
+		_path_segment(self, str(walk[0]), walk[1], walk[2], 8.0, SAND)
 	# Shared northern access spine connects both relocated building rows to the north perimeter road.
-	_path_segment(self, "NorthDistrictAccess_RowSouth", Vector3(-104.00, 0.12, -157.50), Vector3(104.00, 0.12, -157.50), 3.6, SAND)
-	_path_segment(self, "NorthDistrictAccess_RowNorth", Vector3(-104.00, 0.12, -202.50), Vector3(104.00, 0.12, -202.50), 3.6, SAND)
-	_path_segment(self, "NorthDistrictAccess_Spine", Vector3(0.00, 0.12, -202.50), Vector3(0.00, 0.12, -147.00), 3.6, SAND)
-	_path_segment(self, "PoliceServiceAccess", Vector3(-190.00, 0.12, -7.50), Vector3(-168.00, 0.12, -7.50), 3.2, SAND)
-	_path_segment(self, "PoliceEntranceTurn", Vector3(-168.00, 0.12, -7.50), Vector3(-168.00, 0.12, 1.35), 3.2, SAND)
-	_path_segment(self, "PoliceFrontWalk", Vector3(-168.00, 0.12, 1.35), Vector3(-150.00, 0.12, 1.35), 3.2, SAND)
-	_path_segment(self, "CourthouseServiceAccess", Vector3(190.00, 0.12, -7.50), Vector3(168.00, 0.12, -7.50), 3.2, SAND)
-	_path_segment(self, "CourthouseEntranceTurn", Vector3(168.00, 0.12, -7.50), Vector3(168.00, 0.12, 1.35), 3.2, SAND)
-	_path_segment(self, "CourthouseFrontWalk", Vector3(168.00, 0.12, 1.35), Vector3(150.00, 0.12, 1.35), 3.2, SAND)
-	_path_segment(self, "FireServiceAccess", Vector3(-190.00, 0.12, 22.50), Vector3(-168.00, 0.12, 22.50), 3.2, SAND)
-	_path_segment(self, "FireEntranceTurn", Vector3(-168.00, 0.12, 22.50), Vector3(-168.00, 0.12, 31.35), 3.2, SAND)
-	_path_segment(self, "FireFrontWalk", Vector3(-168.00, 0.12, 31.35), Vector3(-150.00, 0.12, 31.35), 3.2, SAND)
-	_path_segment(self, "TrainServiceAccess", Vector3(190.00, 0.12, 22.50), Vector3(168.00, 0.12, 22.50), 3.2, SAND)
-	_path_segment(self, "TrainEntranceTurn", Vector3(168.00, 0.12, 22.50), Vector3(168.00, 0.12, 31.35), 3.2, SAND)
-	_path_segment(self, "TrainFrontWalk", Vector3(168.00, 0.12, 31.35), Vector3(150.00, 0.12, 31.35), 3.2, SAND)
+	_path_segment(self, "NorthDistrictAccess_RowSouth", Vector3(-104.00, 0.12, -157.50), Vector3(104.00, 0.12, -157.50),  8.0, SAND)
+	_path_segment(self, "NorthDistrictAccess_RowNorth", Vector3(-104.00, 0.12, -202.50), Vector3(104.00, 0.12, -202.50),  8.0, SAND)
+	_path_segment(self, "NorthDistrictAccess_Spine", Vector3(0.00, 0.12, -202.50), Vector3(0.00, 0.12, -147.00),  8.0, SAND)
+	_path_segment(self, "PoliceServiceAccess", Vector3(-190.00, 0.12, -7.50), Vector3(-168.00, 0.12, -7.50),  8.0, SAND)
+	_path_segment(self, "PoliceEntranceTurn", Vector3(-168.00, 0.12, -7.50), Vector3(-168.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "PoliceFrontWalk", Vector3(-168.00, 0.12, 1.35), Vector3(-150.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "CourthouseServiceAccess", Vector3(190.00, 0.12, -7.50), Vector3(168.00, 0.12, -7.50),  8.0, SAND)
+	_path_segment(self, "CourthouseEntranceTurn", Vector3(168.00, 0.12, -7.50), Vector3(168.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "CourthouseFrontWalk", Vector3(168.00, 0.12, 1.35), Vector3(150.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "FireServiceAccess", Vector3(-190.00, 0.12, 22.50), Vector3(-168.00, 0.12, 22.50),  8.0, SAND)
+	_path_segment(self, "FireEntranceTurn", Vector3(-168.00, 0.12, 22.50), Vector3(-168.00, 0.12, 31.35),  8.0, SAND)
+	_path_segment(self, "FireFrontWalk", Vector3(-168.00, 0.12, 31.35), Vector3(-150.00, 0.12, 31.35),  8.0, SAND)
+	_path_segment(self, "TrainServiceAccess", Vector3(190.00, 0.12, 22.50), Vector3(168.00, 0.12, 22.50),  8.0, SAND)
+	_path_segment(self, "TrainEntranceTurn", Vector3(168.00, 0.12, 22.50), Vector3(168.00, 0.12, 31.35),  8.0, SAND)
+	_path_segment(self, "TrainFrontWalk", Vector3(168.00, 0.12, 31.35), Vector3(150.00, 0.12, 31.35),  8.0, SAND)
 	# Green buffers line the outer edges while keeping sidewalks, parking courts, and entrances clear.
 	for side in [-1.0, 1.0]:
 		for z in [-65.0, -35.0, -5.0, 55.0]:
