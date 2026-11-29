@@ -2464,7 +2464,10 @@
       "clearance_review": "tight_review_required",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "junction_group_id": "police_west_compound_ring_crossing",
+      "review_status": "compound_overlap_cluster",
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
     },
     {
       "id": "PoliceEntranceTurn_ring_175_8",
@@ -2482,7 +2485,10 @@
       "clearance_review": "tight_review_required",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "junction_group_id": "police_west_compound_ring_crossing",
+      "review_status": "compound_overlap_cluster",
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
     },
     {
       "id": "PoliceFrontWalk_ring_175_9",
@@ -2500,7 +2506,10 @@
       "clearance_review": "tight_review_required",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "junction_group_id": "police_west_compound_ring_crossing",
+      "review_status": "compound_overlap_cluster",
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
     },
     {
       "id": "CourthouseServiceAccess_ring_175_10",
@@ -2518,7 +2527,10 @@
       "clearance_review": "tight_review_required",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "junction_group_id": "courthouse_east_compound_ring_crossing",
+      "review_status": "compound_overlap_cluster",
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
     },
     {
       "id": "CourthouseEntranceTurn_ring_175_11",
@@ -2536,7 +2548,10 @@
       "clearance_review": "tight_review_required",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "junction_group_id": "courthouse_east_compound_ring_crossing",
+      "review_status": "compound_overlap_cluster",
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
     },
     {
       "id": "CourthouseFrontWalk_ring_175_12",
@@ -2554,7 +2569,10 @@
       "clearance_review": "tight_review_required",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "junction_group_id": "courthouse_east_compound_ring_crossing",
+      "review_status": "compound_overlap_cluster",
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
     },
     {
       "id": "FireFrontWalk_ring_175_13",
@@ -2602,7 +2620,62 @@
     "junction_geometry_built": false,
     "production_meshes_changed": false,
     "note": "Candidates are exact centerline intersections between source-verified access segments and the three circular ring centerlines (center 0,-55; radii 175,215,255). They are not approved junction meshes. Several police/courthouse approach segments form continuous chains and may share one junction; clearance is point-to-building-footprint only and does not replace swept-width SAT or road-road overlap validation.",
-    "radial_connector_width_m": 9
+    "radial_connector_width_m": 9,
+    "compound_review": {
+      "reviewed_groups": 2,
+      "reviewed_candidates": 6,
+      "police_group_segments": [
+        "PoliceServiceAccess",
+        "PoliceEntranceTurn",
+        "PoliceFrontWalk"
+      ],
+      "courthouse_group_segments": [
+        "CourthouseServiceAccess",
+        "CourthouseEntranceTurn",
+        "CourthouseFrontWalk"
+      ],
+      "computed_ring_centerline_crossings": {
+        "police": [
+          {
+            "segment": "PoliceServiceAccess",
+            "x": -168.4302526270147,
+            "z": -7.5
+          },
+          {
+            "segment": "PoliceEntranceTurn",
+            "x": -168,
+            "z": -6
+          },
+          {
+            "segment": "PoliceFrontWalk",
+            "x": -165.67944199568032,
+            "z": 1.35
+          }
+        ],
+        "courthouse": [
+          {
+            "segment": "CourthouseServiceAccess",
+            "x": 168.4302526270147,
+            "z": -7.5
+          },
+          {
+            "segment": "CourthouseEntranceTurn",
+            "x": 168,
+            "z": -6
+          },
+          {
+            "segment": "CourthouseFrontWalk",
+            "x": 165.67944199568032,
+            "z": 1.35
+          }
+        ]
+      },
+      "road_width_m": 8,
+      "ring_width_m": 10,
+      "production_meshes_changed": false,
+      "junctions_built": false,
+      "decision": "Treat each side as one compound overlap cluster requiring a single coordinated road-surface and collision redesign, not three independent junctions."
+    }
   },
   "road_width_policy": {
     "ring_roads_m": 10,
