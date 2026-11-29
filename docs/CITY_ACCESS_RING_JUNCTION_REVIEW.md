@@ -156,3 +156,28 @@ Eight contacts were reported at the supermarket, market, employment centre, roya
 - Diagnostic inventory: 101 tagged access-road segments; 8 building contacts, 34 ring contacts, 23 access/access contacts.
 
 No production road geometry or building placement was changed during this classification step. The road graph records every reported pair and its current review status. Next implementation must resolve the three blockers first, then design consolidated junction nodes for the remaining candidate contacts.
+
+
+## Measured geometry for the three blocking approaches
+
+Using the source-defined building centres, the current front approach endpoints, and the ring centre `(0, -55)`, the following points were calculated on the circular-road centreline:
+
+| Approach | Ring segment | Current approach end (x,z) | Ring centreline point (x,z) | Remaining approach |
+|---|---|---:|---:|---:|
+| Apartment Palace 1 | R1/S12, radius 175m | (-112, 71.35) | (-112, 79.466) | 8.116m |
+| Royal Yacht Club | R2/S4, radius 215m | (150, 88.35) | (150, 99.029) | 10.679m |
+| Adventure Center | R2/S13, radius 215m | (-150, 88.35) | (-150, 99.029) | 10.679m |
+
+These are measured candidate centreline connection points, not permission to leave intersecting road boxes in place. The current access approaches stop short of the ring centreline, while their finite widths create the SAT conflicts reported by Godot.
+
+### Required construction method
+
+For each of these three locations:
+1. Keep the approved building position, ring radius, and 10m ring width unchanged.
+2. Extend the access approach to the calculated junction point.
+3. Split the affected circular segment around the junction opening so the ring surface remains continuous on both sides.
+4. Replace the overlapping road-box area with one shared, flush junction surface and a deliberately designed collision arrangement; do not leave duplicate coincident collision bodies.
+5. Confirm the approach joins the ring physically and visually, and that no road or collision crosses a building.
+6. Re-run the full geometry clearance test and the Godot headless workflow.
+
+The exact candidate coordinates and remaining approach lengths are also stored in `blocking_junction_geometry_review` in the graph manifest. No production mesh or collision was changed by this measurement step.
