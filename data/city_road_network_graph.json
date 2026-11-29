@@ -2356,7 +2356,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 29.112,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 25.112,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "AdventureCenterEntranceWalk_ring_215_2",
@@ -2374,7 +2382,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 12.857,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 8.857,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "RoyalBeachClubEntranceWalk_ring_215_3",
@@ -2392,7 +2408,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 12.633,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 8.633,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "BeachHandballPromenadeConnector_ring_255_4",
@@ -2410,7 +2434,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 54.57,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 50.57,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "NorthDistrictAccess_RowNorth_ring_175_5",
@@ -2428,7 +2460,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 52.429,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 48.429,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "NorthDistrictAccess_RowNorth_ring_175_6",
@@ -2446,7 +2486,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 52.429,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 48.429,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "PoliceServiceAccess_ring_175_7",
@@ -2467,7 +2515,21 @@
       "production_meshes_changed": false,
       "junction_group_id": "police_west_compound_ring_crossing",
       "review_status": "compound_overlap_cluster",
-      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate.",
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 11.43,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 7.43,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      },
+      "building_threshold_review": {
+        "building_id": "police_station",
+        "issue": "front-walk swept width enters the building footprint at the centered doorway threshold",
+        "treatment": "requires explicit door-opening corridor and collision-shell validation",
+        "waived": false
+      }
     },
     {
       "id": "PoliceEntranceTurn_ring_175_8",
@@ -2488,7 +2550,21 @@
       "production_meshes_changed": false,
       "junction_group_id": "police_west_compound_ring_crossing",
       "review_status": "compound_overlap_cluster",
-      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate.",
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 11,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 7,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      },
+      "building_threshold_review": {
+        "building_id": "police_station",
+        "issue": "front-walk swept width enters the building footprint at the centered doorway threshold",
+        "treatment": "requires explicit door-opening corridor and collision-shell validation",
+        "waived": false
+      }
     },
     {
       "id": "PoliceFrontWalk_ring_175_9",
@@ -2509,7 +2585,21 @@
       "production_meshes_changed": false,
       "junction_group_id": "police_west_compound_ring_crossing",
       "review_status": "compound_overlap_cluster",
-      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate.",
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 9.135,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 5.135,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      },
+      "building_threshold_review": {
+        "building_id": "police_station",
+        "issue": "front-walk swept width enters the building footprint at the centered doorway threshold",
+        "treatment": "requires explicit door-opening corridor and collision-shell validation",
+        "waived": false
+      }
     },
     {
       "id": "CourthouseServiceAccess_ring_175_10",
@@ -2530,7 +2620,21 @@
       "production_meshes_changed": false,
       "junction_group_id": "courthouse_east_compound_ring_crossing",
       "review_status": "compound_overlap_cluster",
-      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate.",
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 11.43,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 7.43,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      },
+      "building_threshold_review": {
+        "building_id": "courthouse",
+        "issue": "front-walk swept width enters the building footprint at the centered doorway threshold",
+        "treatment": "requires explicit door-opening corridor and collision-shell validation",
+        "waived": false
+      }
     },
     {
       "id": "CourthouseEntranceTurn_ring_175_11",
@@ -2551,7 +2655,21 @@
       "production_meshes_changed": false,
       "junction_group_id": "courthouse_east_compound_ring_crossing",
       "review_status": "compound_overlap_cluster",
-      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate.",
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 11,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 7,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      },
+      "building_threshold_review": {
+        "building_id": "courthouse",
+        "issue": "front-walk swept width enters the building footprint at the centered doorway threshold",
+        "treatment": "requires explicit door-opening corridor and collision-shell validation",
+        "waived": false
+      }
     },
     {
       "id": "CourthouseFrontWalk_ring_175_12",
@@ -2572,7 +2690,21 @@
       "production_meshes_changed": false,
       "junction_group_id": "courthouse_east_compound_ring_crossing",
       "review_status": "compound_overlap_cluster",
-      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate."
+      "review_note": "This segment is one part of a continuous three-segment access chain. Its 8m swept width overlaps the 10m ring at a tightly clustered multi-crossing zone; do not build an isolated junction mesh for this candidate.",
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 9.135,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 5.135,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      },
+      "building_threshold_review": {
+        "building_id": "courthouse",
+        "issue": "front-walk swept width enters the building footprint at the centered doorway threshold",
+        "treatment": "requires explicit door-opening corridor and collision-shell validation",
+        "waived": false
+      }
     },
     {
       "id": "FireFrontWalk_ring_175_13",
@@ -2590,7 +2722,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 20.253,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 16.253,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     },
     {
       "id": "TrainFrontWalk_ring_175_14",
@@ -2608,7 +2748,15 @@
       "clearance_review": "preliminary_clearance_only",
       "junction_required": true,
       "junction_built": false,
-      "production_meshes_changed": false
+      "production_meshes_changed": false,
+      "crossing_point_width_screening": {
+        "centerline_to_nearest_building_m": 19.616,
+        "access_half_width_m": 4,
+        "residual_at_crossing_point_m": 15.616,
+        "method": "crossing-point clearance minus half access width",
+        "scope": "screening_only_not_full_swept_path_or_SAT_test",
+        "status": "not_yet_passed"
+      }
     }
   ],
   "access_ring_intersection_summary": {
@@ -2675,6 +2823,13 @@
       "production_meshes_changed": false,
       "junctions_built": false,
       "decision": "Treat each side as one compound overlap cluster requiring a single coordinated road-surface and collision redesign, not three independent junctions."
+    },
+    "width_screening": {
+      "method": "subtract half of the 8 m access width from the recorded crossing-point centreline-to-footprint clearance",
+      "candidate_count": 14,
+      "all_candidates_status": "screening_only_not_full_swept_path_or_SAT_test",
+      "minimum_residual_at_crossing_point_m": 5.135,
+      "note": "This conservative point screen does not establish clearance along the full segment, adjacent roads, ring swept area, or doorway collision geometry. No junction is approved or marked built."
     }
   },
   "road_width_policy": {
