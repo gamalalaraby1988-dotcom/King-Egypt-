@@ -13,6 +13,7 @@ const DARK := Color(0.12, 0.16, 0.17)
 func _ready() -> void:
 	name = "ApprovedCityLayout"
 	_build_districts()
+	_build_industrial_logistics_compound()
 	_build_main_street_wall_ads()
 	_build_nile_waterfront()
 	_build_royal_sea_bridge()
@@ -300,6 +301,119 @@ func _build_districts() -> void:
 		var accent := GOLD if i < 3 or i == 0 else (TEAL if i % 3 == 0 else SAND)
 		_building(self, str(e[0]), str(e[1]), e[2], e[3], float(e[4]), accent)
 	_build_open_fuel_station()
+
+
+func _build_industrial_logistics_compound() -> void:
+	# Compact logistics yard in the open north-eastern outer block.
+	# It stays inside the outer ring and clear of the radial shortcut roads.
+	var yard := Node3D.new()
+	yard.name = "RoyalIndustrialLogisticsCompound"
+	yard.position = Vector3(185.0, 0.0, -170.0)
+	yard.add_to_group("city_world_geometry")
+	yard.add_to_group("approved_city_buildings")
+	add_child(yard)
+
+	# A continuous paved, collision-backed yard supports walking and vehicle movement.
+	_box(yard, "LogisticsYardPavement", Vector3(42.0, 0.16, 32.0), Vector3(0.0, -0.08, 0.0), Color(0.25, 0.28, 0.29))
+	_add_static_box_collision(yard, "LogisticsYardWalkable", Vector3(42.0, 0.16, 32.0), Vector3(0.0, -0.08, 0.0))
+
+	# Perimeter fence with a wide vehicle gate on the south-facing entrance.
+	var fence_color := Color(0.34, 0.39, 0.40)
+	_box(yard, "SecurityFenceNorth", Vector3(44.0, 2.5, 0.22), Vector3(0.0, 1.25, -16.0), fence_color)
+	_box(yard, "SecurityFenceWest", Vector3(0.22, 2.5, 32.0), Vector3(-22.0, 1.25, 0.0), fence_color)
+	_box(yard, "SecurityFenceEast", Vector3(0.22, 2.5, 32.0), Vector3(22.0, 1.25, 0.0), fence_color)
+	_box(yard, "SecurityFenceSouthWest", Vector3(16.0, 2.5, 0.22), Vector3(-14.0, 1.25, 16.0), fence_color)
+	_box(yard, "SecurityFenceSouthEast", Vector3(16.0, 2.5, 0.22), Vector3(14.0, 1.25, 16.0), fence_color)
+	for gate_side in [-1.0, 1.0]:
+		_box(yard, "GateStonePost", Vector3(0.8, 3.2, 0.8), Vector3(gate_side * 5.0, 1.6, 16.0), SAND)
+		_box(yard, "GateGoldCap", Vector3(1.05, 0.22, 1.05), Vector3(gate_side * 5.0, 3.25, 16.0), GOLD)
+	_box(yard, "SlidingSecurityGate", Vector3(8.8, 2.1, 0.16), Vector3(0.0, 1.05, 16.0), DARK)
+	_box(yard, "GateGoldStripe", Vector3(8.8, 0.12, 0.2), Vector3(0.0, 1.8, 16.0), GOLD)
+
+	# Reuse the approved facade-building generator for a compact administration office.
+	_building(yard, "logistics_admin_office", "إدارة الشحن", Vector3(-14.0, 0.0, -7.0), Vector2(8.0, 7.0), 5.5, TEAL)
+
+	# Two-bay warehouse/hangar with a broad shutter facade and lightweight collision shell.
+	var hangar := Node3D.new()
+	hangar.name = "CargoWarehouseHangar"
+	hangar.position = Vector3(7.0, 0.0, -7.0)
+	hangar.add_to_group("approved_city_buildings")
+	yard.add_child(hangar)
+	_box(hangar, "HangarLeftWall", Vector3(0.45, 6.0, 12.0), Vector3(-9.0, 3.0, 0.0), IVORY)
+	_box(hangar, "HangarRightWall", Vector3(0.45, 6.0, 12.0), Vector3(9.0, 3.0, 0.0), IVORY)
+	_box(hangar, "HangarRearWall", Vector3(18.0, 6.0, 0.45), Vector3(0.0, 3.0, -6.0), IVORY)
+	_box(hangar, "HangarFrontLeft", Vector3(4.0, 6.0, 0.45), Vector3(-7.0, 3.0, 6.0), IVORY)
+	_box(hangar, "HangarFrontRight", Vector3(4.0, 6.0, 0.45), Vector3(7.0, 3.0, 6.0), IVORY)
+	_box(hangar, "HangarRoof", Vector3(18.5, 0.45, 12.5), Vector3(0.0, 6.15, 0.0), DARK)
+	_box(hangar, "HangarRoofGoldTrim", Vector3(18.8, 0.18, 12.8), Vector3(0.0, 5.88, 0.0), GOLD)
+	_box(hangar, "HangarCargoShutter", Vector3(9.8, 4.8, 0.18), Vector3(0.0, 2.5, 6.12), Color(0.42, 0.47, 0.49))
+	_box(hangar, "HangarSignPanel", Vector3(8.0, 0.9, 0.22), Vector3(0.0, 5.0, 6.25), DARK)
+	var hangar_sign := Label3D.new()
+	hangar_sign.name = "CargoWarehouseSign"
+	hangar_sign.text = "CARGO  •  WAREHOUSE"
+	hangar_sign.position = Vector3(0.0, 5.05, 6.4)
+	hangar_sign.font_size = 28
+	hangar_sign.pixel_size = 0.009
+	hangar_sign.modulate = Color(1.0, 0.86, 0.58)
+	hangar_sign.outline_size = 5
+	hangar.add_child(hangar_sign)
+	var hangar_body := StaticBody3D.new()
+	hangar_body.name = "HangarCollisionShell"
+	hangar.add_child(hangar_body)
+	_add_collision_box(hangar_body, "HangarRearCollision", Vector3(18.0, 6.0, 0.45), Vector3(0.0, 3.0, -6.0))
+	_add_collision_box(hangar_body, "HangarLeftCollision", Vector3(0.45, 6.0, 12.0), Vector3(-9.0, 3.0, 0.0))
+	_add_collision_box(hangar_body, "HangarRightCollision", Vector3(0.45, 6.0, 12.0), Vector3(9.0, 3.0, 0.0))
+	_add_collision_box(hangar_body, "HangarFrontLeftCollision", Vector3(4.0, 6.0, 0.45), Vector3(-7.0, 3.0, 6.0))
+	_add_collision_box(hangar_body, "HangarFrontRightCollision", Vector3(4.0, 6.0, 0.45), Vector3(7.0, 3.0, 6.0))
+
+	# Six reusable shipping-container modules in two neat rows.
+	var container_colors := [
+		Color(0.12, 0.25, 0.36), Color(0.55, 0.20, 0.15),
+		Color(0.16, 0.34, 0.27), Color(0.68, 0.43, 0.17),
+		Color(0.22, 0.29, 0.39), Color(0.48, 0.49, 0.45)
+	]
+	var container_index := 0
+	for row_index in range(2):
+		for column_index in range(3):
+			var container := Node3D.new()
+			container.name = "ShippingContainer_%02d" % (container_index + 1)
+			container.position = Vector3(-14.0 + float(column_index) * 13.0, 0.0, 5.0 + float(row_index) * 5.0)
+			yard.add_child(container)
+			var container_color: Color = container_colors[container_index]
+			_box(container, "ContainerBody", Vector3(10.0, 2.65, 2.8), Vector3(0.0, 1.325, 0.0), container_color)
+			_box(container, "ContainerTopRib", Vector3(10.0, 0.08, 2.9), Vector3(0.0, 2.68, 0.0), Color(0.72, 0.72, 0.68))
+			for rib_index in range(9):
+				var rib_x := -4.5 + float(rib_index) * 1.125
+				_box(container, "ContainerRib", Vector3(0.075, 2.45, 0.045), Vector3(rib_x, 1.325, 1.43), Color(0.78, 0.78, 0.73))
+			container_index += 1
+
+	# Marked loading lanes and a small security checkpoint make the yard readable at a glance.
+	for lane_x in [-7.0, 7.0]:
+		_box(yard, "LoadingLaneLine", Vector3(0.16, 0.035, 12.0), Vector3(lane_x, 0.02, 7.0), GOLD)
+	_box(yard, "SecurityCheckpoint", Vector3(5.0, 2.6, 2.2), Vector3(0.0, 1.3, -14.0), DARK)
+	_box(yard, "CheckpointRoof", Vector3(6.0, 0.35, 3.0), Vector3(0.0, 2.75, -14.0), GOLD)
+	var checkpoint_sign := Label3D.new()
+	checkpoint_sign.name = "SecurityCheckpointSign"
+	checkpoint_sign.text = "SECURITY"
+	checkpoint_sign.position = Vector3(0.0, 3.0, -12.4)
+	checkpoint_sign.font_size = 24
+	checkpoint_sign.pixel_size = 0.009
+	checkpoint_sign.modulate = Color(1.0, 0.88, 0.62)
+	checkpoint_sign.outline_size = 4
+	yard.add_child(checkpoint_sign)
+
+	# Clear approach apron connects the compound gate to the existing city street fabric.
+	_box(self, "LogisticsCompoundAccessApron", Vector3(8.0, 0.12, 13.0), Vector3(185.0, 0.02, -147.5), DARK)
+	_add_static_box_collision(self, "LogisticsCompoundAccessApronCollision", Vector3(8.0, 0.12, 13.0), Vector3(185.0, 0.02, -147.5))
+	var compound_sign := Label3D.new()
+	compound_sign.name = "LogisticsCompoundWayfinding"
+	compound_sign.text = "LOGISTICS  •  INDUSTRIAL ZONE"
+	compound_sign.position = Vector3(185.0, 4.0, -188.0)
+	compound_sign.font_size = 34
+	compound_sign.pixel_size = 0.012
+	compound_sign.modulate = Color(1.0, 0.84, 0.48)
+	compound_sign.outline_size = 6
+	add_child(compound_sign)
 
 func _build_open_fuel_station() -> void:
 	# Open, drive-through forecourt on the approved west service edge.
