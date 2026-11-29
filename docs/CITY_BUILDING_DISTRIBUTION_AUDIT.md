@@ -80,3 +80,31 @@ This audit does **not**:
 - claim that all open plots have already been measured and cleared.
 
 Next implementation phase: derive exact candidate plots from the production scene, produce a collision-reviewed placement map, then add approved copies in a separate commit with previews and tests.
+
+
+## 6. First-pass outer-band site scan (coordinate screening only)
+
+The six sectors below are defined between the six radial road axes. Angles are measured clockwise from north around the ring centre (0, -55). The nominal centreline of the outer band is radius 235 m. These are **screening cells, not approved building coordinates**.
+
+| Sector | Nominal centre at r=235 | Known constraint from source | Current disposition |
+|---|---|---|---|
+| North | (0, -290) | Three Giza pyramid landmarks are around z=-252 to -270; northern perimeter/sea transition must be checked | Hold — landmark/terrain scan |
+| North-east | (203.5, -172.5) | Logistics compound centred at (185, -170), with 42×32 m yard, hangar, apron and access | Exclude nominal centre — compound clearance |
+| South-east | (203.5, 62.5) | Beach-handball promenade/apron, mountain temple approach, and eastern service/shoreline systems require full scan | Hold — access/shoreline scan |
+| South | (0, 180) | Adventure/yacht/desert/mountain district approaches and the elevated royal panorama route require full scan | Hold — route/access scan |
+| South-west | (-203.5, 62.5) | Fuel station at (-148,57), adventure/desert buildings and west access chains are nearby | Hold — fuel/building/access scan |
+| North-west | (-203.5, -172.5) | Northern district approaches and west-side service access require full scan | Hold — road/building scan |
+
+Nominal centres use:
+- x = r × sin(angle)
+- z = -55 − r × cos(angle)
+
+The candidate centres intentionally remain unapproved. A 10 m ring-road width at radii 215 m and 255 m leaves a nominal radial interior strip from about 220 m to 250 m; however, the radial connectors, building footprints, approach aprons, terrain, and other scene geometry reduce the usable area. A centre point alone is not sufficient evidence that a building fits.
+
+## 7. Findings and next gate
+
+- No new building placement is approved by this scan.
+- The north-east nominal cell is already obstructed by the known logistics compound and is not a valid duplicate-building location.
+- The other five cells remain conditional until the full production-scene mesh/collision inventory is checked, including all access-road swept widths and the elevated route's actual height/clearance.
+- Before assigning any cell, use the intended building's true footprint plus an access/turning envelope; do not use the nominal centre as a placement instruction.
+- If a cell fails, keep it as a garden/open plaza or move to another verified cell rather than forcing a fit.
