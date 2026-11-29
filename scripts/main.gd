@@ -204,7 +204,9 @@ func _build_connected_access_chains() -> void:
 		return
 	var chains := [
 		{"id": "police_access_chain", "segments": ["PoliceServiceAccess", "PoliceEntranceTurn", "PoliceFrontWalk"]},
-		{"id": "courthouse_access_chain", "segments": ["CourthouseServiceAccess", "CourthouseEntranceTurn", "CourthouseFrontWalk"]}
+		{"id": "courthouse_access_chain", "segments": ["CourthouseServiceAccess", "CourthouseEntranceTurn", "CourthouseFrontWalk"]},
+		{"id": "fire_access_chain", "segments": ["FireServiceAccess", "FireEntranceTurn", "FireFrontWalk"]},
+		{"id": "train_access_chain", "segments": ["TrainServiceAccess", "TrainEntranceTurn", "TrainFrontWalk"]}
 	]
 	for chain in chains:
 		var merged: Array[PackedVector2Array] = []
