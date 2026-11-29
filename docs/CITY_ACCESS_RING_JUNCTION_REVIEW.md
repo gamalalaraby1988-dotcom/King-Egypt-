@@ -113,3 +113,46 @@ These are now explicitly recorded as unresolved near-ring swept-width overlaps. 
 The headless Godot import and dual-gate access test succeeded, but the city geometry clearance test failed on those three overlaps. The diagnostic itself completed and emitted the 8/34/23 counts above. Therefore the overall workflow is **not passing** at this stage.
 
 No production road mesh, collision, road width, or building position was changed by this diagnostic pass. The next step is to classify the 23 access/access overlaps, inspect all 34 access/ring overlaps, and resolve the 8 doorway contacts before any junction is accepted.
+
+
+## Exact overlap classification from Godot run 46312120641
+
+The diagnostic output has now been transcribed into the road graph as individual records. This is a classification queue, not a waiver list.
+
+### Three blocking ring/access conflicts
+
+These are the only three overlaps that currently trigger the clearance test's hard failure:
+
+1. Apartment Palace 1 front dual-gate approach × inner ring segment R1/S12.
+2. Royal Yacht Club front dual-gate approach × middle ring segment R2/S4.
+3. Adventure Center front dual-gate approach × middle ring segment R2/S13.
+
+All three remain blocking until their approach geometry is adjusted or a real junction surface and collision arrangement is built and validated. No automatic whitelist.
+
+### Other access/ring swept-box contacts
+
+The remaining 31 reported access/ring pairs include candidate approaches at the fuel station/adventure area, beach club/handball area, water city, daily arcade, north district, police, courthouse, fire-rescue, and train station. These are recorded individually in `data/city_road_network_graph.json`. A swept-box intersection may represent a deliberate connection, but must be validated as a junction with compatible height, width, surface, and collision.
+
+### Access/access contacts
+
+The 23 reported pairs form recognizable chains and shared corridors:
+- six dual-gate approaches touching their named entrance walks;
+- West Adventure access chain and its links toward the adventure centre/desert lodge;
+- beach handball promenade/apron and mountain temple shared-access candidates;
+- north-district spine links to stadium and north/south rows;
+- police, courthouse, fire-rescue, and train-station three-part entrance chains.
+
+These must be consolidated into continuous road surfaces/collision at shared nodes; they are not 23 separate road crossings. The graph now records the exact pair and provisional classification for each.
+
+### Building threshold contacts
+
+Eight contacts were reported at the supermarket, market, employment centre, royal café, train station commercial-services entrance, apartment palace 1, police station, and courthouse. Each is still pending verification against the actual doorway opening and wall collision gap. None has been waived.
+
+### What passed and what failed
+
+- Godot 4.7.2 import/script check: passed.
+- Dual-gate access test: passed for all 26 buildings.
+- City geometry clearance test: failed on the three blocking ring/access pairs above.
+- Diagnostic inventory: 101 tagged access-road segments; 8 building contacts, 34 ring contacts, 23 access/access contacts.
+
+No production road geometry or building placement was changed during this classification step. The road graph records every reported pair and its current review status. Next implementation must resolve the three blockers first, then design consolidated junction nodes for the remaining candidate contacts.
