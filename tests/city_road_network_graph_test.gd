@@ -24,6 +24,9 @@ func _run_graph_manifest_test() -> void:
 	var edges: Array = graph.get("edges", [])
 	_expect(nodes.size() == 18, "Three rings expose six declared junctions each")
 	_expect(edges.size() == 31, "Core graph contains 18 ring arcs, 12 radial links, and one elevated panorama arc")
+	_expect(float(graph.get("road_width_policy", {}).get("ring_roads_m", 0.0)) == 10.0, "Approved circular road width is 10m")
+	_expect(float(graph.get("road_width_policy", {}).get("radial_connectors_m", 0.0)) == 9.0, "Approved radial connector width is 9m")
+	_expect(float(graph.get("road_width_policy", {}).get("building_access_roads_m", 0.0)) == 8.0, "Approved building access width is at least 8m")
 
 	var node_ids := {}
 	for node in nodes:
@@ -77,6 +80,15 @@ func _run_graph_manifest_test() -> void:
 		_expect(bool(candidate.get("junction_required", false)), "Perimeter candidate %s requires an explicit junction" % candidate_id)
 	_expect(bool(graph.get("integration_status", {}).get("perimeter_geometry_mapped", false)), "Perimeter geometry is marked as mapped")
 	_expect(not bool(graph.get("integration_status", {}).get("perimeter_junctions_built", true)), "Candidate mapping is not misreported as built junction geometry")
+
+	var access_segments: Array = graph.get("existing_access_segments", [])
+	_expect(access_segments.size() == 93, "All 93 source-verified access segments remain inventoried")
+	var dual_gate_count := 0
+	for access in access_segments:
+		if str(access.get("kind", "")).begins_with("dual_gate"):
+			dual_gate_count += 1
+			_expect(float(access.get("width_m", 0.0)) == 8.0, "Dual-gate access %s is 8m wide" % str(access.get("id", "")))
+	_expect(dual_gate_count == 51, "All 51 dual-gate approaches are widened to 8m")
 
 	var elevated_edges := 0
 	for edge in edges:
