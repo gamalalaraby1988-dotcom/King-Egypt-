@@ -27,6 +27,13 @@ func _run_graph_manifest_test() -> void:
 	_expect(float(graph.get("road_width_policy", {}).get("ring_roads_m", 0.0)) == 10.0, "Approved circular road width is 10m")
 	_expect(float(graph.get("road_width_policy", {}).get("radial_connectors_m", 0.0)) == 9.0, "Approved radial connector width is 9m")
 	_expect(float(graph.get("road_width_policy", {}).get("building_access_roads_m", 0.0)) == 8.0, "Approved building access width is at least 8m")
+	_expect(int(graph.get("ring_width_m", 0)) == 10, "Graph circular road width is 10m")
+	_expect(int(graph.get("spoke_width_m", 0)) == 9, "Graph radial connector width is 9m")
+	for edge in edges:
+		if str(edge.get("kind", "")) == "circular_arc":
+			_expect(float(edge.get("width_m", 0.0)) == 10.0, "Circular arc %s is 10m wide" % str(edge.get("id", "")))
+		elif str(edge.get("kind", "")) == "radial_link":
+			_expect(float(edge.get("width_m", 0.0)) == 9.0, "Radial link %s is 9m wide" % str(edge.get("id", "")))
 
 	var node_ids := {}
 	for node in nodes:
