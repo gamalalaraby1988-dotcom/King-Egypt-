@@ -24,6 +24,7 @@ func _ready() -> void:
 	_build_royal_square_landscaping()
 	_build_waterfront_landscaping()
 	_build_beach_handball_court()
+	_build_decorative_fenced_pitches()
 	_build_royal_ship_boarding_bridge()
 	_build_royal_ship()
 	_build_access_roads_and_parking()
@@ -1070,6 +1071,102 @@ func _build_beach_handball_court() -> void:
 	sign.modulate = Color(1.0, 0.92, 0.72)
 	sign.outline_size = 6
 	beach.add_child(sign)
+
+
+
+func _add_decorative_fence_multimesh(parent: Node3D, label: String, mesh: Mesh, positions: Array[Vector3], color: Color) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = positions.size()
+	for index in range(positions.size()):
+		multi.set_instance_transform(index, Transform3D(Basis(), positions[index]))
+	var instance := MultiMeshInstance3D.new()
+	instance.name = label
+	instance.multimesh = multi
+	instance.material_override = _mat(color, 0.22)
+	instance.add_to_group("city_world_geometry")
+	parent.add_child(instance)
+
+
+func _build_decorative_fenced_pitch(pitch_name: String, title: String, at: Vector3, width: float, depth: float, turf_color: Color, sport: String) -> void:
+	var pitch := Node3D.new()
+	pitch.name = pitch_name
+	pitch.position = at
+	pitch.add_to_group("city_world_geometry")
+	add_child(pitch)
+
+	# Decorative-only court: no gameplay scripts, triggers, or collision bodies.
+	_box(pitch, "PitchTurf", Vector3(width, 0.14, depth), Vector3(0.0, -0.07, 0.0), turf_color)
+	var line_y := 0.015
+	var line_color := Color(0.94, 0.94, 0.86)
+	_box(pitch, "PitchTouchlineNorth", Vector3(width, 0.045, 0.12), Vector3(0.0, line_y, -depth * 0.5), line_color)
+	_box(pitch, "PitchTouchlineSouth", Vector3(width, 0.045, 0.12), Vector3(0.0, line_y, depth * 0.5), line_color)
+	_box(pitch, "PitchGoalLineWest", Vector3(0.12, 0.045, depth), Vector3(-width * 0.5, line_y, 0.0), line_color)
+	_box(pitch, "PitchGoalLineEast", Vector3(0.12, 0.045, depth), Vector3(width * 0.5, line_y, 0.0), line_color)
+	_box(pitch, "PitchCenterLine", Vector3(0.10, 0.045, depth), Vector3(0.0, line_y, 0.0), line_color)
+
+	if sport == "football":
+		for side in [-1.0, 1.0]:
+			var goal_x := side * (width * 0.5 - 0.12)
+			for post_side in [-1.0, 1.0]:
+				_box(pitch, "FootballGoalPost", Vector3(0.16, 2.1, 0.16), Vector3(goal_x, 1.05, post_side * 1.65), line_color)
+			_box(pitch, "FootballGoalCrossbar", Vector3(0.16, 0.16, 3.3), Vector3(goal_x, 2.1, 0.0), GOLD)
+	else:
+		for side in [-1.0, 1.0]:
+			var hoop_x := side * (width * 0.5 - 0.35)
+			_box(pitch, "BasketballBackboard", Vector3(0.18, 1.1, 1.8), Vector3(hoop_x, 3.0, 0.0), IVORY)
+			_box(pitch, "BasketballRim", Vector3(0.8, 0.10, 0.10), Vector3(hoop_x - side * 0.48, 2.55, 0.0), GOLD)
+			_box(pitch, "BasketballSupport", Vector3(0.16, 2.8, 0.16), Vector3(hoop_x + side * 0.55, 1.4, 0.0), DARK)
+
+	# Realistic-looking metal mesh represented by batched thin bars for mobile rendering.
+	var vertical_positions: Array[Vector3] = []
+	var x_steps := int(ceil(width / 1.5))
+	var z_steps := int(ceil(depth / 1.5))
+	for index in range(x_steps + 1):
+		var x := -width * 0.5 + width * float(index) / float(x_steps)
+		vertical_positions.append(Vector3(x, 1.25, -depth * 0.5))
+		vertical_positions.append(Vector3(x, 1.25, depth * 0.5))
+	for index in range(1, z_steps):
+		var z := -depth * 0.5 + depth * float(index) / float(z_steps)
+		vertical_positions.append(Vector3(-width * 0.5, 1.25, z))
+		vertical_positions.append(Vector3(width * 0.5, 1.25, z))
+	var vertical_mesh := BoxMesh.new()
+	vertical_mesh.size = Vector3(0.045, 2.5, 0.045)
+	_add_decorative_fence_multimesh(pitch, "NetFenceVerticalWires", vertical_mesh, vertical_positions, Color(0.35, 0.41, 0.42))
+
+	var horizontal_x_positions: Array[Vector3] = []
+	var horizontal_z_positions: Array[Vector3] = []
+	for rail_y in [0.5, 1.0, 1.5, 2.0, 2.48]:
+		for side in [-1.0, 1.0]:
+			horizontal_x_positions.append(Vector3(0.0, rail_y, side * depth * 0.5))
+			horizontal_z_positions.append(Vector3(side * width * 0.5, rail_y, 0.0))
+	var horizontal_x_mesh := BoxMesh.new()
+	horizontal_x_mesh.size = Vector3(width, 0.045, 0.045)
+	_add_decorative_fence_multimesh(pitch, "NetFenceLongRails", horizontal_x_mesh, horizontal_x_positions, Color(0.35, 0.41, 0.42))
+	var horizontal_z_mesh := BoxMesh.new()
+	horizontal_z_mesh.size = Vector3(0.045, 0.045, depth)
+	_add_decorative_fence_multimesh(pitch, "NetFenceEndRails", horizontal_z_mesh, horizontal_z_positions, Color(0.35, 0.41, 0.42))
+
+	# Four heavier corner posts and a small identification sign finish the fenced enclosure.
+	for side_x in [-1.0, 1.0]:
+		for side_z in [-1.0, 1.0]:
+			_box(pitch, "FenceCornerPost", Vector3(0.14, 2.65, 0.14), Vector3(side_x * width * 0.5, 1.325, side_z * depth * 0.5), DARK)
+	var sign := Label3D.new()
+	sign.name = "DecorativePitchSign"
+	sign.text = title
+	sign.position = Vector3(0.0, 3.1, -depth * 0.5 - 0.8)
+	sign.font_size = 24
+	sign.pixel_size = 0.009
+	sign.modulate = Color(1.0, 0.88, 0.65)
+	sign.outline_size = 4
+	pitch.add_child(sign)
+
+
+func _build_decorative_fenced_pitches() -> void:
+	# Two ornamental courts beside the existing sports club; no playable systems.
+	_build_decorative_fenced_pitch("DecorativeFootballPitch", "FOOTBALL", Vector3(78.0, 0.0, -125.0), 26.0, 16.0, Color(0.16, 0.38, 0.23), "football")
+	_build_decorative_fenced_pitch("DecorativeBasketballCourt", "BASKETBALL", Vector3(78.0, 0.0, -92.0), 22.0, 14.0, Color(0.20, 0.32, 0.39), "basketball")
 
 
 func _build_royal_ship_boarding_bridge() -> void:
