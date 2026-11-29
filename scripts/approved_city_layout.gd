@@ -150,7 +150,7 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	frames.name = "BatchedGoldWindowFrames"
 	frames.multimesh = frame_multi
 	frames.material_override = _mat(accent, 0.42)
-	frames.visibility_range_end = 140.0
+	frames.visibility_range_end = 220.0
 	frames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_to_group("city_world_geometry")
 	root.add_child(frames)
@@ -174,7 +174,7 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	glass.add_to_group("city_night_windows")
 	glass.multimesh = glass_multi
 	glass.material_override = glass_material
-	glass.visibility_range_end = 140.0
+	glass.visibility_range_end = 220.0
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glass.add_to_group("city_world_geometry")
 	root.add_child(glass)
@@ -233,7 +233,7 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 	# simple meshes at distance. The proxy remains visible through the fog/camera range.
 	for child in root.get_children():
 		if child is GeometryInstance3D:
-			child.visibility_range_end = 140.0
+			child.visibility_range_end = 220.0
 
 	var proxy := Node3D.new()
 	proxy.name = "BuildingLODProxy"
@@ -246,7 +246,7 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 	body.mesh = body_mesh
 	body.position.y = height * 0.41
 	body.material_override = _mat(IVORY)
-	body.visibility_range_begin = 140.0
+	body.visibility_range_begin = 220.0
 	body.visibility_range_end = 480.0
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_to_group("city_world_geometry")
@@ -259,7 +259,7 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 	roof.mesh = roof_mesh
 	roof.position.y = height * 0.83
 	roof.material_override = _mat(accent, 0.08 if accent == GOLD else 0.0)
-	roof.visibility_range_begin = 140.0
+	roof.visibility_range_begin = 220.0
 	roof.visibility_range_end = 480.0
 	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	roof.add_to_group("city_world_geometry")
