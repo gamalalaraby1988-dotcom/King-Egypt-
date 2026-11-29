@@ -22,6 +22,11 @@ func _initialize() -> void:
 		"Vector3(125, 0, 95)",
 		"station.position = Vector3(-148.0, 0.0, 57.0)",
 		"beach.position = Vector3(180.0, 0.0, -430.0)",
+		"_build_decorative_fenced_pitches()",
+		'pitch.name = pitch_name',
+		'"DecorativeFootballPitch"',
+		'"DecorativeBasketballCourt"',
+		'"NetFenceVerticalWires"',
 		"mountain.position = Vector3(130, 0, 390)"
 	]
 	for contract in layout_contracts:
@@ -86,6 +91,10 @@ func _initialize() -> void:
 		failures.append("Delivery drop-off coordinates were not expanded.")
 	if not npcs.contains("Vector3(-34, 0, -45)"):
 		failures.append("NPC spawn positions were not redistributed across the wider city.")
+
+
+	if not layout.contains("Decorative-only court: no gameplay scripts, triggers, or collision bodies."):
+		failures.append("Decorative fenced sports courts must remain visual-only, without gameplay or collision systems.")
 
 	if failures.is_empty():
 		print("Expanded city master plan contract tests passed: separated districts, expanded land/roads, synchronized map/jobs/NPCs, independent ship pier, and unchanged race gates.")
