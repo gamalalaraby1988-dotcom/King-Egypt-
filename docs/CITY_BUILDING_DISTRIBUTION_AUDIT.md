@@ -108,3 +108,23 @@ The candidate centres intentionally remain unapproved. A 10 m ring-road width at
 - The other five cells remain conditional until the full production-scene mesh/collision inventory is checked, including all access-road swept widths and the elevated route's actual height/clearance.
 - Before assigning any cell, use the intended building's true footprint plus an access/turning envelope; do not use the nominal centre as a placement instruction.
 - If a cell fails, keep it as a garden/open plaza or move to another verified cell rather than forcing a fit.
+
+
+## 8. Source-verified landmark and compound coordinates
+
+Additional constraints read from the production layout source:
+
+| Existing feature | Source position / footprint | Approx. radius from ring centre | Effect on candidate planning |
+|---|---|---:|---|
+| Giza pyramid 1 | (-48, -252), base radius 18 m | 202.8 m to centre | Northern landmark zone; preserve its visual and ground footprint |
+| Giza pyramid 2 | (0, -270), base radius 16 m | 215.0 m to centre | At the inner edge of the outer-band study; do not place a building in its landmark envelope |
+| Giza pyramid 3 | (48, -252), base radius 14 m | 202.8 m to centre | Northern landmark zone |
+| Sphinx landmark | (70, -246), 12×4×5 m visual box | 203.4 m to centre | Preserve landmark footprint and sightline |
+| Logistics compound | yard centre (185, -170), paved yard 42×32 m; includes office, hangar, fence, gate and apron | 217.8 m to centre | Existing compound occupies the north-east inner edge of the 215–255 m band; do not duplicate into this footprint |
+| Open sea | 440×280 m surface centred at (0, -660) | Centre 605 m from ring centre | Northern waterfront is outside the ring study; preserve shoreline and promenade |
+| Royal ship | centred at (-45, -657) | 603.7 m to centre | Separate waterfront region; not an outer-ring infill plot |
+| Beach handball | 42×36 m apron centred at (180, -430) | 407.3 m to centre | Eastern waterfront activity zone, outside ring infill band |
+
+The production ring generator builds six radial shortcuts at 60-degree intervals, so all six radial corridors must remain unobstructed. The circular roads themselves occupy approximately 5 m on either side of radii 175, 215, and 255 m. The candidate scan must reserve these full widths, not just their centre lines.
+
+**Important measurement limitation:** the table reports source coordinates and centre-to-centre distances. It is not a polygon/SAT clearance certificate. For the logistics compound in particular, the full 42×32 m yard and its associated hangar/fence/apron must be evaluated as separate world-space geometry against ring segments and radial corridors before any nearby site is approved.
