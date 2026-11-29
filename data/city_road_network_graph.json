@@ -3359,7 +3359,7 @@
     }
   },
   "blocking_junction_geometry_review": {
-    "status": "measured_candidate_geometry_only_not_built_segment_mapping_corrected",
+    "status": "three_shared_ring_road_junctions_built_and_clearance_test_passed",
     "coordinate_system": "world_xz_meters; ring_center=(0,-55); access_approaches_run_toward_positive_z",
     "junctions": [
       {
@@ -3375,7 +3375,17 @@
         "remaining_approach_distance_m": 8.116,
         "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction",
         "reported_swept_box_conflict_segment": "RoyalCircularRoad_R1_S12",
-        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection."
+        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection.",
+        "junction_built": true,
+        "status": "shared_polygon_surface_and_single_collision_built",
+        "built_ring_segments": [
+          "RoyalCircularRoad_R1_S12"
+        ],
+        "implementation": "Geometry2D.merge_polygons union of ring segment footprints and extended 8m approach; one MeshInstance3D plus one StaticBody3D with ConcavePolygonShape3D",
+        "surface_y_m": 0.12,
+        "source_access_mesh_removed": true,
+        "source_access_collision_removed": true,
+        "source_ring_meshes_and_collisions_removed": true
       },
       {
         "id": "royal_yacht_club_front_to_R2",
@@ -3391,7 +3401,18 @@
         "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction",
         "ring_centerline_segment": "RoyalCircularRoad_R2_S5",
         "reported_swept_box_conflict_segment": "RoyalCircularRoad_R2_S4",
-        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection."
+        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection.",
+        "junction_built": true,
+        "status": "shared_polygon_surface_and_single_collision_built",
+        "built_ring_segments": [
+          "RoyalCircularRoad_R2_S4",
+          "RoyalCircularRoad_R2_S5"
+        ],
+        "implementation": "Geometry2D.merge_polygons union of ring segment footprints and extended 8m approach; one MeshInstance3D plus one StaticBody3D with ConcavePolygonShape3D",
+        "surface_y_m": 0.12,
+        "source_access_mesh_removed": true,
+        "source_access_collision_removed": true,
+        "source_ring_meshes_and_collisions_removed": true
       },
       {
         "id": "adventure_center_front_to_R2",
@@ -3407,7 +3428,18 @@
         "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction",
         "ring_centerline_segment": "RoyalCircularRoad_R2_S12",
         "reported_swept_box_conflict_segment": "RoyalCircularRoad_R2_S13",
-        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection."
+        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection.",
+        "junction_built": true,
+        "status": "shared_polygon_surface_and_single_collision_built",
+        "built_ring_segments": [
+          "RoyalCircularRoad_R2_S12",
+          "RoyalCircularRoad_R2_S13"
+        ],
+        "implementation": "Geometry2D.merge_polygons union of ring segment footprints and extended 8m approach; one MeshInstance3D plus one StaticBody3D with ConcavePolygonShape3D",
+        "surface_y_m": 0.12,
+        "source_access_mesh_removed": true,
+        "source_access_collision_removed": true,
+        "source_ring_meshes_and_collisions_removed": true
       }
     ],
     "safety_constraints": [
@@ -3418,6 +3450,43 @@
       "The junction surface must be flush with the 0.12m access road and ring road deck levels.",
       "Run full SAT geometry clearance and Godot headless tests before accepting."
     ],
-    "method_note": "Centreline segment IDs are computed from atan2(z+55,x) and 11.25-degree segment bins; they may differ from the segment whose expanded SAT box first reports the conflict."
+    "method_note": "Centreline segment IDs are computed from atan2(z+55,x) and 11.25-degree segment bins; they may differ from the segment whose expanded SAT box first reports the conflict.",
+    "production_meshes_changed": true,
+    "junction_geometry_built": true,
+    "implementation_commit": "9fd8c715817920ca54496b1eb460e064088e8af8",
+    "validation": {
+      "workflow_run_id": 46313670761,
+      "commit": "9fd8c715817920ca54496b1eb460e064088e8af8",
+      "conclusion": "success",
+      "checks": [
+        "Godot 4.7.2 import and headless startup",
+        "dual-gate building access test",
+        "city geometry clearance test",
+        "expanded city master plan contract",
+        "city adventure activity contract",
+        "production-scene render capture"
+      ],
+      "remaining_tagged_access_roads": 98,
+      "remaining_access_building_overlaps": 8,
+      "remaining_access_ring_overlaps": 23,
+      "remaining_access_access_overlaps": 23,
+      "remaining_contacts_status": "diagnostic_review_required_not_whitelisted"
+    }
+  },
+  "post_junction_geometry_validation": {
+    "source_workflow_run_id": 46313670761,
+    "source_commit": "9fd8c715817920ca54496b1eb460e064088e8af8",
+    "conclusion": "success",
+    "built_junction_count": 3,
+    "merged_ring_segment_count": 5,
+    "removed_dual_gate_approach_count": 3,
+    "remaining_tagged_access_road_count": 98,
+    "overlap_counts": {
+      "access_building": 8,
+      "access_ring": 23,
+      "access_access": 23
+    },
+    "clearance_gate": "passed",
+    "scope_note": "The three blocking dual-gate/ring overlaps are resolved. The remaining diagnostic contacts are not whitelisted and require separate classification; no claim is made that every local path contact has been merged."
   }
 }
