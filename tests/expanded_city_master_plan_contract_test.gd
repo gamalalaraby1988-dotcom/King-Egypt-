@@ -55,7 +55,6 @@ func _initialize() -> void:
 		"KingsMountainRingConnector",
 		"Vector3(0, 0.0, -315)",
 		"const JET_SKI_LAUNCH_POSITION := Vector3(0.0, 0.34, -514.0)",
-		"Vector3(264, 0.075, 12)",
 		"Vector3(264.0, 0.14, 1.7)"
 	]
 	for contract in road_contracts:
