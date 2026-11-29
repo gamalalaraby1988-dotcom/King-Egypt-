@@ -238,7 +238,7 @@ func _run_city_geometry_clearance_test() -> void:
 		quit(1)
 		return
 
-	print("City geometry clearance passed: 26 building footprints, 325 building pairs, and 51 access roads have no unintended building intersections.")
+	print("City geometry clearance passed: 26 building footprints, 325 building pairs, and 48 remaining dual-gate access roads plus 3 shared junction patches have no blocking building/ring intersections.")
 	quit(0)
 
 
