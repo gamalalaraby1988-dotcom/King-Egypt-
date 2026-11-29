@@ -52,3 +52,41 @@ The front-walk segments end at the centre of their respective service buildings 
 6. Run the Godot graph and geometry clearance tests before changing `junction_built` to true.
 
 **Status:** geometry review recorded; no junction geometry built; production meshes unchanged.
+
+
+## Width-aware crossing-point screening (not a full clearance pass)
+
+A conservative first screen was added for all 14 candidates: subtract half of the access path width (4 m) from the recorded centreline-to-nearest-building-footprint clearance at the crossing point. This gives a residual at the crossing point only; it is **not** a minimum-distance calculation over the complete swept rectangle and does not test nearby roads or the ring's swept footprint.
+
+| Candidate | Nearest building | Recorded centreline clearance | Residual after 4 m half-width |
+|---|---|---:|---:|
+| FuelStationAccessSpur | adventure_center | 29.112 m | 25.112 m |
+| AdventureCenterEntranceWalk | adventure_center | 12.857 m | 8.857 m |
+| RoyalBeachClubEntranceWalk | royal_yacht_club | 12.633 m | 8.633 m |
+| BeachHandballPromenadeConnector | mountain_temple | 54.570 m | 50.570 m |
+| NorthDistrictAccess_RowNorth (west) | royal_theater | 52.429 m | 48.429 m |
+| NorthDistrictAccess_RowNorth (east) | cinema | 52.429 m | 48.429 m |
+| PoliceServiceAccess | police_station | 11.430 m | 7.430 m |
+| PoliceEntranceTurn | police_station | 11.000 m | 7.000 m |
+| PoliceFrontWalk | police_station | 9.135 m | 5.135 m |
+| CourthouseServiceAccess | courthouse | 11.430 m | 7.430 m |
+| CourthouseEntranceTurn | courthouse | 11.000 m | 7.000 m |
+| CourthouseFrontWalk | courthouse | 9.135 m | 5.135 m |
+| FireFrontWalk | fire_rescue | 20.253 m | 16.253 m |
+| TrainFrontWalk | train_station | 19.616 m | 15.616 m |
+
+The smallest residual is 5.135 m at the police and courthouse front-walk crossing points. These figures must not be read as proof that the full path clears every building: the complete segment geometry, adjacent local roads, and ring overlap still require oriented-rectangle/swept-width SAT checks.
+
+### Doorway threshold is a separate collision case
+
+For both the police station and courthouse, the front walk runs from the service-road bend toward the centre of the building's front face. Its 8 m width extends slightly into the building's plan footprint at the centred doorway. The intended doorway opening must be verified against the actual front-wall collision gap and walk collision shape. This contact is recorded as **not waived**; it must be solved explicitly in the final compound crossing/access design.
+
+## Current status after screening
+
+- 14 candidates have width-aware crossing-point screening metadata.
+- All screening records remain explicitly marked not_yet_passed.
+- The minimum recorded crossing-point residual is 5.135 m.
+- Police and courthouse threshold contacts remain unresolved validation items.
+- No production road meshes, collision shapes, building positions, or widths were changed.
+- No junction is marked built or approved.
+- Full swept-path, road-to-road, road-to-building, and Godot runtime tests remain outstanding.
