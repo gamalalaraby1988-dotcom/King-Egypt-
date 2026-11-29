@@ -23,7 +23,7 @@ func _run_city_adventure_contract() -> void:
 		push_error("Adventure entry interaction must remain at the existing adventure_center building.")
 		quit(1)
 		return
-	if not city_layout_source.contains('["adventure_center","مركز المغامرات",Vector3(-150, 0, 87)') or not city_layout_source.contains("half_d - wall_depth * 0.5"):
+	if not city_layout_source.contains('["adventure_center","مركز المغامرات",Vector3(-150, 0, 75)') or not city_layout_source.contains("half_d - wall_depth * 0.5"):
 		push_error("Adventure hub anchor must line up with the entrance of the existing adventure center.")
 		quit(1)
 		return
@@ -35,7 +35,7 @@ func _run_city_adventure_contract() -> void:
 		push_error("Survival race checkpoints must remain within the existing z=45 road corridor.")
 		quit(1)
 		return
-	for existing_entrance in ['["fire_rescue","مركز الإطفاء والإنقاذ",Vector3(-150, 0, 22.50)', '["police_station","مركز الشرطة",Vector3(-150, 0, -7.50)', '["supermarket","السوبر ماركت",Vector3(-60, 0, -45)', '["cinema","السينما",Vector3(0, 0, -225)']:
+	for existing_entrance in ['["fire_rescue","مركز الإطفاء والإنقاذ",Vector3(-132, 0, 10.0)', '["police_station","مركز الشرطة",Vector3(-150, 0, -7.50)', '["supermarket","السوبر ماركت",Vector3(-55, 0, -35)', '["cinema","السينما",Vector3(112, 0, -145)']:
 		if not city_layout_source.contains(existing_entrance):
 			push_error("Adventure checkpoint references a building that is missing from the approved city layout.")
 			quit(1)
