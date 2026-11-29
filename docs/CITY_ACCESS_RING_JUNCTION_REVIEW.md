@@ -181,3 +181,22 @@ For each of these three locations:
 6. Re-run the full geometry clearance test and the Godot headless workflow.
 
 The exact candidate coordinates and remaining approach lengths are also stored in `blocking_junction_geometry_review` in the graph manifest. No production mesh or collision was changed by this measurement step.
+
+
+## Correction: centreline segment versus SAT conflict segment
+
+A second coordinate check distinguished the circular segment containing the calculated centreline point from the neighbouring long tangent-box segment that first triggers SAT. The corrected centreline segment mapping is:
+
+| Junction | SAT conflict reported by CI | Segment containing centreline point |
+|---|---|---|
+| Apartment Palace 1 → R1 | R1/S12 | R1/S12 |
+| Royal Yacht Club → R2 | R2/S4 | R2/S5 |
+| Adventure Center → R2 | R2/S13 | R2/S12 |
+
+The Yacht Club and Adventure Center centreline points fall just across the segment boundaries from the SAT-reported box. This is consistent with the circular road construction using long tangent-oriented boxes with 1.08 length expansion. A junction implementation must therefore account for both neighbouring segment boxes, not merely shorten the one named in the CI error.
+
+The graph manifest now keeps both fields:
+- `reported_swept_box_conflict_segment`: exact segment named by the existing SAT failure.
+- `ring_segment`: corrected segment bin containing the calculated circular centreline point.
+
+This correction is a measurement/documentation fix only. No road mesh, collision, building placement, or ring width has been modified. The three clearance failures remain unresolved.
