@@ -1539,6 +1539,11 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	var segment_size := Vector3(width, 0.12, delta.length())
 	var segment_position := (start + finish) * 0.5
 	var segment := _box(parent, label, segment_size, segment_position, color)
+	segment.add_to_group("city_access_road_segments")
+	segment.set_meta("access_road_id", label)
+	segment.set_meta("access_road_width_m", width)
+	segment.set_meta("access_road_start", start)
+	segment.set_meta("access_road_finish", finish)
 	var segment_rotation := atan2(delta.x, delta.z)
 	segment.rotation.y = segment_rotation
 	# Every access path is physically walkable, not only a visible strip.
