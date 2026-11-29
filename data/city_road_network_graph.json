@@ -3357,5 +3357,58 @@
         "access_access": 23
       }
     }
+  },
+  "blocking_junction_geometry_review": {
+    "status": "measured_candidate_geometry_only_not_built",
+    "coordinate_system": "world_xz_meters; ring_center=(0,-55); access_approaches_run_toward_positive_z",
+    "junctions": [
+      {
+        "id": "apartment_palace_1_front_to_R1",
+        "access_road": "DualGateAccess_apartment_palace_1_FrontAsphalt",
+        "ring_segment": "RoyalCircularRoad_R1_S12",
+        "ring_radius_m": 175,
+        "access_center_x": -112,
+        "access_start_z": 65.35,
+        "access_current_end_z": 71.35,
+        "ring_centerline_intersection_x": -112,
+        "ring_centerline_intersection_z": 79.466,
+        "remaining_approach_distance_m": 8.116,
+        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction"
+      },
+      {
+        "id": "royal_yacht_club_front_to_R2",
+        "access_road": "DualGateAccess_royal_yacht_club_FrontAsphalt",
+        "ring_segment": "RoyalCircularRoad_R2_S4",
+        "ring_radius_m": 215,
+        "access_center_x": 150,
+        "access_start_z": 82.35,
+        "access_current_end_z": 88.35,
+        "ring_centerline_intersection_x": 150,
+        "ring_centerline_intersection_z": 99.029,
+        "remaining_approach_distance_m": 10.679,
+        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction"
+      },
+      {
+        "id": "adventure_center_front_to_R2",
+        "access_road": "DualGateAccess_adventure_center_FrontAsphalt",
+        "ring_segment": "RoyalCircularRoad_R2_S13",
+        "ring_radius_m": 215,
+        "access_center_x": -150,
+        "access_start_z": 82.35,
+        "access_current_end_z": 88.35,
+        "ring_centerline_intersection_x": -150,
+        "ring_centerline_intersection_z": 99.029,
+        "remaining_approach_distance_m": 10.679,
+        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction"
+      }
+    ],
+    "safety_constraints": [
+      "Do not move any approved building.",
+      "Do not change the three ring radii or widths.",
+      "Do not leave duplicate overlapping collision bodies at a junction.",
+      "Preserve ring continuity and access-road connectivity.",
+      "The junction surface must be flush with the 0.12m access road and ring road deck levels.",
+      "Run full SAT geometry clearance and Godot headless tests before accepting."
+    ]
   }
 }
