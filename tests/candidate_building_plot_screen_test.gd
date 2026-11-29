@@ -62,7 +62,7 @@ func _screen_candidate(angle_degrees: float, geometry: Array) -> void:
 		if mesh_node.mesh == null or str(mesh_node.name).begins_with("Ground_"):
 			continue
 		var world_bounds: AABB = mesh_node.global_transform * mesh_node.get_aabb()
-		if candidate.intersects(world_bounds, true):
+		if candidate.intersects(world_bounds):
 			contacts.append("%s[%s]" % [str(mesh_node.name), str(mesh_node.get_parent().name) if mesh_node.get_parent() != null else "root"])
 	contacts.sort()
 	print("CANDIDATE_PLOT angle=%d center=(%.2f,%.2f) footprint=%.1fx%.1fm conservative_contacts=%d access_front=NOT_BUILT access_rear=NOT_BUILT junction_connectivity=NOT_VERIFIED status=NOT_APPROVED" % [
