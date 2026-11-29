@@ -13,9 +13,9 @@
     255
   ],
   "ring_segments": 32,
-  "ring_width_m": 9,
+  "ring_width_m": 10,
   "spoke_count": 6,
-  "spoke_width_m": 8,
+  "spoke_width_m": 9,
   "nodes": [
     {
       "id": "ring1_spoke1",
@@ -149,7 +149,7 @@
       "id": "ring1_arc1",
       "from": "ring1_spoke1",
       "to": "ring1_spoke2",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -157,7 +157,7 @@
       "id": "ring1_arc2",
       "from": "ring1_spoke2",
       "to": "ring1_spoke3",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -165,7 +165,7 @@
       "id": "ring1_arc3",
       "from": "ring1_spoke3",
       "to": "ring1_spoke4",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -173,7 +173,7 @@
       "id": "ring1_arc4",
       "from": "ring1_spoke4",
       "to": "ring1_spoke5",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -181,7 +181,7 @@
       "id": "ring1_arc5",
       "from": "ring1_spoke5",
       "to": "ring1_spoke6",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -189,7 +189,7 @@
       "id": "ring1_arc6",
       "from": "ring1_spoke6",
       "to": "ring1_spoke1",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -197,7 +197,7 @@
       "id": "ring2_arc1",
       "from": "ring2_spoke1",
       "to": "ring2_spoke2",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -205,7 +205,7 @@
       "id": "ring2_arc2",
       "from": "ring2_spoke2",
       "to": "ring2_spoke3",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -213,7 +213,7 @@
       "id": "ring2_arc3",
       "from": "ring2_spoke3",
       "to": "ring2_spoke4",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -221,7 +221,7 @@
       "id": "ring2_arc4",
       "from": "ring2_spoke4",
       "to": "ring2_spoke5",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -229,7 +229,7 @@
       "id": "ring2_arc5",
       "from": "ring2_spoke5",
       "to": "ring2_spoke6",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -237,7 +237,7 @@
       "id": "ring2_arc6",
       "from": "ring2_spoke6",
       "to": "ring2_spoke1",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -245,7 +245,7 @@
       "id": "ring3_arc1",
       "from": "ring3_spoke1",
       "to": "ring3_spoke2",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -253,7 +253,7 @@
       "id": "ring3_arc2",
       "from": "ring3_spoke2",
       "to": "ring3_spoke3",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -261,7 +261,7 @@
       "id": "ring3_arc3",
       "from": "ring3_spoke3",
       "to": "ring3_spoke4",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -269,7 +269,7 @@
       "id": "ring3_arc4",
       "from": "ring3_spoke4",
       "to": "ring3_spoke5",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -277,7 +277,7 @@
       "id": "ring3_arc5",
       "from": "ring3_spoke5",
       "to": "ring3_spoke6",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -285,7 +285,7 @@
       "id": "ring3_arc6",
       "from": "ring3_spoke6",
       "to": "ring3_spoke1",
-      "width_m": 9,
+      "width_m": 10,
       "level": "ground",
       "kind": "circular_arc"
     },
@@ -293,7 +293,7 @@
       "id": "spoke1_segment1",
       "from": "ring1_spoke1",
       "to": "ring2_spoke1",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -301,7 +301,7 @@
       "id": "spoke1_segment2",
       "from": "ring2_spoke1",
       "to": "ring3_spoke1",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -309,7 +309,7 @@
       "id": "spoke2_segment1",
       "from": "ring1_spoke2",
       "to": "ring2_spoke2",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -317,7 +317,7 @@
       "id": "spoke2_segment2",
       "from": "ring2_spoke2",
       "to": "ring3_spoke2",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -325,7 +325,7 @@
       "id": "spoke3_segment1",
       "from": "ring1_spoke3",
       "to": "ring2_spoke3",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -333,7 +333,7 @@
       "id": "spoke3_segment2",
       "from": "ring2_spoke3",
       "to": "ring3_spoke3",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -341,7 +341,7 @@
       "id": "spoke4_segment1",
       "from": "ring1_spoke4",
       "to": "ring2_spoke4",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -349,7 +349,7 @@
       "id": "spoke4_segment2",
       "from": "ring2_spoke4",
       "to": "ring3_spoke4",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -357,7 +357,7 @@
       "id": "spoke5_segment1",
       "from": "ring1_spoke5",
       "to": "ring2_spoke5",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -365,7 +365,7 @@
       "id": "spoke5_segment2",
       "from": "ring2_spoke5",
       "to": "ring3_spoke5",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -373,7 +373,7 @@
       "id": "spoke6_segment1",
       "from": "ring1_spoke6",
       "to": "ring2_spoke6",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -381,7 +381,7 @@
       "id": "spoke6_segment2",
       "from": "ring2_spoke6",
       "to": "ring3_spoke6",
-      "width_m": 8,
+      "width_m": 9,
       "level": "ground",
       "kind": "radial_link"
     },
@@ -518,7 +518,7 @@
         "x": 0,
         "z": -98.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -538,7 +538,7 @@
         "x": 0,
         "z": -135.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -558,7 +558,7 @@
         "x": 84,
         "z": -74.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -578,7 +578,7 @@
         "x": 84,
         "z": -105.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -598,7 +598,7 @@
         "x": -55,
         "z": -21.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -618,7 +618,7 @@
         "x": -55,
         "z": -48.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -638,7 +638,7 @@
         "x": 0,
         "z": 18.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -658,7 +658,7 @@
         "x": 0,
         "z": -8.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -678,7 +678,7 @@
         "x": 55,
         "z": -21.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -698,7 +698,7 @@
         "x": 55,
         "z": -48.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -718,7 +718,7 @@
         "x": 112,
         "z": 8.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -738,7 +738,7 @@
         "x": 112,
         "z": -18.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -758,7 +758,7 @@
         "x": -112,
         "z": 18.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -778,7 +778,7 @@
         "x": -112,
         "z": -8.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -798,7 +798,7 @@
         "x": 112,
         "z": 48.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -818,7 +818,7 @@
         "x": 112,
         "z": 21.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -838,7 +838,7 @@
         "x": -112,
         "z": 71.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -858,7 +858,7 @@
         "x": -112,
         "z": 38.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -878,7 +878,7 @@
         "x": -85,
         "z": 51.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -898,7 +898,7 @@
         "x": -85,
         "z": 18.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -918,7 +918,7 @@
         "x": 0,
         "z": 104.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -938,7 +938,7 @@
         "x": 0,
         "z": 71.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -958,7 +958,7 @@
         "x": 85,
         "z": 51.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -978,7 +978,7 @@
         "x": 85,
         "z": 18.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -998,7 +998,7 @@
         "x": 112,
         "z": -131.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1018,7 +1018,7 @@
         "x": 112,
         "z": -158.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1038,7 +1038,7 @@
         "x": -112,
         "z": -131.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1058,7 +1058,7 @@
         "x": -112,
         "z": -158.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1078,7 +1078,7 @@
         "x": -55,
         "z": -110.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1098,7 +1098,7 @@
         "x": -55,
         "z": -139.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1118,7 +1118,7 @@
         "x": 55,
         "z": -111.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1138,7 +1138,7 @@
         "x": 55,
         "z": -138.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1158,7 +1158,7 @@
         "x": -105,
         "z": -70.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1178,7 +1178,7 @@
         "x": -105,
         "z": -99.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1198,7 +1198,7 @@
         "x": 105,
         "z": -71.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1218,7 +1218,7 @@
         "x": 105,
         "z": -98.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1238,7 +1238,7 @@
         "x": -150,
         "z": 5.85
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1258,7 +1258,7 @@
         "x": -150,
         "z": -20.85
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1278,7 +1278,7 @@
         "x": 150,
         "z": 5.85
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1298,7 +1298,7 @@
         "x": 150,
         "z": -20.85
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1318,7 +1318,7 @@
         "x": -132,
         "z": 23.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1338,7 +1338,7 @@
         "x": -132,
         "z": -3.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1358,7 +1358,7 @@
         "x": 132,
         "z": 23.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1378,7 +1378,7 @@
         "x": 132,
         "z": -3.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1398,7 +1398,7 @@
         "x": 150,
         "z": 88.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1418,7 +1418,7 @@
         "x": 150,
         "z": 61.650000000000006
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1438,7 +1438,7 @@
         "x": -150,
         "z": 88.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1458,7 +1458,7 @@
         "x": -125,
         "z": 108.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1478,7 +1478,7 @@
         "x": -125,
         "z": 81.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1498,7 +1498,7 @@
         "x": 125,
         "z": 109.35
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_front_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -1518,7 +1518,7 @@
         "x": 125,
         "z": 80.65
       },
-      "width_m": 4.2,
+      "width_m": 8,
       "kind": "dual_gate_rear_approach",
       "status": "existing_mesh_unconnected",
       "source_file": "scripts/approved_city_layout.gd",
@@ -2330,10 +2330,10 @@
     "dual_gate_approaches": 51,
     "local_access_segments": 42,
     "widths_m": {
-      "dual_gate": 4.2,
+      "dual_gate": 8,
       "vehicle_access": 8
     },
-    "note": "All 93 access segment coordinates were checked against the current approved_city_layout.gd source: 51 dual-gate approaches are derived from exact building entry positions/footprints and _build_dual_gate_access_roads; 42 local segments match exact _path_segment calls or entrance_walks entries. Widths remain the current source widths (4.2m dual gates, 8m local roads); this inventory does not create junctions or change production meshes.",
+    "note": "93 access segments verified against source. All 51 dual-gate approaches are widened to 8m in production; the 42 local access segments remain 8m. Three circular roads are 10m and six radial connectors are 9m. Junction candidates remain proposals only.",
     "all_segments_status": "existing_mesh_unconnected",
     "integration_complete": false,
     "verified_from_source_count": 93,
@@ -2349,7 +2349,7 @@
         "z": 57
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "adventure_center",
       "centerline_clearance_to_building_footprint_m": 29.112,
@@ -2367,7 +2367,7 @@
         "z": 93.857
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "adventure_center",
       "centerline_clearance_to_building_footprint_m": 12.857,
@@ -2385,7 +2385,7 @@
         "z": 93.633
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "royal_yacht_club",
       "centerline_clearance_to_building_footprint_m": 12.633,
@@ -2403,7 +2403,7 @@
         "z": 155.45
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "mountain_temple",
       "centerline_clearance_to_building_footprint_m": 54.57,
@@ -2421,7 +2421,7 @@
         "z": -202.5
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "royal_theater",
       "centerline_clearance_to_building_footprint_m": 52.429,
@@ -2439,7 +2439,7 @@
         "z": -202.5
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "cinema",
       "centerline_clearance_to_building_footprint_m": 52.429,
@@ -2457,7 +2457,7 @@
         "z": -7.5
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "police_station",
       "centerline_clearance_to_building_footprint_m": 11.43,
@@ -2475,7 +2475,7 @@
         "z": -6
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "police_station",
       "centerline_clearance_to_building_footprint_m": 11,
@@ -2493,7 +2493,7 @@
         "z": 1.35
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "police_station",
       "centerline_clearance_to_building_footprint_m": 9.135,
@@ -2511,7 +2511,7 @@
         "z": -7.5
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "courthouse",
       "centerline_clearance_to_building_footprint_m": 11.43,
@@ -2529,7 +2529,7 @@
         "z": -6
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "courthouse",
       "centerline_clearance_to_building_footprint_m": 11,
@@ -2547,7 +2547,7 @@
         "z": 1.35
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "courthouse",
       "centerline_clearance_to_building_footprint_m": 9.135,
@@ -2565,7 +2565,7 @@
         "z": 31.35
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "fire_rescue",
       "centerline_clearance_to_building_footprint_m": 20.253,
@@ -2583,7 +2583,7 @@
         "z": 31.35
       },
       "access_width_m": 8,
-      "ring_width_current_m": 9,
+      "ring_width_current_m": 10,
       "ring_width_approved_target_m": 10,
       "nearest_building_id": "train_station",
       "centerline_clearance_to_building_footprint_m": 19.616,
@@ -2596,11 +2596,20 @@
   "access_ring_intersection_summary": {
     "candidate_count": 14,
     "unique_access_segments": 13,
-    "ring_width_current_m": 9,
+    "ring_width_current_m": 10,
     "ring_width_approved_target_m": 10,
     "access_width_target_m": 8,
     "junction_geometry_built": false,
     "production_meshes_changed": false,
-    "note": "Candidates are exact centerline intersections between source-verified access segments and the three circular ring centerlines (center 0,-55; radii 175,215,255). They are not approved junction meshes. Several police/courthouse approach segments form continuous chains and may share one junction; clearance is point-to-building-footprint only and does not replace swept-width SAT or road-road overlap validation."
+    "note": "Candidates are exact centerline intersections between source-verified access segments and the three circular ring centerlines (center 0,-55; radii 175,215,255). They are not approved junction meshes. Several police/courthouse approach segments form continuous chains and may share one junction; clearance is point-to-building-footprint only and does not replace swept-width SAT or road-road overlap validation.",
+    "radial_connector_width_m": 9
+  },
+  "road_width_policy": {
+    "ring_roads_m": 10,
+    "radial_connectors_m": 9,
+    "building_access_roads_m": 8,
+    "dual_gate_approaches_m": 8,
+    "royal_route_end_width_m": 10,
+    "royal_route_max_width_m": 34
   }
 }
