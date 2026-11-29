@@ -1204,7 +1204,7 @@ func _get_server_mission_definition(mission_id: String) -> Dictionary:
 		"city_adventure_message":
 			return {"board": Vector3(-75.0, 0.0, 63.9), "stages": [Vector3(75.0, 0.15, 0.9), Vector3(75.0, 0.15, 20.9), Vector3(60.0, 0.15, -23.6)]}
 		"city_adventure_survival":
-			return {"board": Vector3(-75.0, 0.0, 63.9), "stages": [Vector3(-60.0, 0.15, 45.0), Vector3(-30.0, 0.15, 45.0), Vector3(0.0, 0.15, 45.0), Vector3(30.0, 0.15, 45.0), Vector3(60.0, 0.15, 45.0)]}
+			return {"board": Vector3(-75.0, 0.0, 63.9), "stages": [Vector3(-123.744, 0.15, 68.744), Vector3(-66.970, 0.15, 106.679), Vector3(0.0, 0.15, 120.0), Vector3(66.970, 0.15, 106.679), Vector3(123.744, 0.15, 68.744)]}
 		"mission_shop":
 			return {"board": Vector3(16.0, 0.0, 16.0), "target": Vector3(16.0, 0.15, 6.0)}
 		"mission_restaurant":
