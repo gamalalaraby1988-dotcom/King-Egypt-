@@ -33,6 +33,10 @@ func _run_employment_dual_gate_test() -> void:
 	_expect(front_anchor != null and rear_anchor != null, "Employment centre retains both entrance anchors")
 	_expect(front_registration != null and front_registration.has_method("get_mission_data"), "Front gate is connected to the existing registration mission")
 	_expect(rear_jobs != null and rear_jobs.has_method("get_job_data"), "Rear gate is connected to the existing seven-job board")
+	if front_registration != null:
+		_expect(str(front_registration.get("entrance_side")) == "front", "Registration explicitly identifies the front entrance")
+	if rear_jobs != null:
+		_expect(str(rear_jobs.get("entrance_side")) == "rear", "Job board explicitly identifies the rear entrance")
 
 	if front_anchor != null and front_registration != null:
 		_expect(front_registration.global_position.distance_to(front_anchor.global_position) < 0.25, "Registration interaction is positioned at the front gate")
