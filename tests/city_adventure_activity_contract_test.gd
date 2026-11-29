@@ -27,8 +27,8 @@ func _run_city_adventure_contract() -> void:
 		push_error("Adventure hub anchor must line up with the entrance of the existing adventure center.")
 		quit(1)
 		return
-	if not main_source.contains("for road_z in [-202.5, -157.5, -67.5, -22.5, 22.5, 67.5, 112.5]") or not main_source.contains('Vector3(0, 0.006, road_z), side_road_color'):
-		push_error("Survival race must stay on the expanded residential east-west street at z=67.5.")
+	if not manager_source.contains("Vector3(-123.744, 0.15, 68.744)") or not manager_source.contains("Vector3(0.0, 0.15, 120.0)") or not manager_source.contains("Vector3(123.744, 0.15, 68.744)") or not transport.contains("const RING_RADII := [175.0, 215.0, 255.0]"):
+		push_error("Survival race checkpoints must follow the approved inner circular road.")
 		quit(1)
 		return
 	if not manager_source.contains("Vector3(-120.0, 0.15, 67.5)") or not manager_source.contains("Vector3(120.0, 0.15, 67.5)"):
