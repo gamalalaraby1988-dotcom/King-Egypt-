@@ -113,6 +113,27 @@ func _run_graph_manifest_test() -> void:
 	_expect(int(graph.get("access_ring_intersection_summary", {}).get("compound_review", {}).get("reviewed_groups", 0)) == 2, "Compound review summary records two reviewed groups")
 	_expect(not bool(graph.get("access_ring_intersection_summary", {}).get("compound_review", {}).get("junctions_built", true)), "Compound review does not claim junction geometry is built")
 
+	var width_screening_count := 0
+	var minimum_screened_clearance := INF
+	for candidate in access_candidates:
+		var screen: Dictionary = candidate.get("crossing_point_width_screening", {})
+		_expect(not screen.is_empty(), "Access candidate %s has width-aware crossing-point screening" % str(candidate.get("id", "")))
+		if not screen.is_empty():
+			width_screening_count += 1
+			_expect(str(screen.get("status", "")) == "not_yet_passed", "Screening is not misreported as a full clearance pass")
+			_expect(str(screen.get("scope", "")) == "screening_only_not_full_swept_path_or_SAT_test", "Screening scope explicitly excludes full swept-path/SAT validation")
+			var residual := float(screen.get("residual_at_crossing_point_m", -INF))
+			minimum_screened_clearance = minf(minimum_screened_clearance, residual)
+			_expect(residual > 0.0, "Crossing-point width screen remains positive for %s" % str(candidate.get("id", "")))
+	_expect(width_screening_count == 14, "All 14 access-ring candidates have width-aware screening metadata")
+	_expect(absf(minimum_screened_clearance - 5.135) < 0.002, "Minimum crossing-point residual is recorded as 5.135m")
+	_expect(str(graph.get("access_ring_intersection_summary", {}).get("width_screening", {}).get("all_candidates_status", "")) == "screening_only_not_full_swept_path_or_SAT_test", "Graph summary does not claim full swept-path validation")
+	for candidate in access_candidates:
+		if str(candidate.get("junction_group_id", "")) in ["police_west_compound_ring_crossing", "courthouse_east_compound_ring_crossing"]:
+			var threshold: Dictionary = candidate.get("building_threshold_review", {})
+			_expect(not threshold.is_empty(), "Police/courthouse doorway threshold is explicitly reviewed")
+			_expect(not bool(threshold.get("waived", true)), "Police/courthouse doorway overlap is not automatically waived")
+
 	var elevated_edges := 0
 	for edge in edges:
 		if str(edge.get("level", "")) == "elevated_route":
