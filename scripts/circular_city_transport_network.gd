@@ -98,12 +98,13 @@ func _build_road_safety_markings() -> void:
 		for spoke_index in range(6):
 			var angle := TAU * float(spoke_index) / 6.0
 			var radial := Vector3(cos(angle), 0.0, sin(angle))
-			var tangent := Vector3(-sin(angle), 0.0, cos(angle))
 			var crossing_center := CITY_CENTER + radial * radius
-			var yaw := PI * 0.5 - angle
+			# Each stripe runs across the radial road; the five stripes are
+			# spaced along the road direction to form a proper zebra crossing.
+			var yaw := -angle
 			for stripe_index in range(5):
 				var offset := (float(stripe_index) - 2.0) * 1.18
-				var at := crossing_center + tangent * offset + Vector3(0.0, 0.145, 0.0)
+				var at := crossing_center + radial * offset + Vector3(0.0, 0.145, 0.0)
 				transforms.append(Transform3D(Basis(Vector3.UP, yaw), at))
 	multi.instance_count = transforms.size()
 	for index in range(transforms.size()):
