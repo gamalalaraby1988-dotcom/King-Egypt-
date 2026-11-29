@@ -43,6 +43,17 @@ func _run_employment_dual_gate_test() -> void:
 		_expect(front_registration != rear_jobs, "Front registration and rear job board are independent interactions")
 		_expect(front_registration.global_position.distance_to(rear_jobs.global_position) > 8.0, "The two activities do not overlap at the building centre")
 
+	var manager := scene.get_node_or_null("MissionManager")
+	var player := scene.get_node_or_null("Player") as Node3D
+	_expect(manager != null and player != null, "Mission manager and player exist for live interaction targeting")
+	if manager != null and player != null and front_anchor != null and rear_anchor != null:
+		player.global_position = front_anchor.global_position
+		manager.call("_update_interaction_target")
+		_expect(manager.get("nearest_interactable") == front_registration, "Standing at the front gate selects registration")
+		player.global_position = rear_anchor.global_position
+		manager.call("_update_interaction_target")
+		_expect(manager.get("nearest_interactable") == rear_jobs, "Standing at the rear gate selects the job board")
+
 	if _failures > 0:
 		push_error("Employment dual-gate activity test failed: %d assertion(s)." % _failures)
 		quit(1)
