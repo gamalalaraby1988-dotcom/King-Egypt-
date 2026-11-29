@@ -90,3 +90,26 @@ For both the police station and courthouse, the front walk runs from the service
 - No production road meshes, collision shapes, building positions, or widths were changed.
 - No junction is marked built or approved.
 - Full swept-path, road-to-road, road-to-building, and Godot runtime tests remain outstanding.
+
+
+## Full production-scene access-road diagnostic
+
+The expanded Godot geometry test ran against the production scene (commit `57c8816c4ada6eafd5d7fb1158a457ec3c941ba7`). It tagged and measured **101 access-road segments**, including dual-gate approaches and local access paths.
+
+| Geometry comparison | Reported overlaps | Current interpretation |
+|---|---:|---|
+| Access road vs. building footprint | 8 | Doorway threshold contacts are present; verify each opening/collision shell. |
+| Access road vs. circular/radial road | 34 | Includes intended candidate connections and unresolved swept-box contacts. |
+| Access road vs. access road | 23 | Includes connected segment endpoints and other possible junctions; each requires classification. |
+
+The existing strict clearance test also failed on three dual-gate approaches that sweep into circular-road segment boxes:
+
+- `DualGateAccess_apartment_palace_1_FrontAsphalt` vs. `RoyalCircularRoad_R1_S12` (175 m ring).
+- `DualGateAccess_royal_yacht_club_FrontAsphalt` vs. `RoyalCircularRoad_R2_S4` (215 m ring).
+- `DualGateAccess_adventure_center_FrontAsphalt` vs. `RoyalCircularRoad_R2_S13` (215 m ring).
+
+These are now explicitly recorded as unresolved near-ring swept-width overlaps. They are **not** marked as built junctions and have not been silently whitelisted.
+
+The headless Godot import and dual-gate access test succeeded, but the city geometry clearance test failed on those three overlaps. The diagnostic itself completed and emitted the 8/34/23 counts above. Therefore the overall workflow is **not passing** at this stage.
+
+No production road mesh, collision, road width, or building position was changed by this diagnostic pass. The next step is to classify the 23 access/access overlaps, inspect all 34 access/ring overlaps, and resolve the 8 doorway contacts before any junction is accepted.
