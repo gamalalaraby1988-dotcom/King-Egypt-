@@ -68,6 +68,21 @@ jobs:
             exit 1
           fi
 
+      - name: Run employment centre dual-gate activity test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-employment-dual-gate.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/employment_dual_gate_activity_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Employment dual-gate activity test failed' "$LOG"; then
+            echo "Employment centre dual-gate activity test failed."
+            exit 1
+          fi
+
       - name: Run Egypt calendar and 30-day season tests
         shell: bash
         run: |
