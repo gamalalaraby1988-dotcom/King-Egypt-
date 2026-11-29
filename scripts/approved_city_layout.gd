@@ -58,6 +58,8 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	root.name = "Approved_" + id
 	root.position = at
 	root.add_to_group("approved_city_buildings")
+	root.set_meta("dual_gate_building_id", id)
+	root.set_meta("dual_gate_footprint", footprint)
 	parent.add_child(root)
 	var w := footprint.x
 	var d := footprint.y
@@ -70,7 +72,9 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	# cuboid that visually seals the entrance despite the collision opening.
 	_box(root, "LeftFacade", Vector3(wall_depth, height, d), Vector3(-half_w + wall_depth * 0.5, height * 0.5, 0), IVORY)
 	_box(root, "RightFacade", Vector3(wall_depth, height, d), Vector3(half_w - wall_depth * 0.5, height * 0.5, 0), IVORY)
-	_box(root, "RearFacade", Vector3(w, height, wall_depth), Vector3(0, height * 0.5, -half_d + wall_depth * 0.5), IVORY)
+	_box(root, "BackLeftFacade", Vector3(side_width, height, wall_depth), Vector3(-(door_width + side_width) * 0.5, height * 0.5, -half_d + wall_depth * 0.5), IVORY)
+	_box(root, "BackRightFacade", Vector3(side_width, height, wall_depth), Vector3((door_width + side_width) * 0.5, height * 0.5, -half_d + wall_depth * 0.5), IVORY)
+	_box(root, "BackDoorLintel", Vector3(door_width, height - 2.8, wall_depth), Vector3(0, 2.8 + (height - 2.8) * 0.5, -half_d + wall_depth * 0.5), IVORY)
 	_box(root, "FrontLeftFacade", Vector3(side_width, height, wall_depth), Vector3(-(door_width + side_width) * 0.5, height * 0.5, half_d - wall_depth * 0.5), IVORY)
 	_box(root, "FrontRightFacade", Vector3(side_width, height, wall_depth), Vector3((door_width + side_width) * 0.5, height * 0.5, half_d - wall_depth * 0.5), IVORY)
 	_box(root, "FrontDoorLintel", Vector3(door_width, height - 2.8, wall_depth), Vector3(0, 2.8 + (height - 2.8) * 0.5, half_d - wall_depth * 0.5), IVORY)
@@ -78,12 +82,40 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	var plinth_side_width := (w + 0.8 - door_width) * 0.5
 	_box(root, "LeftGroundPlinth", Vector3(0.8, 0.7, d + 0.8), Vector3(-w * 0.5, 0.35, 0), SAND)
 	_box(root, "RightGroundPlinth", Vector3(0.8, 0.7, d + 0.8), Vector3(w * 0.5, 0.35, 0), SAND)
-	_box(root, "RearGroundPlinth", Vector3(w, 0.7, 0.8), Vector3(0, 0.35, -half_d), SAND)
+	_box(root, "BackLeftGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3(-(door_width + plinth_side_width) * 0.5, 0.35, -half_d), SAND)
+	_box(root, "BackRightGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3((door_width + plinth_side_width) * 0.5, 0.35, -half_d), SAND)
 	_box(root, "FrontLeftGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3(-(door_width + plinth_side_width) * 0.5, 0.35, half_d), SAND)
 	_box(root, "FrontRightGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3((door_width + plinth_side_width) * 0.5, 0.35, half_d), SAND)
 	_box(root, "RoofCornice", Vector3(w + 0.5, 0.35, d + 0.5), Vector3(0, height + 0.12, 0), accent)
 	_box(root, "Entrance", Vector3(door_width, 2.8, 0.16), Vector3(0, 1.4, d * 0.5 + 0.09), DARK)
 	_add_pharaonic_door_band(root, door_width, half_d + 0.205)
+	# The same building receives a second, fully framed rear entrance for a separate activity.
+	_box(root, "RearEntrance", Vector3(door_width, 2.8, 0.16), Vector3(0.0, 1.4, -half_d - 0.09), DARK)
+	var rear_portal := Node3D.new()
+	rear_portal.name = "RearPharaonicEntranceBand"
+	rear_portal.position = Vector3(0.0, 0.0, -half_d - 0.205)
+	rear_portal.rotation.y = PI
+	root.add_child(rear_portal)
+	_add_pharaonic_door_band(rear_portal, door_width, 0.0)
+	for rear_side in [-1.0, 1.0]:
+		_box(root, "RearEntranceColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(rear_side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, -half_d - 0.25), accent)
+	_box(root, "RearEntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, -half_d - 0.68), SAND)
+	_box(root, "RearRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), -half_d - 0.12), accent)
+	# Stable anchors let the activity system assign a different destination to each side.
+	var front_activity_anchor := Node3D.new()
+	front_activity_anchor.name = "FrontActivityEntranceAnchor"
+	front_activity_anchor.position = Vector3(0.0, 0.0, half_d + 1.4)
+	front_activity_anchor.add_to_group("dual_gate_activity_entrances")
+	front_activity_anchor.set_meta("building_id", id)
+	front_activity_anchor.set_meta("entrance_side", "front")
+	root.add_child(front_activity_anchor)
+	var rear_activity_anchor := Node3D.new()
+	rear_activity_anchor.name = "RearActivityEntranceAnchor"
+	rear_activity_anchor.position = Vector3(0.0, 0.0, -half_d - 1.4)
+	rear_activity_anchor.add_to_group("dual_gate_activity_entrances")
+	rear_activity_anchor.set_meta("building_id", id)
+	rear_activity_anchor.set_meta("entrance_side", "rear")
+	root.add_child(rear_activity_anchor)
 	_add_building_collision_shell(root, footprint, height, door_width)
 	for side in [-1.0, 1.0]:
 		_box(root, "FrontColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, d * 0.5 + 0.25), accent)
@@ -301,7 +333,45 @@ func _build_districts() -> void:
 		var e: Array = entries[i]
 		var accent := GOLD if i < 3 or i == 0 else (TEAL if i % 3 == 0 else SAND)
 		_building(self, str(e[0]), str(e[1]), e[2], e[3], float(e[4]), accent)
+	_build_dual_gate_access_roads(entries)
 	_build_open_fuel_station()
+
+
+func _build_dual_gate_access_roads(entries: Array) -> void:
+	# Short asphalt approaches serve both doors of each existing building.
+	# Their start points sit beyond the entrance steps, so neither gate is covered.
+	for index in range(entries.size()):
+		var entry: Array = entries[index]
+		var building_id := str(entry[0])
+		var building_position: Vector3 = entry[2]
+		var footprint: Vector2 = entry[3]
+		var half_depth := footprint.y * 0.5
+		var front_gate_edge := building_position.z + half_depth + 1.35
+		var rear_gate_edge := building_position.z - half_depth - 1.35
+		_path_segment(
+			self,
+			"DualGateAccess_%s_FrontAsphalt" % building_id,
+			Vector3(building_position.x, 0.12, front_gate_edge),
+			Vector3(building_position.x, 0.12, front_gate_edge + 6.0),
+			4.2,
+			DARK
+		)
+		# The adventure centre's rear gate opens onto the existing fuel-station forecourt.
+		# Reuse that already-paved shared surface instead of laying a conflicting road over it.
+		if building_id == "adventure_center":
+			var adventure_root := get_node_or_null("Approved_" + building_id) as Node3D
+			if adventure_root != null:
+				adventure_root.set_meta("rear_access_mode", "shared_fuel_forecourt")
+			continue
+		_path_segment(
+			self,
+			"DualGateAccess_%s_RearAsphalt" % building_id,
+			Vector3(building_position.x, 0.12, rear_gate_edge),
+			Vector3(building_position.x, 0.12, rear_gate_edge - 6.0),
+			4.2,
+			DARK
+		)
+
 
 
 func _build_industrial_logistics_compound() -> void:
@@ -1261,7 +1331,10 @@ func _add_building_collision_shell(root: Node3D, footprint: Vector2, height: flo
 	var opening_width := clampf(door_width, 1.5, maxf(1.5, footprint.x - 0.8))
 	var side_width := maxf(0.25, (footprint.x - opening_width) * 0.5)
 
-	_add_collision_box(body, "BackWall", Vector3(footprint.x, wall_height, wall_depth), Vector3(0.0, wall_height * 0.5, -half_depth))
+	_add_collision_box(body, "BackLeftWall", Vector3(side_width, wall_height, wall_depth), Vector3(-(opening_width + side_width) * 0.5, wall_height * 0.5, -half_depth))
+	_add_collision_box(body, "BackRightWall", Vector3(side_width, wall_height, wall_depth), Vector3((opening_width + side_width) * 0.5, wall_height * 0.5, -half_depth))
+	var back_lintel_height := maxf(0.2, wall_height - 2.8)
+	_add_collision_box(body, "BackDoorLintel", Vector3(opening_width, back_lintel_height, wall_depth), Vector3(0.0, 2.8 + back_lintel_height * 0.5, -half_depth))
 	_add_collision_box(body, "LeftWall", Vector3(wall_depth, wall_height, footprint.y), Vector3(-half_width, wall_height * 0.5, 0.0))
 	_add_collision_box(body, "RightWall", Vector3(wall_depth, wall_height, footprint.y), Vector3(half_width, wall_height * 0.5, 0.0))
 	_add_collision_box(body, "FrontLeftWall", Vector3(side_width, wall_height, wall_depth), Vector3(-(opening_width + side_width) * 0.5, wall_height * 0.5, half_depth))
