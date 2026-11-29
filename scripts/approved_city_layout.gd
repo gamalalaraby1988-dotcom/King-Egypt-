@@ -1108,13 +1108,13 @@ func _build_decorative_fenced_pitch(pitch_name: String, title: String, at: Vecto
 
 	if sport == "football":
 		for side in [-1.0, 1.0]:
-			var goal_x := side * (width * 0.5 - 0.12)
+			var goal_x: float = side * (width * 0.5 - 0.12)
 			for post_side in [-1.0, 1.0]:
 				_box(pitch, "FootballGoalPost", Vector3(0.16, 2.1, 0.16), Vector3(goal_x, 1.05, post_side * 1.65), line_color)
 			_box(pitch, "FootballGoalCrossbar", Vector3(0.16, 0.16, 3.3), Vector3(goal_x, 2.1, 0.0), GOLD)
 	else:
 		for side in [-1.0, 1.0]:
-			var hoop_x := side * (width * 0.5 - 0.35)
+			var hoop_x: float = side * (width * 0.5 - 0.35)
 			_box(pitch, "BasketballBackboard", Vector3(0.18, 1.1, 1.8), Vector3(hoop_x, 3.0, 0.0), IVORY)
 			_box(pitch, "BasketballRim", Vector3(0.8, 0.10, 0.10), Vector3(hoop_x - side * 0.48, 2.55, 0.0), GOLD)
 			_box(pitch, "BasketballSupport", Vector3(0.16, 2.8, 0.16), Vector3(hoop_x + side * 0.55, 1.4, 0.0), DARK)
