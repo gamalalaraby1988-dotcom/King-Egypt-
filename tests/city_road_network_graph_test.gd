@@ -97,6 +97,22 @@ func _run_graph_manifest_test() -> void:
 			_expect(float(access.get("width_m", 0.0)) == 8.0, "Dual-gate access %s is 8m wide" % str(access.get("id", "")))
 	_expect(dual_gate_count == 51, "All 51 dual-gate approaches are widened to 8m")
 
+	var access_candidates: Array = graph.get("access_ring_intersection_candidates", [])
+	_expect(access_candidates.size() == 14, "All 14 access-to-ring candidate intersections are retained")
+	var compound_groups := {}
+	var compound_candidate_count := 0
+	for candidate in access_candidates:
+		var group_id := str(candidate.get("junction_group_id", ""))
+		if not group_id.is_empty():
+			compound_groups[group_id] = true
+			compound_candidate_count += 1
+			_expect(str(candidate.get("review_status", "")) == "compound_overlap_cluster", "Grouped access candidate %s is marked as a compound overlap cluster" % str(candidate.get("id", "")))
+			_expect(not bool(candidate.get("junction_built", true)), "Compound candidate %s remains unbuilt pending coordinated geometry" % str(candidate.get("id", "")))
+	_expect(compound_groups.size() == 2, "Police and courthouse crossings are grouped into two compound junction reviews")
+	_expect(compound_candidate_count == 6, "All six police/courthouse candidate records belong to the two compound reviews")
+	_expect(int(graph.get("access_ring_intersection_summary", {}).get("compound_review", {}).get("reviewed_groups", 0)) == 2, "Compound review summary records two reviewed groups")
+	_expect(not bool(graph.get("access_ring_intersection_summary", {}).get("compound_review", {}).get("junctions_built", true)), "Compound review does not claim junction geometry is built")
+
 	var elevated_edges := 0
 	for edge in edges:
 		if str(edge.get("level", "")) == "elevated_route":
