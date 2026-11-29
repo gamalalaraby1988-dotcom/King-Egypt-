@@ -1,0 +1,87 @@
+extends SceneTree
+
+var _failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run_graph_manifest_test")
+
+
+func _run_graph_manifest_test() -> void:
+	var file := FileAccess.open("res://data/city_road_network_graph.json", FileAccess.READ)
+	_expect(file != null, "Core road graph manifest exists")
+	if file == null:
+		quit(1)
+		return
+
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	_expect(parsed is Dictionary, "Core road graph manifest is valid JSON")
+	if not (parsed is Dictionary):
+		quit(1)
+		return
+
+	var graph: Dictionary = parsed
+	var nodes: Array = graph.get("nodes", [])
+	var edges: Array = graph.get("edges", [])
+	_expect(nodes.size() == 18, "Three rings expose six declared junctions each")
+	_expect(edges.size() == 31, "Core graph contains 18 ring arcs, 12 radial links, and one elevated panorama arc")
+
+	var node_ids := {}
+	for node in nodes:
+		var node_id := str(node.get("id", ""))
+		_expect(not node_id.is_empty(), "Every junction has an ID")
+		_expect(not node_ids.has(node_id), "Junction IDs are unique: %s" % node_id)
+		node_ids[node_id] = true
+
+	var adjacency := {}
+	for node_id in node_ids.keys():
+		adjacency[node_id] = []
+
+	var edge_ids := {}
+	for edge in edges:
+		var edge_id := str(edge.get("id", ""))
+		var from_id := str(edge.get("from", ""))
+		var to_id := str(edge.get("to", ""))
+		_expect(not edge_ids.has(edge_id), "Road edge IDs are unique: %s" % edge_id)
+		edge_ids[edge_id] = true
+		_expect(node_ids.has(from_id), "Road edge %s has a valid start junction" % edge_id)
+		_expect(node_ids.has(to_id), "Road edge %s has a valid end junction" % edge_id)
+		_expect(float(edge.get("width_m", 0.0)) > 0.0, "Road edge %s has positive width" % edge_id)
+		if node_ids.has(from_id) and node_ids.has(to_id):
+			adjacency[from_id].append(to_id)
+			adjacency[to_id].append(from_id)
+
+	var visited := {}
+	var queue: Array = []
+	if node_ids.size() > 0:
+		var first_id: String = str(node_ids.keys()[0])
+		visited[first_id] = true
+		queue.append(first_id)
+	while not queue.is_empty():
+		var current: String = str(queue.pop_front())
+		for neighbour in adjacency[current]:
+			if not visited.has(neighbour):
+				visited[neighbour] = true
+				queue.append(neighbour)
+	_expect(visited.size() == node_ids.size(), "All declared core ring and radial junctions are connected")
+
+	var elevated_edges := 0
+	for edge in edges:
+		if str(edge.get("level", "")) == "elevated_route":
+			elevated_edges += 1
+			_expect(bool(edge.get("connects_only_at_endpoints", false)), "Elevated panorama route connects only at its declared endpoints")
+	_expect(elevated_edges == 1, "Only the approved elevated panorama route is grade-separated in this core graph")
+
+	if _failures > 0:
+		push_error("City road graph manifest test failed: %d issue(s)." % _failures)
+		quit(1)
+		return
+
+	print("City road graph manifest passed: 18 junctions, 31 edges, connected core rings/radials, and one endpoint-only elevated route.")
+	quit(0)
+
+
+func _expect(condition: bool, message: String) -> void:
+	if condition:
+		return
+	_failures += 1
+	push_error(message)
