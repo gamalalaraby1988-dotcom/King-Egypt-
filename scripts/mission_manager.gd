@@ -110,7 +110,7 @@ const CITY_ADVENTURE_STAGES := {
 	"city_adventure_rescue": [Vector3(-150.0, 0.15, 31.35), Vector3(-150.0, 0.15, 1.35)],
 	"city_adventure_treasure": [Vector3(-60.0, 0.15, -35.4), Vector3(0.0, 0.15, 9.6), Vector3(60.0, 0.15, 56.1)],
 	"city_adventure_message": [Vector3(120.0, 0.15, 9.6), Vector3(150.0, 0.15, 31.35), Vector3(120.0, 0.15, -35.4)],
-	"city_adventure_survival": [Vector3(-120.0, 0.15, 67.5), Vector3(-60.0, 0.15, 67.5), Vector3(0.0, 0.15, 67.5), Vector3(60.0, 0.15, 67.5), Vector3(120.0, 0.15, 67.5)]
+	"city_adventure_survival": [Vector3(-123.744, 0.15, 68.744), Vector3(-66.970, 0.15, 106.679), Vector3(0.0, 0.15, 120.0), Vector3(66.970, 0.15, 106.679), Vector3(123.744, 0.15, 68.744)]
 }
 
 const MAX_CURRENCY_BALANCE := 2000000000
