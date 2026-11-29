@@ -58,6 +58,7 @@ func _ready() -> void:
 		_create_city()
 		_create_circular_city_transport_network()
 		_create_approved_city_layout()
+		_build_approved_road_junctions()
 		_create_city_signage()
 		var local_player := get_node_or_null("Player")
 		if is_instance_valid(local_player):
@@ -71,6 +72,7 @@ func _ready() -> void:
 	_create_city()
 	_create_circular_city_transport_network()
 	_create_approved_city_layout()
+	_build_approved_road_junctions()
 	_create_city_signage()
 	_create_mobile_hud()
 	var initial_player := get_node_or_null("Player") as CharacterBody3D
@@ -99,6 +101,169 @@ func _ready() -> void:
 	AuthoritativeGameServer.jet_ski_unmount_result_received.connect(_on_jet_ski_unmount_result_received)
 	AuthoritativeGameServer.jet_ski_authoritative_state_received.connect(_on_jet_ski_authoritative_state_received)
 	GameModeManager.online_disconnected.connect(_on_mode_disconnected)
+
+
+func _build_approved_road_junctions() -> void:
+	# Merge the three approved front approaches into their circular roads.
+	# Build and validate every union before removing any source mesh/collision.
+	var network := get_node_or_null("CircularCityTransportNetwork") as Node3D
+	var layout := get_node_or_null("ApprovedCityLayout") as Node3D
+	if network == null or layout == null:
+		push_error("Road junction builder requires both the circular network and approved city layout.")
+		return
+	var junction_specs := [
+		{
+			"id": "apartment_palace_1_front",
+			"access": "DualGateAccess_apartment_palace_1_FrontAsphalt",
+			"ring_segments": ["RoyalCircularRoad_R1_S12"]
+		},
+		{
+			"id": "royal_yacht_club_front",
+			"access": "DualGateAccess_royal_yacht_club_FrontAsphalt",
+			"ring_segments": ["RoyalCircularRoad_R2_S4", "RoyalCircularRoad_R2_S5"]
+		},
+		{
+			"id": "adventure_center_front",
+			"access": "DualGateAccess_adventure_center_FrontAsphalt",
+			"ring_segments": ["RoyalCircularRoad_R2_S12", "RoyalCircularRoad_R2_S13"]
+		}
+	]
+	for spec in junction_specs:
+		var access := layout.get_node_or_null(str(spec["access"])) as MeshInstance3D
+		if access == null:
+			push_error("Road junction source approach is missing: " + str(spec["access"]))
+			continue
+		var start: Vector3 = access.get_meta("access_road_start")
+		var width := float(access.get_meta("access_road_width_m"))
+		var target_z := -55.0 + sqrt(pow(175.0 if str(spec["id"]) == "apartment_palace_1_front" else 215.0, 2.0) - pow(start.x, 2.0))
+		var finish := Vector3(start.x, 0.12, target_z)
+		var delta := finish - start
+		if delta.length() <= 0.1:
+			push_error("Road junction approach has invalid extension length: " + str(spec["id"]))
+			continue
+		var merged: Array[PackedVector2Array] = []
+		var source_ring_meshes: Array[MeshInstance3D] = []
+		var source_ring_bodies: Array[Node] = []
+		var source_valid := true
+		for ring_name_variant in spec["ring_segments"]:
+			var ring_name := str(ring_name_variant)
+			var ring_mesh := network.get_node_or_null(ring_name) as MeshInstance3D
+			var ring_body := network.get_node_or_null(ring_name + "Collision")
+			if ring_mesh == null or ring_body == null or not (ring_mesh.mesh is BoxMesh):
+				source_valid = false
+				push_error("Road junction ring source is incomplete: " + ring_name)
+				break
+			var ring_box := ring_mesh.mesh as BoxMesh
+			var ring_polygon := _road_rectangle_polygon(
+				Vector2(ring_mesh.global_position.x, ring_mesh.global_position.z),
+				ring_box.size.x, ring_box.size.z, ring_mesh.global_rotation.y
+			)
+			if merged.is_empty():
+				merged.append(ring_polygon)
+			else:
+				var combined: Array[PackedVector2Array] = Geometry2D.merge_polygons(merged[0], ring_polygon)
+				if combined.size() != 1:
+					source_valid = false
+					push_error("Adjacent circular road segments did not form one continuous polygon: " + str(spec["id"]))
+					break
+				merged = combined
+			source_ring_meshes.append(ring_mesh)
+			source_ring_bodies.append(ring_body)
+		if not source_valid or merged.size() != 1:
+			continue
+		var access_polygon := _road_rectangle_polygon(
+			Vector2((start.x + finish.x) * 0.5, (start.z + finish.z) * 0.5),
+			width, delta.length(), atan2(delta.x, delta.z)
+		)
+		var final_union: Array[PackedVector2Array] = Geometry2D.merge_polygons(merged[0], access_polygon)
+		if final_union.size() != 1 or Geometry2D.triangulate_polygon(final_union[0]).is_empty():
+			push_error("Road junction union is not a single triangulatable surface: " + str(spec["id"]))
+			continue
+		var patch := _create_road_junction_surface(str(spec["id"]), final_union[0], 0.12)
+		if patch == null:
+			push_error("Road junction surface/collision creation failed: " + str(spec["id"]))
+			continue
+		# Only after the merged surface and collision exist do we remove source boxes.
+		access.free()
+		var access_body := layout.get_node_or_null(str(spec["access"]) + "WalkCollision")
+		if access_body != null:
+			access_body.free()
+		for index in range(source_ring_meshes.size()):
+			source_ring_meshes[index].free()
+			source_ring_bodies[index].free()
+		print("Built shared road junction: %s" % str(spec["id"]))
+
+
+func _road_rectangle_polygon(center: Vector2, width: float, length: float, yaw: float) -> PackedVector2Array:
+	var axis_x := Vector2(cos(yaw), -sin(yaw))
+	var axis_z := Vector2(sin(yaw), cos(yaw))
+	var half_x := axis_x * width * 0.5
+	var half_z := axis_z * length * 0.5
+	return PackedVector2Array([
+		center - half_x - half_z,
+		center + half_x - half_z,
+		center + half_x + half_z,
+		center - half_x + half_z
+	])
+
+
+func _create_road_junction_surface(junction_id: String, polygon: PackedVector2Array, surface_y: float) -> MeshInstance3D:
+	var indices := Geometry2D.triangulate_polygon(polygon)
+	if indices.is_empty() or indices.size() % 3 != 0:
+		return null
+	var signed_area := 0.0
+	for index in range(polygon.size()):
+		var a := polygon[index]
+		var b := polygon[(index + 1) % polygon.size()]
+		signed_area += a.x * b.y - b.x * a.y
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := PackedVector3Array()
+	for index in range(0, indices.size(), 3):
+		var p0 := polygon[indices[index]]
+		var p1 := polygon[indices[index + 1]]
+		var p2 := polygon[indices[index + 2]]
+		if signed_area > 0.0:
+			var swap_point := p1
+			p1 = p2
+			p2 = swap_point
+		var v0 := Vector3(p0.x, surface_y, p0.y)
+		var v1 := Vector3(p1.x, surface_y, p1.y)
+		var v2 := Vector3(p2.x, surface_y, p2.y)
+		surface.add_vertex(v0)
+		surface.add_vertex(v1)
+		surface.add_vertex(v2)
+		faces.append(v0)
+		faces.append(v1)
+		faces.append(v2)
+	surface.generate_normals()
+	var road_mesh := surface.commit()
+	if road_mesh == null or faces.is_empty():
+		return null
+	var patch := MeshInstance3D.new()
+	patch.name = "CityRoadJunction_" + junction_id
+	patch.mesh = road_mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.105, 0.12, 0.14)
+	material.roughness = 0.82
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	patch.material_override = material
+	patch.add_to_group("city_world_geometry")
+	patch.add_to_group("city_road_junction_patches")
+	patch.set_meta("junction_id", junction_id)
+	patch.set_meta("junction_surface_y", surface_y)
+	add_child(patch)
+	var body := StaticBody3D.new()
+	body.name = patch.name + "Collision"
+	body.add_to_group("city_world_geometry")
+	var collision := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+	patch.set_meta("collision_node", body.name)
+	return patch
 
 
 func _create_city_npc_population() -> void:
