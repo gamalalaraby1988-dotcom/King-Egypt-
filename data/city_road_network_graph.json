@@ -3359,7 +3359,7 @@
     }
   },
   "blocking_junction_geometry_review": {
-    "status": "measured_candidate_geometry_only_not_built",
+    "status": "measured_candidate_geometry_only_not_built_segment_mapping_corrected",
     "coordinate_system": "world_xz_meters; ring_center=(0,-55); access_approaches_run_toward_positive_z",
     "junctions": [
       {
@@ -3373,12 +3373,14 @@
         "ring_centerline_intersection_x": -112,
         "ring_centerline_intersection_z": 79.466,
         "remaining_approach_distance_m": 8.116,
-        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction"
+        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction",
+        "reported_swept_box_conflict_segment": "RoyalCircularRoad_R1_S12",
+        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection."
       },
       {
         "id": "royal_yacht_club_front_to_R2",
         "access_road": "DualGateAccess_royal_yacht_club_FrontAsphalt",
-        "ring_segment": "RoyalCircularRoad_R2_S4",
+        "ring_segment": "RoyalCircularRoad_R2_S5",
         "ring_radius_m": 215,
         "access_center_x": 150,
         "access_start_z": 82.35,
@@ -3386,12 +3388,15 @@
         "ring_centerline_intersection_x": 150,
         "ring_centerline_intersection_z": 99.029,
         "remaining_approach_distance_m": 10.679,
-        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction"
+        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction",
+        "ring_centerline_segment": "RoyalCircularRoad_R2_S5",
+        "reported_swept_box_conflict_segment": "RoyalCircularRoad_R2_S4",
+        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection."
       },
       {
         "id": "adventure_center_front_to_R2",
         "access_road": "DualGateAccess_adventure_center_FrontAsphalt",
-        "ring_segment": "RoyalCircularRoad_R2_S13",
+        "ring_segment": "RoyalCircularRoad_R2_S12",
         "ring_radius_m": 215,
         "access_center_x": -150,
         "access_start_z": 82.35,
@@ -3399,7 +3404,10 @@
         "ring_centerline_intersection_x": -150,
         "ring_centerline_intersection_z": 99.029,
         "remaining_approach_distance_m": 10.679,
-        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction"
+        "required_design": "split ring segment around junction and replace overlapping road boxes/collisions with one shared junction surface/collision; extend access approach to junction",
+        "ring_centerline_segment": "RoyalCircularRoad_R2_S12",
+        "reported_swept_box_conflict_segment": "RoyalCircularRoad_R2_S13",
+        "segment_note": "The CI swept-box conflict may be reported against the adjacent segment because the long tangent-oriented road boxes overlap across segment boundaries; this field identifies the segment containing the calculated centreline intersection."
       }
     ],
     "safety_constraints": [
@@ -3409,6 +3417,7 @@
       "Preserve ring continuity and access-road connectivity.",
       "The junction surface must be flush with the 0.12m access road and ring road deck levels.",
       "Run full SAT geometry clearance and Godot headless tests before accepting."
-    ]
+    ],
+    "method_note": "Centreline segment IDs are computed from atan2(z+55,x) and 11.25-degree segment bins; they may differ from the segment whose expanded SAT box first reports the conflict."
   }
 }
