@@ -44,7 +44,19 @@ func _run_dual_gate_building_access_test() -> void:
 			_expect(shell.get_node_or_null("BackDoorLintel") != null, "%s rear doorway has a collision lintel" % building_id)
 			_expect(shell.get_node_or_null("BackWall") == null, "%s has no solid wall across the rear doorway" % building_id)
 
-		_expect(layout.get_node_or_null("DualGateAccess_%s_FrontAsphalt" % building_id) != null, "%s front approach road exists" % building_id)
+		var junction_id := ""
+		match building_id:
+			"apartment_palace_1":
+				junction_id = "apartment_palace_1_front"
+			"royal_yacht_club":
+				junction_id = "royal_yacht_club_front"
+			"adventure_center":
+				junction_id = "adventure_center_front"
+		if junction_id.is_empty():
+			_expect(layout.get_node_or_null("DualGateAccess_%s_FrontAsphalt" % building_id) != null, "%s front approach road exists" % building_id)
+		else:
+			var shared_patch := scene.get_node_or_null("CityRoadJunction_" + junction_id) as MeshInstance3D
+			_expect(shared_patch != null and shared_patch.is_in_group("city_road_junction_patches"), "%s front approach is consolidated into a shared ring-road junction" % building_id)
 		if building_id == "adventure_center":
 			_expect(str(building.get_meta("rear_access_mode", "")) == "shared_fuel_forecourt", "Adventure centre reuses the adjacent paved fuel forecourt")
 		else:
