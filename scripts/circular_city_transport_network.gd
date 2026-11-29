@@ -17,6 +17,7 @@ func _ready() -> void:
 	name = "CircularCityTransportNetwork"
 	_build_circular_rings()
 	_build_radial_shortcuts()
+	_build_road_safety_markings()
 	_build_royal_panorama_link()
 
 func _material(color: Color, metallic: float = 0.0, roughness: float = 0.78) -> StandardMaterial3D:
@@ -80,6 +81,40 @@ func _build_radial_shortcuts() -> void:
 			at,
 			Vector3(0.0, PI * 0.5 - angle, 0.0)
 		)
+
+
+func _build_road_safety_markings() -> void:
+	# Zebra crossings are placed only where the six radial connectors meet the
+	# three circular roads. They are visual markings, not extra collision bodies.
+	var stripe_mesh := BoxMesh.new()
+	stripe_mesh.size = Vector3(0.58, 0.035, RING_WIDTH - 0.8)
+	var stripe_material := _material(Color(0.91, 0.89, 0.82), 0.0, 0.88)
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = stripe_mesh
+	var transforms: Array[Transform3D] = []
+	for ring_index in range(RING_RADII.size()):
+		var radius: float = RING_RADII[ring_index]
+		for spoke_index in range(6):
+			var angle := TAU * float(spoke_index) / 6.0
+			var radial := Vector3(cos(angle), 0.0, sin(angle))
+			var tangent := Vector3(-sin(angle), 0.0, cos(angle))
+			var crossing_center := CITY_CENTER + radial * radius
+			var yaw := PI * 0.5 - angle
+			for stripe_index in range(5):
+				var offset := (float(stripe_index) - 2.0) * 1.18
+				var at := crossing_center + tangent * offset + Vector3(0.0, 0.145, 0.0)
+				transforms.append(Transform3D(Basis(Vector3.UP, yaw), at))
+	multi.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		multi.set_instance_transform(index, transforms[index])
+	var crossings := MultiMeshInstance3D.new()
+	crossings.name = "RoyalRingRadialZebraCrossings"
+	crossings.multimesh = multi
+	crossings.material_override = stripe_material
+	crossings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crossings.add_to_group("city_world_geometry")
+	add_child(crossings)
 
 func _add_route_segment(label: String, start: Vector3, finish: Vector3, width: float) -> void:
 	var delta := finish - start
