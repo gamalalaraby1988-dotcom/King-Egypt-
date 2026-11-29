@@ -2877,6 +2877,485 @@
     },
     "production_meshes_changed": false,
     "junction_geometry_built": false,
-    "next_required_action": "Resolve and classify all reported swept-volume overlaps; design shared junction surfaces/collisions for intended connections and adjust only genuinely conflicting approaches."
+    "next_required_action": "Resolve and classify all reported swept-volume overlaps; design shared junction surfaces/collisions for intended connections and adjust only genuinely conflicting approaches.",
+    "overlap_details": {
+      "ring_vs_access": [
+        {
+          "access_road": "DualGateAccess_apartment_palace_1_FrontAsphalt",
+          "road_segment": "RoyalCircularRoad_R1_S12",
+          "classification": "blocking",
+          "status": "must_resolve_before_junction_approval",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "DualGateAccess_royal_yacht_club_FrontAsphalt",
+          "road_segment": "RoyalCircularRoad_R2_S4",
+          "classification": "blocking",
+          "status": "must_resolve_before_junction_approval",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "DualGateAccess_adventure_center_FrontAsphalt",
+          "road_segment": "RoyalCircularRoad_R2_S13",
+          "classification": "blocking",
+          "status": "must_resolve_before_junction_approval",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "FuelStationAccessSpur",
+          "road_segment": "RoyalCircularRoad_R2_S13",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "FuelStationAccessSpur",
+          "road_segment": "RoyalCircularRoad_R2_S14",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "WestAdventureAccess_01",
+          "road_segment": "RoyalCircularRoad_R2_S13",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "WestAdventureAccess_02",
+          "road_segment": "RoyalCircularRoad_R2_S13",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "AdventureCenterEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R2_S12",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "AdventureCenterEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R2_S13",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "RoyalBeachClubEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R2_S4",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "RoyalBeachClubEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R2_S5",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "BeachHandballPromenadeConnector",
+          "road_segment": "RoyalCircularRoad_R2_S5",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "BeachHandballPromenadeConnector",
+          "road_segment": "RoyalCircularRoad_R3_S5",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "BeachHandballPromenadeConnector",
+          "road_segment": "RoyalCircularRoad_R3_S6",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "BeachHandballApronEntry",
+          "road_segment": "RoyalCircularRoad_R3_S5",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "BeachHandballApronEntry",
+          "road_segment": "RoyalCircularRoad_R3_S6",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "WaterCityEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R1_S22",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "WaterCityEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R1_S23",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "DailyArcadeEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R1_S26",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "DailyArcadeEntranceWalk",
+          "road_segment": "RoyalCircularRoad_R1_S27",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "NorthDistrictAccess_RowNorth",
+          "road_segment": "RoyalCircularRoad_R1_S21",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "NorthDistrictAccess_RowNorth",
+          "road_segment": "RoyalCircularRoad_R1_S22",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "NorthDistrictAccess_RowNorth",
+          "road_segment": "RoyalCircularRoad_R1_S27",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "NorthDistrictAccess_RowNorth",
+          "road_segment": "RoyalCircularRoad_R1_S28",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "NorthDistrictAccess_RowNorth",
+          "road_segment": "RoyalRadialShortcut_5",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "NorthDistrictAccess_RowNorth",
+          "road_segment": "RoyalRadialShortcut_6",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "PoliceServiceAccess",
+          "road_segment": "RoyalCircularRoad_R1_S15",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "PoliceEntranceTurn",
+          "road_segment": "RoyalCircularRoad_R1_S15",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "PoliceFrontWalk",
+          "road_segment": "RoyalCircularRoad_R1_S15",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "CourthouseServiceAccess",
+          "road_segment": "RoyalCircularRoad_R1_S2",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "CourthouseEntranceTurn",
+          "road_segment": "RoyalCircularRoad_R1_S2",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "CourthouseFrontWalk",
+          "road_segment": "RoyalCircularRoad_R1_S2",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "FireFrontWalk",
+          "road_segment": "RoyalCircularRoad_R1_S14",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "TrainFrontWalk",
+          "road_segment": "RoyalCircularRoad_R1_S3",
+          "classification": "candidate",
+          "status": "needs_exact_junction_classification",
+          "automatically_approved": false
+        }
+      ],
+      "access_vs_access": [
+        {
+          "road_a": "DualGateAccess_royal_palace_FrontAsphalt",
+          "road_b": "RoyalPalaceEntranceWalk",
+          "classification": "endpoint_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "DualGateAccess_royal_bank_FrontAsphalt",
+          "road_b": "RoyalBankEntranceWalk",
+          "classification": "endpoint_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "DualGateAccess_market_FrontAsphalt",
+          "road_b": "MarketEntranceWalk",
+          "classification": "endpoint_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "DualGateAccess_royal_cafe_FrontAsphalt",
+          "road_b": "CafeEntranceWalk",
+          "classification": "endpoint_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "DualGateAccess_police_station_FrontAsphalt",
+          "road_b": "PoliceFrontWalk",
+          "classification": "endpoint_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "DualGateAccess_courthouse_FrontAsphalt",
+          "road_b": "CourthouseFrontWalk",
+          "classification": "endpoint_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "WestAdventureAccess_01",
+          "road_b": "WestAdventureAccess_02",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "WestAdventureAccess_01",
+          "road_b": "AdventureCenterEntranceWalk",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "WestAdventureAccess_02",
+          "road_b": "AdventureCenterEntranceWalk",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "WestAdventureAccess_02",
+          "road_b": "DesertLodgeEntranceWalk",
+          "classification": "shared_access_candidate",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "BeachHandballPromenadeConnector",
+          "road_b": "BeachHandballApronEntry",
+          "classification": "shared_apron",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "BeachHandballPromenadeConnector",
+          "road_b": "MountainTempleEntranceWalk",
+          "classification": "shared_access_candidate",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "StadiumEntranceWalk",
+          "road_b": "NorthDistrictAccess_Spine",
+          "classification": "shared_spine",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "NorthDistrictAccess_RowSouth",
+          "road_b": "NorthDistrictAccess_Spine",
+          "classification": "shared_spine",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "NorthDistrictAccess_RowNorth",
+          "road_b": "NorthDistrictAccess_Spine",
+          "classification": "shared_spine",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "PoliceServiceAccess",
+          "road_b": "PoliceEntranceTurn",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "PoliceEntranceTurn",
+          "road_b": "PoliceFrontWalk",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "CourthouseServiceAccess",
+          "road_b": "CourthouseEntranceTurn",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "CourthouseEntranceTurn",
+          "road_b": "CourthouseFrontWalk",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "FireServiceAccess",
+          "road_b": "FireEntranceTurn",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "FireEntranceTurn",
+          "road_b": "FireFrontWalk",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "TrainServiceAccess",
+          "road_b": "TrainEntranceTurn",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        },
+        {
+          "road_a": "TrainEntranceTurn",
+          "road_b": "TrainFrontWalk",
+          "classification": "connected_chain",
+          "status": "needs_junction_surface_and_collision_validation",
+          "automatically_approved": false
+        }
+      ],
+      "access_vs_building": [
+        {
+          "access_road": "SupermarketEntranceWalk",
+          "building_id": "supermarket",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "MarketEntranceWalk",
+          "building_id": "market",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "EmploymentEntranceWalk",
+          "building_id": "employment_center",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "CafeEntranceWalk",
+          "building_id": "royal_cafe",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "CommercialServicesEntranceWalk",
+          "building_id": "train_station",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "ApartmentOneEntranceWalk",
+          "building_id": "apartment_palace_1",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "PoliceFrontWalk",
+          "building_id": "police_station",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        },
+        {
+          "access_road": "CourthouseFrontWalk",
+          "building_id": "courthouse",
+          "classification": "doorway_threshold_contact_candidate",
+          "status": "verify_actual_wall_gap_and_collision_shape",
+          "automatically_approved": false
+        }
+      ]
+    },
+    "run": {
+      "workflow_run_id": 46312120641,
+      "commit": "26bf7d330a1af0cadbafb2a3647abbb028635936",
+      "result": "failure",
+      "successful_checks": [
+        "Godot 4.7.2 project import/script check",
+        "dual-gate building access test: 26 buildings"
+      ],
+      "failed_check": "city building and access-road geometry clearance test",
+      "actual_blocking_failures": 3,
+      "diagnostic_overlap_counts": {
+        "access_building": 8,
+        "access_ring": 34,
+        "access_access": 23
+      }
+    }
   }
 }
