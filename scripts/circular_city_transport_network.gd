@@ -8,7 +8,7 @@ const GOLD := Color(0.88, 0.66, 0.27)
 const CITY_CENTER := Vector3(0.0, 0.0, -55.0)
 const RING_RADII := [175.0, 215.0, 255.0]
 const RING_SEGMENTS := 32
-const RING_WIDTH := 9.0
+const RING_WIDTH := 10.0
 const ROYAL_ROUTE_WIDTH := 34.0
 const ROYAL_ROUTE_HEIGHT := 8.0
 const ROYAL_ROUTE_SEGMENTS := 36
@@ -77,7 +77,7 @@ func _build_radial_shortcuts() -> void:
 		var at := CITY_CENTER + Vector3(cos(angle) * midpoint_radius, 0.065, sin(angle) * midpoint_radius)
 		_add_road_box(
 			"RoyalRadialShortcut_%d" % (spoke_index + 1),
-			Vector3(8.0, 0.12, length),
+			Vector3(9.0, 0.12, length),
 			at,
 			Vector3(0.0, PI * 0.5 - angle, 0.0)
 		)
