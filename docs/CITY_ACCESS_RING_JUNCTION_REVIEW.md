@@ -200,3 +200,21 @@ The graph manifest now keeps both fields:
 - `ring_segment`: corrected segment bin containing the calculated circular centreline point.
 
 This correction is a measurement/documentation fix only. No road mesh, collision, building placement, or ring width has been modified. The three clearance failures remain unresolved.
+
+
+## Complete CI overlap inventory (run 46312593061)
+
+The latest Godot 4.7.2 run completed project import and the dual-gate access test, then failed the production geometry-clearance test. The diagnostic emitted the following totals across the full tagged access-road inventory (101 roads):
+
+- 8 access-road/building-footprint overlaps.
+- 34 access-road/circular-or-radial-road overlaps.
+- 23 access-road/access-road overlaps.
+- The strict production gate failures remain the three dual-gate/ring pairs listed earlier.
+
+The emitted overlap inventory identifies several different geometric situations that must not be treated as one generic error:
+
+1. **Potential intentional entrance contacts:** SupermarketEntranceWalk, MarketEntranceWalk, EmploymentEntranceWalk, CafeEntranceWalk, CommercialServicesEntranceWalk, ApartmentOneEntranceWalk, PoliceFrontWalk, and CourthouseFrontWalk touch their own building footprints. These require verification against actual door openings and collision-shell gaps; they are not automatically safe.
+2. **Potential connected access chains:** the paired WestAdventureAccess segments and AdventureCenterEntranceWalk; PoliceServiceAccess → PoliceEntranceTurn → PoliceFrontWalk; CourthouseServiceAccess → CourthouseEntranceTurn → CourthouseFrontWalk; FireServiceAccess → FireEntranceTurn → FireFrontWalk; TrainServiceAccess → TrainEntranceTurn → TrainFrontWalk; and the NorthDistrictAccess row/spine links. These must be tested as shared junctions or continuous path segments, not blanket-whitelisted.
+3. **Ring-edge contacts needing junction review:** the three strict dual-gate failures plus FuelStationAccessSpur, WestAdventureAccess, AdventureCenterEntranceWalk, RoyalBeachClubEntranceWalk, WaterCityEntranceWalk, DailyArcadeEntranceWalk, NorthDistrictAccess_RowNorth, PoliceServiceAccess/PoliceEntranceTurn/PoliceFrontWalk, CourthouseServiceAccess/CourthouseEntranceTurn/CourthouseFrontWalk, FireFrontWalk, TrainFrontWalk, and the beach-handball promenade/apron links. Several touch more than one adjacent ring segment because the current circular roads are tangent-oriented expanded boxes.
+
+No production geometry was changed by this audit. This inventory is a classification aid only: no overlap has been declared acceptable, and no test exception has been added. A proper fix must replace overlapping boxes at each approved junction with continuous shared road geometry and a non-duplicated collision surface, then rerun the entire clearance test.
