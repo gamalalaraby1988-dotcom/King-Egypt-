@@ -134,6 +134,24 @@ func _run_graph_manifest_test() -> void:
 			_expect(not threshold.is_empty(), "Police/courthouse doorway threshold is explicitly reviewed")
 			_expect(not bool(threshold.get("waived", true)), "Police/courthouse doorway overlap is not automatically waived")
 
+
+	var diagnostic: Dictionary = graph.get("full_access_road_geometry_diagnostic", {})
+	var overlap_details: Dictionary = diagnostic.get("overlap_details", {})
+	var ring_details: Array = overlap_details.get("ring_vs_access", [])
+	var access_pair_details: Array = overlap_details.get("access_vs_access", [])
+	var building_details: Array = overlap_details.get("access_vs_building", [])
+	_expect(ring_details.size() == 34, "All 34 measured access/ring overlaps are individually classified")
+	_expect(access_pair_details.size() == 23, "All 23 measured access/access overlaps are individually classified")
+	_expect(building_details.size() == 8, "All 8 measured access/building contacts are individually classified")
+	var blocking_ring_pairs := 0
+	for pair in ring_details:
+		if str(pair.get("status", "")) == "must_resolve_before_junction_approval":
+			blocking_ring_pairs += 1
+		_expect(not bool(pair.get("automatically_approved", true)), "No access/ring overlap is automatically approved")
+	_expect(blocking_ring_pairs == 3, "Exactly three measured access/ring overlaps remain hard blockers")
+	var run_record: Dictionary = diagnostic.get("run", {})
+	_expect(str(run_record.get("result", "")) == "failure", "Latest measured geometry run remains honestly recorded as failed")
+	_expect(int(run_record.get("actual_blocking_failures", 0)) == 3, "Run record preserves the three hard clearance failures")
 	var elevated_edges := 0
 	for edge in edges:
 		if str(edge.get("level", "")) == "elevated_route":
