@@ -2839,5 +2839,44 @@
     "dual_gate_approaches_m": 8,
     "royal_route_end_width_m": 10,
     "royal_route_max_width_m": 34
+  },
+  "full_access_road_geometry_diagnostic": {
+    "source_commit": "57c8816c4ada6eafd5d7fb1158a457ec3c941ba7",
+    "tagged_access_road_count": 101,
+    "access_building_overlap_count": 8,
+    "access_ring_overlap_count": 34,
+    "access_access_overlap_count": 23,
+    "status": "failed_clearance_review_required",
+    "newly_identified_dual_gate_ring_pairs": [
+      {
+        "access_road": "DualGateAccess_apartment_palace_1_FrontAsphalt",
+        "ring_segment": "RoyalCircularRoad_R1_S12",
+        "ring_radius_m": 175,
+        "classification": "near-ring-swept-width-overlap",
+        "junction_built": false
+      },
+      {
+        "access_road": "DualGateAccess_royal_yacht_club_FrontAsphalt",
+        "ring_segment": "RoyalCircularRoad_R2_S4",
+        "ring_radius_m": 215,
+        "classification": "near-ring-swept-width-overlap",
+        "junction_built": false
+      },
+      {
+        "access_road": "DualGateAccess_adventure_center_FrontAsphalt",
+        "ring_segment": "RoyalCircularRoad_R2_S13",
+        "ring_radius_m": 215,
+        "classification": "near-ring-swept-width-overlap",
+        "junction_built": false
+      }
+    ],
+    "interpretation": {
+      "access_building": "Eight access/building footprint overlaps were reported; most are likely intended entrance threshold contacts but must be checked against each actual doorway opening and collision shell. No automatic exemption was applied.",
+      "access_ring": "34 SAT overlaps were reported. They include candidate ring connections and nearby ring-segment swept-box intersections; these are not yet built/approved junction geometry.",
+      "access_access": "23 access/access overlaps were reported. Some are endpoint-connected road chains, but each must be classified as a deliberate junction rather than assumed safe."
+    },
+    "production_meshes_changed": false,
+    "junction_geometry_built": false,
+    "next_required_action": "Resolve and classify all reported swept-volume overlaps; design shared junction surfaces/collisions for intended connections and adjust only genuinely conflicting approaches."
   }
 }
