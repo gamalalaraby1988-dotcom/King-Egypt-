@@ -520,7 +520,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_palace_rear",
@@ -535,7 +540,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_bank_front",
@@ -550,7 +560,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_bank_rear",
@@ -565,7 +580,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "supermarket_front",
@@ -580,7 +600,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "supermarket_rear",
@@ -595,7 +620,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "market_front",
@@ -610,7 +640,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "market_rear",
@@ -625,7 +660,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "employment_center_front",
@@ -640,7 +680,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "employment_center_rear",
@@ -655,7 +700,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "main_restaurant_front",
@@ -670,7 +720,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "main_restaurant_rear",
@@ -685,7 +740,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_cafe_front",
@@ -700,7 +760,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_cafe_rear",
@@ -715,7 +780,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "commercial_services_front",
@@ -730,7 +800,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "commercial_services_rear",
@@ -745,7 +820,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_1_front",
@@ -760,7 +840,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_1_rear",
@@ -775,7 +860,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_2_front",
@@ -790,7 +880,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_2_rear",
@@ -805,7 +900,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_3_front",
@@ -820,7 +920,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_3_rear",
@@ -835,7 +940,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_4_front",
@@ -850,7 +960,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "apartment_palace_4_rear",
@@ -865,7 +980,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "cinema_front",
@@ -880,7 +1000,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "cinema_rear",
@@ -895,7 +1020,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_theater_front",
@@ -910,7 +1040,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_theater_rear",
@@ -925,7 +1060,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "stadium_front",
@@ -940,7 +1080,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "stadium_rear",
@@ -955,7 +1100,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "sports_club_front",
@@ -970,7 +1120,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "sports_club_rear",
@@ -985,7 +1140,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "water_city_front",
@@ -1000,7 +1160,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "water_city_rear",
@@ -1015,7 +1180,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "daily_arcade_front",
@@ -1030,7 +1200,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "daily_arcade_rear",
@@ -1045,7 +1220,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "police_station_front",
@@ -1060,7 +1240,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "police_station_rear",
@@ -1075,7 +1260,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "courthouse_front",
@@ -1090,7 +1280,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "courthouse_rear",
@@ -1105,7 +1300,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "fire_rescue_front",
@@ -1120,7 +1320,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "fire_rescue_rear",
@@ -1135,7 +1340,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "train_station_front",
@@ -1150,7 +1360,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "train_station_rear",
@@ -1165,7 +1380,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_yacht_club_front",
@@ -1180,7 +1400,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "royal_yacht_club_rear",
@@ -1195,7 +1420,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "adventure_center_front",
@@ -1210,7 +1440,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "desert_lodge_front",
@@ -1225,7 +1460,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "desert_lodge_rear",
@@ -1240,7 +1480,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "mountain_temple_front",
@@ -1255,7 +1500,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_front_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "mountain_temple_rear",
@@ -1270,7 +1520,12 @@
       },
       "width_m": 4.2,
       "kind": "dual_gate_rear_approach",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_dual_gate_access_roads",
+      "source_expression": "building entry position + footprint.y/2 (front) or -footprint.y/2 (rear), then 1.35m gate offset and 6m approach",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "FuelStationAccessSpur",
@@ -1284,7 +1539,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "WestAdventureAccess_01",
@@ -1298,7 +1558,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "WestAdventureAccess_02",
@@ -1312,7 +1577,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "AdventureCenterEntranceWalk",
@@ -1326,7 +1596,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "DesertLodgeEntranceWalk",
@@ -1340,7 +1615,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "RoyalBeachClubEntranceWalk",
@@ -1354,7 +1634,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "BeachHandballPromenadeConnector",
@@ -1368,7 +1653,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "BeachHandballApronEntry",
@@ -1382,7 +1672,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "MountainTempleEntranceWalk",
@@ -1396,7 +1691,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "RoyalPalaceEntranceWalk",
@@ -1410,7 +1710,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "RoyalBankEntranceWalk",
@@ -1424,7 +1729,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "SupermarketEntranceWalk",
@@ -1438,7 +1748,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "MarketEntranceWalk",
@@ -1452,7 +1767,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "EmploymentEntranceWalk",
@@ -1466,7 +1786,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "RestaurantEntranceWalk",
@@ -1480,7 +1805,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "CafeEntranceWalk",
@@ -1494,7 +1824,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "CommercialServicesEntranceWalk",
@@ -1508,7 +1843,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "ApartmentOneEntranceWalk",
@@ -1522,7 +1862,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "ApartmentTwoEntranceWalk",
@@ -1536,7 +1881,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "ApartmentThreeEntranceWalk",
@@ -1550,7 +1900,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "ApartmentFourEntranceWalk",
@@ -1564,7 +1919,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "CinemaEntranceWalk",
@@ -1578,7 +1938,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "TheaterEntranceWalk",
@@ -1592,7 +1957,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "StadiumEntranceWalk",
@@ -1606,7 +1976,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "SportsClubEntranceWalk",
@@ -1620,7 +1995,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "WaterCityEntranceWalk",
@@ -1634,7 +2014,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "DailyArcadeEntranceWalk",
@@ -1648,7 +2033,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "NorthDistrictAccess_RowSouth",
@@ -1662,7 +2052,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "NorthDistrictAccess_RowNorth",
@@ -1676,7 +2071,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "NorthDistrictAccess_Spine",
@@ -1690,7 +2090,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "PoliceServiceAccess",
@@ -1704,7 +2109,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "PoliceEntranceTurn",
@@ -1718,7 +2128,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "PoliceFrontWalk",
@@ -1732,7 +2147,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "CourthouseServiceAccess",
@@ -1746,7 +2166,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "CourthouseEntranceTurn",
@@ -1760,7 +2185,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "CourthouseFrontWalk",
@@ -1774,7 +2204,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "FireServiceAccess",
@@ -1788,7 +2223,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "FireEntranceTurn",
@@ -1802,7 +2242,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "FireFrontWalk",
@@ -1816,7 +2261,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "TrainServiceAccess",
@@ -1830,7 +2280,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "TrainEntranceTurn",
@@ -1844,7 +2299,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     },
     {
       "id": "TrainFrontWalk",
@@ -1858,7 +2318,12 @@
       },
       "width_m": 8,
       "kind": "existing_local_access_road",
-      "status": "existing_mesh_unconnected"
+      "status": "existing_mesh_unconnected",
+      "source_file": "scripts/approved_city_layout.gd",
+      "source_function": "_build_access_roads_and_parking",
+      "source_expression": "exact _path_segment call or entrance_walks array entry",
+      "coordinate_confidence": "exact_from_source",
+      "verified_from_source": true
     }
   ],
   "access_inventory_summary": {
@@ -1868,8 +2333,10 @@
       "dual_gate": 4.2,
       "vehicle_access": 8
     },
-    "note": "Coordinates transcribed from approved_city_layout.gd. These segments are inventory only; they are not connected to core ring nodes. Adventure Center rear gate uses the shared fuel-station forecourt and has no separate rear segment.",
+    "note": "All 93 access segment coordinates were checked against the current approved_city_layout.gd source: 51 dual-gate approaches are derived from exact building entry positions/footprints and _build_dual_gate_access_roads; 42 local segments match exact _path_segment calls or entrance_walks entries. Widths remain the current source widths (4.2m dual gates, 8m local roads); this inventory does not create junctions or change production meshes.",
     "all_segments_status": "existing_mesh_unconnected",
-    "integration_complete": false
+    "integration_complete": false,
+    "verified_from_source_count": 93,
+    "unverified_count": 0
   }
 }
