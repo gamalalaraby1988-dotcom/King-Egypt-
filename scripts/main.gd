@@ -1550,21 +1550,10 @@ func _create_city() -> void:
 	_create_box(self, "BeachAccessConnector_East", Vector3(72, 0.08, 10), Vector3(160, 0.0, 120), road_color)
 	# The four northern royal-road branches now feed the inner ring; preserve the summit connector.
 	_create_box(self, "KingsMountainRingConnector", Vector3(75, 0.08, 10), Vector3(167.5, 0.0, 424), road_color, true)
-	# الشارع العرضي الشمالي يلتف حول الميدان الملكي ويترك ساحته مفتوحة للتجمع.
-	for side in [-1.0, 1.0]:
-		_create_box(self, "MainRoad_X_%s" % str(side), Vector3(156, 0.08, 14), Vector3(side * 118, 0.0, -67.5), road_color)
-	# شوارع طولية في الممرات الآمنة بين صفوف المباني، وتتصل بالشوارع العرضية.
-	for road_x in [-30.0, 30.0]:
-		_create_box(self, "SideRoad_V_%d" % int(road_x), Vector3(12, 0.075, 177), Vector3(road_x, 0.006, 54), side_road_color)
-	# شوارع عرضية قصيرة داخل الفواصل الآمنة بين صفوف المباني.
-	for road_z in [-202.5, -157.5, -67.5, -22.5, 22.5, 67.5, 112.5]:
-		_create_box(self, "SideRoad_Z_%d" % int(road_z), Vector3(264, 0.075, 12), Vector3(0, 0.006, road_z), side_road_color)
-	# خطوط إرشادية على جزأي الطريق المحيط بالميدان.
-	for side in [-1.0, 1.0]:
-		for i in range(4):
-			var mark_x: float = side * (56.0 + float(i) * 36.0)
-			_create_box(self, "RoadMark_X_%s_%d" % [str(side), i], Vector3(3, 0.025, 0.16), Vector3(mark_x, 0.06, -67.5), Color(0.92, 0.86, 0.62))
-	_create_city_pedestrian_network()
+	# Old internal grid streets, sidewalks, lane dashes, and crosswalks are intentionally
+	# omitted. The concentric ring roads and royal central boulevard are authored by
+	# CircularCityTransportNetwork; new internal connectors will be planned separately.
+	# Preserve the outer loop, beach access, and Kings Summit access above.
 
 func _create_city_pedestrian_network() -> void:
 	var sidewalk_color := Color(0.58, 0.51, 0.40)
