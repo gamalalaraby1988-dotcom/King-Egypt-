@@ -64,6 +64,20 @@ func _run_graph_manifest_test() -> void:
 				queue.append(neighbour)
 	_expect(visited.size() == node_ids.size(), "All declared core ring and radial junctions are connected")
 
+
+	var perimeter_candidates: Array = graph.get("perimeter_intersection_candidates", [])
+	_expect(perimeter_candidates.size() == 9, "Eight side crossings and the northern overlap are mapped")
+	var perimeter_candidate_ids := {}
+	for candidate in perimeter_candidates:
+		var candidate_id := str(candidate.get("id", ""))
+		_expect(not candidate_id.is_empty(), "Every perimeter candidate has an ID")
+		_expect(not perimeter_candidate_ids.has(candidate_id), "Perimeter candidate IDs are unique: %s" % candidate_id)
+		perimeter_candidate_ids[candidate_id] = true
+		_expect(str(candidate.get("level", "")) == "ground", "Perimeter candidate %s is on the ground level" % candidate_id)
+		_expect(bool(candidate.get("junction_required", false)), "Perimeter candidate %s requires an explicit junction" % candidate_id)
+	_expect(bool(graph.get("integration_status", {}).get("perimeter_geometry_mapped", false)), "Perimeter geometry is marked as mapped")
+	_expect(not bool(graph.get("integration_status", {}).get("perimeter_junctions_built", true)), "Candidate mapping is not misreported as built junction geometry")
+
 	var elevated_edges := 0
 	for edge in edges:
 		if str(edge.get("level", "")) == "elevated_route":
