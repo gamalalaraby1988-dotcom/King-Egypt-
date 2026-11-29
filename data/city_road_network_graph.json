@@ -403,7 +403,11 @@
     "fuel station and forecourt",
     "all 26 building dual-gate approaches",
     "local district access roads",
-    "existing parking courts"
+    "existing parking courts",
+    "existing dual-gate access approaches",
+    "existing local district access segments",
+    "fuel station forecourt geometry",
+    "beach and Kings Summit local links"
   ],
   "rules": [
     "Only edges meeting at the same node are connected.",
@@ -501,5 +505,1371 @@
     "local_access_edges_integrated": false,
     "production_meshes_changed": false,
     "note": "These are measured plan-view candidates only. They are not connected graph nodes until the road meshes are split and explicit junction surfaces/collisions are implemented."
+  },
+  "existing_access_segments": [
+    {
+      "id": "royal_palace_front",
+      "building_id": "royal_palace",
+      "from": {
+        "x": 0,
+        "z": -104.65
+      },
+      "to": {
+        "x": 0,
+        "z": -98.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_palace_rear",
+      "building_id": "royal_palace",
+      "from": {
+        "x": 0,
+        "z": -129.35
+      },
+      "to": {
+        "x": 0,
+        "z": -135.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_bank_front",
+      "building_id": "royal_bank",
+      "from": {
+        "x": 84,
+        "z": -80.65
+      },
+      "to": {
+        "x": 84,
+        "z": -74.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_bank_rear",
+      "building_id": "royal_bank",
+      "from": {
+        "x": 84,
+        "z": -99.35
+      },
+      "to": {
+        "x": 84,
+        "z": -105.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "supermarket_front",
+      "building_id": "supermarket",
+      "from": {
+        "x": -55,
+        "z": -27.65
+      },
+      "to": {
+        "x": -55,
+        "z": -21.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "supermarket_rear",
+      "building_id": "supermarket",
+      "from": {
+        "x": -55,
+        "z": -42.35
+      },
+      "to": {
+        "x": -55,
+        "z": -48.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "market_front",
+      "building_id": "market",
+      "from": {
+        "x": 0,
+        "z": 12.35
+      },
+      "to": {
+        "x": 0,
+        "z": 18.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "market_rear",
+      "building_id": "market",
+      "from": {
+        "x": 0,
+        "z": -2.35
+      },
+      "to": {
+        "x": 0,
+        "z": -8.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "employment_center_front",
+      "building_id": "employment_center",
+      "from": {
+        "x": 55,
+        "z": -27.65
+      },
+      "to": {
+        "x": 55,
+        "z": -21.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "employment_center_rear",
+      "building_id": "employment_center",
+      "from": {
+        "x": 55,
+        "z": -42.35
+      },
+      "to": {
+        "x": 55,
+        "z": -48.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "main_restaurant_front",
+      "building_id": "main_restaurant",
+      "from": {
+        "x": 112,
+        "z": 2.35
+      },
+      "to": {
+        "x": 112,
+        "z": 8.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "main_restaurant_rear",
+      "building_id": "main_restaurant",
+      "from": {
+        "x": 112,
+        "z": -12.35
+      },
+      "to": {
+        "x": 112,
+        "z": -18.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_cafe_front",
+      "building_id": "royal_cafe",
+      "from": {
+        "x": -112,
+        "z": 12.35
+      },
+      "to": {
+        "x": -112,
+        "z": 18.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_cafe_rear",
+      "building_id": "royal_cafe",
+      "from": {
+        "x": -112,
+        "z": -2.35
+      },
+      "to": {
+        "x": -112,
+        "z": -8.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "commercial_services_front",
+      "building_id": "commercial_services",
+      "from": {
+        "x": 112,
+        "z": 42.35
+      },
+      "to": {
+        "x": 112,
+        "z": 48.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "commercial_services_rear",
+      "building_id": "commercial_services",
+      "from": {
+        "x": 112,
+        "z": 27.65
+      },
+      "to": {
+        "x": 112,
+        "z": 21.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_1_front",
+      "building_id": "apartment_palace_1",
+      "from": {
+        "x": -112,
+        "z": 65.35
+      },
+      "to": {
+        "x": -112,
+        "z": 71.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_1_rear",
+      "building_id": "apartment_palace_1",
+      "from": {
+        "x": -112,
+        "z": 44.65
+      },
+      "to": {
+        "x": -112,
+        "z": 38.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_2_front",
+      "building_id": "apartment_palace_2",
+      "from": {
+        "x": -85,
+        "z": 45.35
+      },
+      "to": {
+        "x": -85,
+        "z": 51.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_2_rear",
+      "building_id": "apartment_palace_2",
+      "from": {
+        "x": -85,
+        "z": 24.65
+      },
+      "to": {
+        "x": -85,
+        "z": 18.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_3_front",
+      "building_id": "apartment_palace_3",
+      "from": {
+        "x": 0,
+        "z": 98.35
+      },
+      "to": {
+        "x": 0,
+        "z": 104.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_3_rear",
+      "building_id": "apartment_palace_3",
+      "from": {
+        "x": 0,
+        "z": 77.65
+      },
+      "to": {
+        "x": 0,
+        "z": 71.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_4_front",
+      "building_id": "apartment_palace_4",
+      "from": {
+        "x": 85,
+        "z": 45.35
+      },
+      "to": {
+        "x": 85,
+        "z": 51.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "apartment_palace_4_rear",
+      "building_id": "apartment_palace_4",
+      "from": {
+        "x": 85,
+        "z": 24.65
+      },
+      "to": {
+        "x": 85,
+        "z": 18.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "cinema_front",
+      "building_id": "cinema",
+      "from": {
+        "x": 112,
+        "z": -137.65
+      },
+      "to": {
+        "x": 112,
+        "z": -131.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "cinema_rear",
+      "building_id": "cinema",
+      "from": {
+        "x": 112,
+        "z": -152.35
+      },
+      "to": {
+        "x": 112,
+        "z": -158.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_theater_front",
+      "building_id": "royal_theater",
+      "from": {
+        "x": -112,
+        "z": -137.65
+      },
+      "to": {
+        "x": -112,
+        "z": -131.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_theater_rear",
+      "building_id": "royal_theater",
+      "from": {
+        "x": -112,
+        "z": -152.35
+      },
+      "to": {
+        "x": -112,
+        "z": -158.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "stadium_front",
+      "building_id": "stadium",
+      "from": {
+        "x": -55,
+        "z": -116.65
+      },
+      "to": {
+        "x": -55,
+        "z": -110.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "stadium_rear",
+      "building_id": "stadium",
+      "from": {
+        "x": -55,
+        "z": -133.35
+      },
+      "to": {
+        "x": -55,
+        "z": -139.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "sports_club_front",
+      "building_id": "sports_club",
+      "from": {
+        "x": 55,
+        "z": -117.65
+      },
+      "to": {
+        "x": 55,
+        "z": -111.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "sports_club_rear",
+      "building_id": "sports_club",
+      "from": {
+        "x": 55,
+        "z": -132.35
+      },
+      "to": {
+        "x": 55,
+        "z": -138.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "water_city_front",
+      "building_id": "water_city",
+      "from": {
+        "x": -105,
+        "z": -76.65
+      },
+      "to": {
+        "x": -105,
+        "z": -70.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "water_city_rear",
+      "building_id": "water_city",
+      "from": {
+        "x": -105,
+        "z": -93.35
+      },
+      "to": {
+        "x": -105,
+        "z": -99.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "daily_arcade_front",
+      "building_id": "daily_arcade",
+      "from": {
+        "x": 105,
+        "z": -77.65
+      },
+      "to": {
+        "x": 105,
+        "z": -71.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "daily_arcade_rear",
+      "building_id": "daily_arcade",
+      "from": {
+        "x": 105,
+        "z": -92.35
+      },
+      "to": {
+        "x": 105,
+        "z": -98.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "police_station_front",
+      "building_id": "police_station",
+      "from": {
+        "x": -150,
+        "z": -0.1499999999999999
+      },
+      "to": {
+        "x": -150,
+        "z": 5.85
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "police_station_rear",
+      "building_id": "police_station",
+      "from": {
+        "x": -150,
+        "z": -14.85
+      },
+      "to": {
+        "x": -150,
+        "z": -20.85
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "courthouse_front",
+      "building_id": "courthouse",
+      "from": {
+        "x": 150,
+        "z": -0.1499999999999999
+      },
+      "to": {
+        "x": 150,
+        "z": 5.85
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "courthouse_rear",
+      "building_id": "courthouse",
+      "from": {
+        "x": 150,
+        "z": -14.85
+      },
+      "to": {
+        "x": 150,
+        "z": -20.85
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "fire_rescue_front",
+      "building_id": "fire_rescue",
+      "from": {
+        "x": -132,
+        "z": 17.35
+      },
+      "to": {
+        "x": -132,
+        "z": 23.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "fire_rescue_rear",
+      "building_id": "fire_rescue",
+      "from": {
+        "x": -132,
+        "z": 2.65
+      },
+      "to": {
+        "x": -132,
+        "z": -3.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "train_station_front",
+      "building_id": "train_station",
+      "from": {
+        "x": 132,
+        "z": 17.35
+      },
+      "to": {
+        "x": 132,
+        "z": 23.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "train_station_rear",
+      "building_id": "train_station",
+      "from": {
+        "x": 132,
+        "z": 2.65
+      },
+      "to": {
+        "x": 132,
+        "z": -3.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_yacht_club_front",
+      "building_id": "royal_yacht_club",
+      "from": {
+        "x": 150,
+        "z": 82.35
+      },
+      "to": {
+        "x": 150,
+        "z": 88.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "royal_yacht_club_rear",
+      "building_id": "royal_yacht_club",
+      "from": {
+        "x": 150,
+        "z": 67.65
+      },
+      "to": {
+        "x": 150,
+        "z": 61.650000000000006
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "adventure_center_front",
+      "building_id": "adventure_center",
+      "from": {
+        "x": -150,
+        "z": 82.35
+      },
+      "to": {
+        "x": -150,
+        "z": 88.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "desert_lodge_front",
+      "building_id": "desert_lodge",
+      "from": {
+        "x": -125,
+        "z": 102.35
+      },
+      "to": {
+        "x": -125,
+        "z": 108.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "desert_lodge_rear",
+      "building_id": "desert_lodge",
+      "from": {
+        "x": -125,
+        "z": 87.65
+      },
+      "to": {
+        "x": -125,
+        "z": 81.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "mountain_temple_front",
+      "building_id": "mountain_temple",
+      "from": {
+        "x": 125,
+        "z": 103.35
+      },
+      "to": {
+        "x": 125,
+        "z": 109.35
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_front_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "mountain_temple_rear",
+      "building_id": "mountain_temple",
+      "from": {
+        "x": 125,
+        "z": 86.65
+      },
+      "to": {
+        "x": 125,
+        "z": 80.65
+      },
+      "width_m": 4.2,
+      "kind": "dual_gate_rear_approach",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "FuelStationAccessSpur",
+      "from": {
+        "x": -190,
+        "z": 57
+      },
+      "to": {
+        "x": -171,
+        "z": 57
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "WestAdventureAccess_01",
+      "from": {
+        "x": -190,
+        "z": 87
+      },
+      "to": {
+        "x": -168,
+        "z": 87
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "WestAdventureAccess_02",
+      "from": {
+        "x": -168,
+        "z": 87
+      },
+      "to": {
+        "x": -168,
+        "z": 112.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "AdventureCenterEntranceWalk",
+      "from": {
+        "x": -168,
+        "z": 93.75
+      },
+      "to": {
+        "x": -150,
+        "z": 93.9
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "DesertLodgeEntranceWalk",
+      "from": {
+        "x": -168,
+        "z": 112.5
+      },
+      "to": {
+        "x": -150,
+        "z": 121.05
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "RoyalBeachClubEntranceWalk",
+      "from": {
+        "x": 168,
+        "z": 93
+      },
+      "to": {
+        "x": 150,
+        "z": 93.9
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "BeachHandballPromenadeConnector",
+      "from": {
+        "x": 144,
+        "z": 114
+      },
+      "to": {
+        "x": 144,
+        "z": 159
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "BeachHandballApronEntry",
+      "from": {
+        "x": 144,
+        "z": 159
+      },
+      "to": {
+        "x": 180,
+        "z": 168
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "MountainTempleEntranceWalk",
+      "from": {
+        "x": 166,
+        "z": 102
+      },
+      "to": {
+        "x": 150,
+        "z": 121.05
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "RoyalPalaceEntranceWalk",
+      "from": {
+        "x": 0,
+        "z": -104.7
+      },
+      "to": {
+        "x": 0,
+        "z": -87.75
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "RoyalBankEntranceWalk",
+      "from": {
+        "x": 84,
+        "z": -81.15
+      },
+      "to": {
+        "x": 84,
+        "z": -75
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "SupermarketEntranceWalk",
+      "from": {
+        "x": -60,
+        "z": -35.4
+      },
+      "to": {
+        "x": -60,
+        "z": -30
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "MarketEntranceWalk",
+      "from": {
+        "x": 0,
+        "z": 9.6
+      },
+      "to": {
+        "x": 0,
+        "z": 15
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "EmploymentEntranceWalk",
+      "from": {
+        "x": 60,
+        "z": -35.4
+      },
+      "to": {
+        "x": 60,
+        "z": -30
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "RestaurantEntranceWalk",
+      "from": {
+        "x": 120,
+        "z": -35.4
+      },
+      "to": {
+        "x": 120,
+        "z": -30
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "CafeEntranceWalk",
+      "from": {
+        "x": -120,
+        "z": 9.6
+      },
+      "to": {
+        "x": -120,
+        "z": 15
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "CommercialServicesEntranceWalk",
+      "from": {
+        "x": 120,
+        "z": 9.6
+      },
+      "to": {
+        "x": 120,
+        "z": 15
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "ApartmentOneEntranceWalk",
+      "from": {
+        "x": -120,
+        "z": 56.1
+      },
+      "to": {
+        "x": -120,
+        "z": 60
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "ApartmentTwoEntranceWalk",
+      "from": {
+        "x": -60,
+        "z": 56.1
+      },
+      "to": {
+        "x": -60,
+        "z": 60
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "ApartmentThreeEntranceWalk",
+      "from": {
+        "x": 0,
+        "z": 56.1
+      },
+      "to": {
+        "x": 0,
+        "z": 60
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "ApartmentFourEntranceWalk",
+      "from": {
+        "x": 60,
+        "z": 56.1
+      },
+      "to": {
+        "x": 60,
+        "z": 60
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "CinemaEntranceWalk",
+      "from": {
+        "x": 0,
+        "z": -215.4
+      },
+      "to": {
+        "x": 0,
+        "z": -207
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "TheaterEntranceWalk",
+      "from": {
+        "x": -70,
+        "z": -169.65
+      },
+      "to": {
+        "x": -70,
+        "z": -162
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "StadiumEntranceWalk",
+      "from": {
+        "x": 0,
+        "z": -169.65
+      },
+      "to": {
+        "x": 0,
+        "z": -162
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "SportsClubEntranceWalk",
+      "from": {
+        "x": 70,
+        "z": -169.65
+      },
+      "to": {
+        "x": 70,
+        "z": -162
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "WaterCityEntranceWalk",
+      "from": {
+        "x": -70,
+        "z": -214.65
+      },
+      "to": {
+        "x": -70,
+        "z": -207
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "DailyArcadeEntranceWalk",
+      "from": {
+        "x": 70,
+        "z": -214.65
+      },
+      "to": {
+        "x": 70,
+        "z": -207
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "NorthDistrictAccess_RowSouth",
+      "from": {
+        "x": -104,
+        "z": -157.5
+      },
+      "to": {
+        "x": 104,
+        "z": -157.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "NorthDistrictAccess_RowNorth",
+      "from": {
+        "x": -104,
+        "z": -202.5
+      },
+      "to": {
+        "x": 104,
+        "z": -202.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "NorthDistrictAccess_Spine",
+      "from": {
+        "x": 0,
+        "z": -202.5
+      },
+      "to": {
+        "x": 0,
+        "z": -147
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "PoliceServiceAccess",
+      "from": {
+        "x": -190,
+        "z": -7.5
+      },
+      "to": {
+        "x": -168,
+        "z": -7.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "PoliceEntranceTurn",
+      "from": {
+        "x": -168,
+        "z": -7.5
+      },
+      "to": {
+        "x": -168,
+        "z": 1.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "PoliceFrontWalk",
+      "from": {
+        "x": -168,
+        "z": 1.35
+      },
+      "to": {
+        "x": -150,
+        "z": 1.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "CourthouseServiceAccess",
+      "from": {
+        "x": 190,
+        "z": -7.5
+      },
+      "to": {
+        "x": 168,
+        "z": -7.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "CourthouseEntranceTurn",
+      "from": {
+        "x": 168,
+        "z": -7.5
+      },
+      "to": {
+        "x": 168,
+        "z": 1.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "CourthouseFrontWalk",
+      "from": {
+        "x": 168,
+        "z": 1.35
+      },
+      "to": {
+        "x": 150,
+        "z": 1.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "FireServiceAccess",
+      "from": {
+        "x": -190,
+        "z": 22.5
+      },
+      "to": {
+        "x": -168,
+        "z": 22.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "FireEntranceTurn",
+      "from": {
+        "x": -168,
+        "z": 22.5
+      },
+      "to": {
+        "x": -168,
+        "z": 31.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "FireFrontWalk",
+      "from": {
+        "x": -168,
+        "z": 31.35
+      },
+      "to": {
+        "x": -150,
+        "z": 31.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "TrainServiceAccess",
+      "from": {
+        "x": 190,
+        "z": 22.5
+      },
+      "to": {
+        "x": 168,
+        "z": 22.5
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "TrainEntranceTurn",
+      "from": {
+        "x": 168,
+        "z": 22.5
+      },
+      "to": {
+        "x": 168,
+        "z": 31.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    },
+    {
+      "id": "TrainFrontWalk",
+      "from": {
+        "x": 168,
+        "z": 31.35
+      },
+      "to": {
+        "x": 150,
+        "z": 31.35
+      },
+      "width_m": 8,
+      "kind": "existing_local_access_road",
+      "status": "existing_mesh_unconnected"
+    }
+  ],
+  "access_inventory_summary": {
+    "dual_gate_approaches": 51,
+    "local_access_segments": 42,
+    "widths_m": {
+      "dual_gate": 4.2,
+      "vehicle_access": 8
+    },
+    "note": "Coordinates transcribed from approved_city_layout.gd. These segments are inventory only; they are not connected to core ring nodes. Adventure Center rear gate uses the shared fuel-station forecourt and has no separate rear segment.",
+    "all_segments_status": "existing_mesh_unconnected",
+    "integration_complete": false
   }
 }
