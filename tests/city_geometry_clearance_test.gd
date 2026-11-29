@@ -183,7 +183,7 @@ func _run_city_geometry_clearance_test() -> void:
 	for child in layout.get_children():
 		if child is MeshInstance3D and child.is_in_group("city_access_road_segments"):
 			all_access_roads.append(child as MeshInstance3D)
-	_expect(all_access_roads.size() >= 90, "All dual-gate and local access roads are tagged for geometry review")
+	_expect(all_access_roads.size() >= 86, "All remaining dual-gate and local access roads are tagged for geometry review")
 	_expect(all_access_roads.size() == 86, "Twelve police/courthouse/fire/train source strips are replaced by four merged access-chain surfaces")
 	var local_road_building_overlap_count := 0
 	var local_road_ring_overlap_count := 0
