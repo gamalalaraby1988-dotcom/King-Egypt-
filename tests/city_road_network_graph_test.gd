@@ -168,6 +168,16 @@ func _run_graph_manifest_test() -> void:
 		if expected_gaps.has(junction_id):
 			_expect(absf(float(junction.get("remaining_approach_distance_m", 0.0)) - float(expected_gaps[junction_id])) < 0.002, "Blocking junction %s retains its measured approach gap" % junction_id)
 		_expect(str(junction.get("required_design", "")).contains("shared junction surface/collision"), "Blocking junction %s requires a shared surface/collision design" % junction_id)
+
+	var expected_centreline_segments := {
+		"apartment_palace_1_front_to_R1": "RoyalCircularRoad_R1_S12",
+		"royal_yacht_club_front_to_R2": "RoyalCircularRoad_R2_S5",
+		"adventure_center_front_to_R2": "RoyalCircularRoad_R2_S12"
+	}
+	for junction in blocking_junctions:
+		var junction_id := str(junction.get("id", ""))
+		_expect(str(junction.get("ring_segment", "")) == str(expected_centreline_segments.get(junction_id, "")), "Blocking junction %s uses its corrected centreline segment" % junction_id)
+		_expect(str(junction.get("reported_swept_box_conflict_segment", "")) != "", "Blocking junction %s preserves the CI swept-box conflict segment" % junction_id)
 	var elevated_edges := 0
 	for edge in edges:
 		if str(edge.get("level", "")) == "elevated_route":
