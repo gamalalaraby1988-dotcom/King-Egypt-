@@ -178,3 +178,26 @@ For reproducible screening, the six sector midlines are sampled at radius 235 m 
 A useful first reusable template to test is a 16 m tangential × 18 m radial building, oriented so its front and rear gates face the two neighbouring circular roads. At radius 235 m this leaves nominal 9 m from each building face to the nearest paved ring edge; a 6 m access strip from each gate would nominally reach the ring edge. This arithmetic is only a layout hypothesis: it does not prove a connected junction, safe turning apron, collision clearance, or a clear plot.
 
 The four candidate centres at 30°, 90°, 150°, and 210° must each be checked against the complete production scene, including all 26 buildings, the full local-access inventory, the 97 remaining ring/radial segments, the five existing shared road-junction surfaces, logistics and landmark meshes/collisions, and any other tagged world geometry. The 270° north sector requires explicit landmark clearance before it can be considered. No building has been placed and no production geometry has been changed by this audit.
+
+
+## 12. Correction: reject the first six nominal sector midpoints
+
+A coordinate cross-check against the production perimeter-road layout found that the first-pass 30°/90°/150°/210°/270°/330° samples were not all usable plot centres:
+- 30°, 150°, 210°, and 330° lie almost directly on the east/west perimeter roads at X = ±205 m.
+- 270° is close to the northern perimeter road and the pyramid/Sphinx landmark area.
+- 90° remains a possible sample but is not sufficient by itself for a distributed building plan.
+
+The nominal radial clearance at radius 235 m is **6 m**, not 9 m: the outer edge of the inner ring is radius 220 m and the inner edge of the outer ring is radius 250 m; a building with 18 m radial depth centred at 235 m spans radii 226–244 m. Its two gate thresholds therefore have only 6 m to the adjacent asphalt edges. An 8 m-wide approach can bridge that gap only as a directly aligned gate connection; there is no spare width for a turning apron within that 6 m gap.
+
+## 13. Revised outer-band samples for the next exact-scene test
+
+To avoid sampling directly on the six radial connector centre-lines or the X = ±205 m perimeter roads, use four revised *test centres* at radius 235 m and angles 45°, 135°, 225°, and 315°:
+
+| Sector | Candidate centre (X, Z) | Disposition |
+|---|---:|---|
+| NE | (166.2, 111.2) | Candidate for exact-scene screening |
+| NW | (-166.2, 111.2) | Candidate for exact-scene screening |
+| SW | (-166.2, -221.2) | Candidate for exact-scene screening |
+| SE | (166.2, -221.2) | Candidate for exact-scene screening |
+
+These centres are intended to keep the 16 m tangential × 18 m radial template away from the perimeter-road centre-lines, while preserving radial front/rear gates. They remain **unapproved hypotheses**. The 6 m gate-to-ring-edge connection, all approach widths, perimeter road swept widths, exact building collision shells, landmarks, existing local roads, and the actual junction polygon must be evaluated in the production scene before any candidate is accepted. No production building or road geometry has been changed.
