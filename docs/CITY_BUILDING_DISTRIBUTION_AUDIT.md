@@ -128,3 +128,35 @@ Additional constraints read from the production layout source:
 The production ring generator builds six radial shortcuts at 60-degree intervals, so all six radial corridors must remain unobstructed. The circular roads themselves occupy approximately 5 m on either side of radii 175, 215, and 255 m. The candidate scan must reserve these full widths, not just their centre lines.
 
 **Important measurement limitation:** the table reports source coordinates and centre-to-centre distances. It is not a polygon/SAT clearance certificate. For the logistics compound in particular, the full 42×32 m yard and its associated hangar/fence/apron must be evaluated as separate world-space geometry against ring segments and radial corridors before any nearby site is approved.
+
+
+## 9. Usable width between the circular roads — critical sizing gate
+
+The circular roads are 10 m wide and their centreline radii are 175 m, 215 m, and 255 m. Their paved edges therefore sit at:
+
+- Ring 1: radius 170–180 m.
+- Ring 2: radius 210–220 m.
+- Ring 3: radius 250–260 m.
+
+This leaves only **30 m of radial clear band** between each adjacent pair of paved rings:
+- between Ring 1 and Ring 2: radii 180–210 m;
+- between Ring 2 and Ring 3: radii 220–250 m.
+
+The six radial connectors are 9 m wide and cross both bands, splitting each band into six separate sectors. Consequently:
+- a large building with a 20–30 m radial footprint cannot be assumed to fit with safe clearance and an independent entrance apron;
+- placing a building at the nominal sector midpoint does not prove clearance from the radial connector or the neighbouring ring;
+- the north-east logistics compound already occupies part of the outer band;
+- the pyramid/Sphinx landmarks occupy part of the northern band.
+
+**Planning conclusion:** do not treat the entire area between two ring roads as a large-building plot. The inner and middle bands are narrow transport corridors with only small residual pockets. Prioritize small low-footprint facilities or landscaping there only after exact scene checks. Search for large facilities in genuinely wider open plots outside the rings or in separately approved inner-city redevelopment areas, without moving existing buildings or changing the road network.
+
+## 10. Candidate sizing rules for the next geometry pass
+
+For each candidate, record:
+1. measured free polygon after subtracting both ring-road swept widths, all six radial connector swept widths, existing buildings/landmarks, access roads and terrain features;
+2. the actual reusable building template footprint and collision shell;
+3. a separate approach/exit apron and turning envelope;
+4. whether two opposing asphalt entrances are physically possible without crossing another road;
+5. SAT/mesh clearance result and a production-scene screenshot.
+
+A candidate is rejected if its remaining polygon is narrower than the building footprint plus the required clearance, or if its access route cannot join the road network at a named junction. Do not shrink an approved building template or narrow an approved road to force a fit.
