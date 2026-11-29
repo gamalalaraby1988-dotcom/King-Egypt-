@@ -2338,5 +2338,269 @@
     "integration_complete": false,
     "verified_from_source_count": 93,
     "unverified_count": 0
+  },
+  "access_ring_intersection_candidates": [
+    {
+      "id": "FuelStationAccessSpur_ring_215_1",
+      "access_segment_id": "FuelStationAccessSpur",
+      "ring_radius_m": 215,
+      "intersection_center": {
+        "x": -183.524,
+        "z": 57
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "adventure_center",
+      "centerline_clearance_to_building_footprint_m": 29.112,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "AdventureCenterEntranceWalk_ring_215_2",
+      "access_segment_id": "AdventureCenterEntranceWalk",
+      "ring_radius_m": 215,
+      "intersection_center": {
+        "x": -155.134,
+        "z": 93.857
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "adventure_center",
+      "centerline_clearance_to_building_footprint_m": 12.857,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "RoyalBeachClubEntranceWalk_ring_215_3",
+      "access_segment_id": "RoyalBeachClubEntranceWalk",
+      "ring_radius_m": 215,
+      "intersection_center": {
+        "x": 155.349,
+        "z": 93.633
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "royal_yacht_club",
+      "centerline_clearance_to_building_footprint_m": 12.633,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "BeachHandballPromenadeConnector_ring_255_4",
+      "access_segment_id": "BeachHandballPromenadeConnector",
+      "ring_radius_m": 255,
+      "intersection_center": {
+        "x": 144,
+        "z": 155.45
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "mountain_temple",
+      "centerline_clearance_to_building_footprint_m": 54.57,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "NorthDistrictAccess_RowNorth_ring_175_5",
+      "access_segment_id": "NorthDistrictAccess_RowNorth",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": -94.174,
+        "z": -202.5
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "royal_theater",
+      "centerline_clearance_to_building_footprint_m": 52.429,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "NorthDistrictAccess_RowNorth_ring_175_6",
+      "access_segment_id": "NorthDistrictAccess_RowNorth",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": 94.174,
+        "z": -202.5
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "cinema",
+      "centerline_clearance_to_building_footprint_m": 52.429,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "PoliceServiceAccess_ring_175_7",
+      "access_segment_id": "PoliceServiceAccess",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": -168.43,
+        "z": -7.5
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "police_station",
+      "centerline_clearance_to_building_footprint_m": 11.43,
+      "clearance_review": "tight_review_required",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "PoliceEntranceTurn_ring_175_8",
+      "access_segment_id": "PoliceEntranceTurn",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": -168,
+        "z": -6
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "police_station",
+      "centerline_clearance_to_building_footprint_m": 11,
+      "clearance_review": "tight_review_required",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "PoliceFrontWalk_ring_175_9",
+      "access_segment_id": "PoliceFrontWalk",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": -165.679,
+        "z": 1.35
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "police_station",
+      "centerline_clearance_to_building_footprint_m": 9.135,
+      "clearance_review": "tight_review_required",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "CourthouseServiceAccess_ring_175_10",
+      "access_segment_id": "CourthouseServiceAccess",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": 168.43,
+        "z": -7.5
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "courthouse",
+      "centerline_clearance_to_building_footprint_m": 11.43,
+      "clearance_review": "tight_review_required",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "CourthouseEntranceTurn_ring_175_11",
+      "access_segment_id": "CourthouseEntranceTurn",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": 168,
+        "z": -6
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "courthouse",
+      "centerline_clearance_to_building_footprint_m": 11,
+      "clearance_review": "tight_review_required",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "CourthouseFrontWalk_ring_175_12",
+      "access_segment_id": "CourthouseFrontWalk",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": 165.679,
+        "z": 1.35
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "courthouse",
+      "centerline_clearance_to_building_footprint_m": 9.135,
+      "clearance_review": "tight_review_required",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "FireFrontWalk_ring_175_13",
+      "access_segment_id": "FireFrontWalk",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": -152.213,
+        "z": 31.35
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "fire_rescue",
+      "centerline_clearance_to_building_footprint_m": 20.253,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    },
+    {
+      "id": "TrainFrontWalk_ring_175_14",
+      "access_segment_id": "TrainFrontWalk",
+      "ring_radius_m": 175,
+      "intersection_center": {
+        "x": 152.213,
+        "z": 31.35
+      },
+      "access_width_m": 8,
+      "ring_width_current_m": 9,
+      "ring_width_approved_target_m": 10,
+      "nearest_building_id": "train_station",
+      "centerline_clearance_to_building_footprint_m": 19.616,
+      "clearance_review": "preliminary_clearance_only",
+      "junction_required": true,
+      "junction_built": false,
+      "production_meshes_changed": false
+    }
+  ],
+  "access_ring_intersection_summary": {
+    "candidate_count": 14,
+    "unique_access_segments": 13,
+    "ring_width_current_m": 9,
+    "ring_width_approved_target_m": 10,
+    "access_width_target_m": 8,
+    "junction_geometry_built": false,
+    "production_meshes_changed": false,
+    "note": "Candidates are exact centerline intersections between source-verified access segments and the three circular ring centerlines (center 0,-55; radii 175,215,255). They are not approved junction meshes. Several police/courthouse approach segments form continuous chains and may share one junction; clearance is point-to-building-footprint only and does not replace swept-width SAT or road-road overlap validation."
   }
 }
