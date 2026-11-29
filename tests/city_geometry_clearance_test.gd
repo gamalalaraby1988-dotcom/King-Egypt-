@@ -136,6 +136,74 @@ func _run_city_geometry_clearance_test() -> void:
 	_expect(checked_circular_building_pairs == 102 * buildings.size(), "Every circular/radial segment is checked against every building footprint")
 	_expect(checked_circular_access_pairs == 102 * checked_access_roads, "Every circular/radial segment is checked against all 51 dual-gate access roads")
 
+	# Full access-road inventory: include all local paths, not only dual-gate approaches.
+	var all_access_roads: Array[MeshInstance3D] = []
+	for child in layout.get_children():
+		if child is MeshInstance3D and child.is_in_group("city_access_road_segments"):
+			all_access_roads.append(child as MeshInstance3D)
+	_expect(all_access_roads.size() >= 90, "All dual-gate and local access roads are tagged for geometry review")
+	var local_road_building_overlap_count := 0
+	var local_road_ring_overlap_count := 0
+	var local_road_pair_overlap_count := 0
+	var local_overlap_report: Array[String] = []
+	for access_road in all_access_roads:
+		var access_mesh := access_road.mesh as BoxMesh
+		if access_mesh == null:
+			_fail("Tagged access road %s is not a measurable box mesh" % access_road.name)
+			continue
+		var access_center := Vector2(access_road.global_position.x, access_road.global_position.z)
+		var access_half := Vector2(access_mesh.size.x, access_mesh.size.z) * 0.5
+		var access_yaw := access_road.global_rotation.y
+		for building in buildings:
+			var building_size: Vector2 = building.get_meta("dual_gate_footprint")
+			if _oriented_rectangles_overlap(
+				access_center, access_half, access_yaw,
+				Vector2(building.global_position.x, building.global_position.z),
+				building_size * 0.5, building.global_rotation.y, 0.05
+			):
+				local_road_building_overlap_count += 1
+				local_overlap_report.append("ACCESS_BUILDING:%s:%s" % [access_road.name, str(building.get_meta("dual_gate_building_id"))])
+		for ring_child in scene.get_node("CircularCityTransportNetwork").get_children():
+			if not (ring_child is MeshInstance3D):
+				continue
+			var ring_road := ring_child as MeshInstance3D
+			var ring_name := str(ring_road.name)
+			if not (ring_name.begins_with("RoyalCircularRoad_R") or ring_name.begins_with("RoyalRadialShortcut_")):
+				continue
+			var ring_mesh := ring_road.mesh as BoxMesh
+			if ring_mesh == null:
+				continue
+			if _oriented_rectangles_overlap(
+				Vector2(ring_road.global_position.x, ring_road.global_position.z),
+				Vector2(ring_mesh.size.x, ring_mesh.size.z) * 0.5, ring_road.global_rotation.y,
+				access_center, access_half, access_yaw, 0.05
+			):
+				local_road_ring_overlap_count += 1
+				local_overlap_report.append("ACCESS_RING:%s:%s" % [access_road.name, ring_name])
+	for i in range(all_access_roads.size()):
+		var road_a := all_access_roads[i]
+		var mesh_a := road_a.mesh as BoxMesh
+		if mesh_a == null:
+			continue
+		for j in range(i + 1, all_access_roads.size()):
+			var road_b := all_access_roads[j]
+			var mesh_b := road_b.mesh as BoxMesh
+			if mesh_b == null:
+				continue
+			if _oriented_rectangles_overlap(
+				Vector2(road_a.global_position.x, road_a.global_position.z),
+				Vector2(mesh_a.size.x, mesh_a.size.z) * 0.5, road_a.global_rotation.y,
+				Vector2(road_b.global_position.x, road_b.global_position.z),
+				Vector2(mesh_b.size.x, mesh_b.size.z) * 0.5, road_b.global_rotation.y, 0.05
+			):
+				local_road_pair_overlap_count += 1
+				local_overlap_report.append("ACCESS_ACCESS:%s:%s" % [road_a.name, road_b.name])
+	print("Full access-road geometry diagnostic: %d tagged roads; %d access/building overlaps; %d access/ring overlaps; %d access/access overlaps." % [
+		all_access_roads.size(), local_road_building_overlap_count, local_road_ring_overlap_count, local_road_pair_overlap_count
+	])
+	for overlap in local_overlap_report:
+		print("GEOMETRY_REVIEW_REQUIRED " + overlap)
+
 	if _failures > 0:
 		push_error("City building/road geometry clearance test failed: %d issue(s)." % _failures)
 		quit(1)
