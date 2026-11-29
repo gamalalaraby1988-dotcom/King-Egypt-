@@ -18,8 +18,8 @@ func _initialize() -> void:
 		"Vector3(440.0, 0.18, 280.0)",
 		"bridge.rotation.y = PI",
 		"_add_jet_ski_gate(course, \"Start\", 96.0, \"START\")",
-		"Vector3(120, 0, -45)",
-		"Vector3(150, 0, 112.50)",
+		"Vector3(112, 0, -5)",
+		"Vector3(125, 0, 95)",
 		"station.position = Vector3(-148.0, 0.0, 57.0)",
 		"beach.position = Vector3(180.0, 0.0, -430.0)",
 		"mountain.position = Vector3(130, 0, 390)"
@@ -74,7 +74,11 @@ func _initialize() -> void:
 		failures.append("Pyramids navigation was not moved to the southern landmark district.")
 	if not city_map.contains('"key": "royal_ship", "position": Vector3(-45.0, 0.0, -657.0)'):
 		failures.append("Navigation map does not point to the relocated civilizations ship.")
-	if not city_map.contains('"key": "restaurant", "position": Vector3(120.0, 0.0, -35.4)'):
+	if not city_map.contains('"key": "desert_lodge", "position": Vector3(-125.0, 0.0, 95.0)'):
+		failures.append("Desert lodge navigation does not match its approved building position.")
+	if not city_map.contains('"key": "mountain_temple", "position": Vector3(125.0, 0.0, 95.0)'):
+		failures.append("Mountain temple navigation does not match its approved building position.")
+	if not city_map.contains('"key": "restaurant", "position": Vector3(112.0, 0.0, -5.0)'):
 		failures.append("Restaurant navigation was not moved with the restaurant.")
 	if not jobs.contains("const FUEL_STATION := Vector3(-150.00, 0.15, 57.00)"):
 		failures.append("Delivery jobs still target the old fuel station.")
