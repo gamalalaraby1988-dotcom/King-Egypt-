@@ -84,7 +84,7 @@ func _run_city_geometry_clearance_test() -> void:
 				)
 
 	_expect(checked_building_pairs == 325, "All 325 building pairs are checked")
-	_expect(checked_access_roads == 51, "All 51 front/rear access-road strips are checked")
+	_expect(checked_access_roads == 48, "48 unmerged front/rear access-road strips remain after three approaches are consolidated into junction patches")
 
 
 	var checked_circular_segments := 0
@@ -132,9 +132,38 @@ func _run_city_geometry_clearance_test() -> void:
 			):
 				_fail("Circular/radial road %s conflicts with local access road %s" % [road_name, access_road.name])
 
-	_expect(checked_circular_segments == 102, "All 96 circular-road segments and 6 radial shortcuts are checked")
-	_expect(checked_circular_building_pairs == 102 * buildings.size(), "Every circular/radial segment is checked against every building footprint")
-	_expect(checked_circular_access_pairs == 102 * checked_access_roads, "Every circular/radial segment is checked against all 51 dual-gate access roads")
+	_expect(checked_circular_segments == 97, "All 91 remaining circular-road segments and 6 radial shortcuts are checked after five ring segments are consolidated into junction patches")
+	_expect(checked_circular_building_pairs == 97 * buildings.size(), "Every circular/radial segment is checked against every building footprint")
+	_expect(checked_circular_access_pairs == 97 * checked_access_roads, "Every circular/radial segment is checked against all 51 dual-gate access roads")
+
+	var junction_ids := [
+		"apartment_palace_1_front",
+		"royal_yacht_club_front",
+		"adventure_center_front"
+	]
+	var junction_patch_count := 0
+	for child in scene.get_children():
+		if not (child is MeshInstance3D) or not child.is_in_group("city_road_junction_patches"):
+			continue
+		var patch := child as MeshInstance3D
+		junction_patch_count += 1
+		var junction_id := str(patch.get_meta("junction_id", ""))
+		_expect(junction_ids.has(junction_id), "Junction patch has an approved junction ID")
+		var body := scene.get_node_or_null(patch.name + "Collision") as StaticBody3D
+		_expect(body != null, "Junction %s has one shared static collision body" % junction_id)
+		if body != null:
+			var collision := body.get_child(0) as CollisionShape3D if body.get_child_count() > 0 else null
+			_expect(collision != null and collision.shape is ConcavePolygonShape3D, "Junction %s uses a triangulated shared collision surface" % junction_id)
+			if collision != null and collision.shape is ConcavePolygonShape3D:
+				_expect((collision.shape as ConcavePolygonShape3D).get_faces().size() >= 6, "Junction %s collision contains triangulated faces" % junction_id)
+	_expect(junction_patch_count == 3, "All three approved ring-road junction patches are built")
+	_expect(layout.get_node_or_null("DualGateAccess_apartment_palace_1_FrontAsphalt") == null, "Apartment approach is consolidated into its shared junction patch")
+	_expect(layout.get_node_or_null("DualGateAccess_royal_yacht_club_FrontAsphalt") == null, "Yacht club approach is consolidated into its shared junction patch")
+	_expect(layout.get_node_or_null("DualGateAccess_adventure_center_FrontAsphalt") == null, "Adventure centre approach is consolidated into its shared junction patch")
+	var network := scene.get_node_or_null("CircularCityTransportNetwork")
+	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R1_S12") == null, "Apartment ring segment is consolidated into its junction patch")
+	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S4") == null and network.get_node_or_null("RoyalCircularRoad_R2_S5") == null, "Yacht club ring segments are consolidated into their junction patch")
+	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S12") == null and network.get_node_or_null("RoyalCircularRoad_R2_S13") == null, "Adventure centre ring segments are consolidated into their junction patch")
 
 	# Full access-road inventory: include all local paths, not only dual-gate approaches.
 	var all_access_roads: Array[MeshInstance3D] = []
