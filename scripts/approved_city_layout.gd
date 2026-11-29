@@ -389,7 +389,7 @@ func _build_dual_gate_access_roads(entries: Array) -> void:
 			"DualGateAccess_%s_FrontAsphalt" % building_id,
 			Vector3(building_position.x, 0.12, front_gate_edge),
 			Vector3(building_position.x, 0.12, front_gate_edge + 6.0),
-			4.2,
+			8.0,
 			DARK
 		)
 		# The adventure centre's rear gate opens onto the existing fuel-station forecourt.
@@ -404,7 +404,7 @@ func _build_dual_gate_access_roads(entries: Array) -> void:
 			"DualGateAccess_%s_RearAsphalt" % building_id,
 			Vector3(building_position.x, 0.12, rear_gate_edge),
 			Vector3(building_position.x, 0.12, rear_gate_edge - 6.0),
-			4.2,
+			8.0,
 			DARK
 		)
 
