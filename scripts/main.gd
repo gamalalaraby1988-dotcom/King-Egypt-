@@ -1659,11 +1659,19 @@ func _create_interactive_buildings() -> void:
 	profile_ui.player = get_node_or_null("Player")
 	add_child(profile_ui)
 
-	_add_functional_building(manager, "المتجر", "مهمة شراء احتياجات", "تعرّف على المتجر واستلم قائمة احتياجات تجريبية من البوابة.", Vector3(0, 0, 6.4), Color(0.20, 0.48, 0.30), 150, 0, 1)
+	# Connect the existing clothing shop UI to the service owner interaction.
+	var shop := Node.new()
+	shop.name = "ShopManager"
+	shop.set_script(load("res://scripts/shop_manager.gd"))
+	shop.set("mission_manager", manager)
+	manager.set("shop_manager", shop)
+	add_child(shop)
+
+	_add_functional_building(manager, "المتجر", "مهمة شراء احتياجات", "استخدم البوابة الأمامية لاستلام قائمة احتياجات المتجر التجريبية.", Vector3(0, 0, 11.4), Color(0.20, 0.48, 0.30), 150, 0, 1)
 	_add_functional_building(manager, "المطعم", "مهمة توصيل وجبة", "استلم طلب توصيل تجريبي من المطعم. ستصبح أهداف التوصيل الفعلية جزءًا من مرحلة لاحقة.", Vector3(120, 0, -35.4), Color(0.65, 0.30, 0.18), 220, 2, 1)
 	_add_functional_building(manager, "مركز التوظيف", "مهمة التسجيل في وظيفة", "استخدم البوابة الأمامية للتسجيل والتعرّف على شروط الالتحاق بالوظائف.", Vector3(55, 0, -28.6), Color(0.22, 0.34, 0.62), 300, 5, 1)
 	_create_job_board("مكتب الوظائف", "استخدم البوابة الخلفية لمركز التوظيف لاختيار إحدى الوظائف السبع المعتمدة: الشحنات، البريد، البيتزا، الصيدلية، الزهور والهدايا، طلبات المنازل، والأمتعة.", Vector3(55, 0, -41.4), Vector3.ZERO, 0, 0, 0, "city_jobs_hub")
-	_create_service_staff("صاحب المتجر", "صاحب محل", "أهلًا بك! يمكنني مساعدتك في احتياجاتك ومشترياتك من المتجر.", Vector3(3.5, 0, 7.0))
+	_create_service_staff("صاحب المتجر", "صاحب محل", "استخدم البوابة الخلفية لفتح متجر الملابس وشراء الإطلالات المتاحة.", Vector3(3.5, 0, -1.4), "rear")
 	_create_service_staff("موظف المطعم", "موظف", "مرحبًا! أستقبل طلبات المطعم وأساعدك في أنشطة التوصيل.", Vector3(127.0, 0, -34.5))
 	_create_service_staff("موظف مركز التوظيف", "موظف", "أهلًا بك! يمكنك مراجعة الوظائف المتاحة وشروطها هنا.", Vector3(67.0, 0, -34.5))
 
@@ -1782,12 +1790,13 @@ func _create_navigation_destinations() -> void:
 	layer.add_child(map_control)
 
 
-func _create_service_staff(display_name: String, role: String, dialogue: String, pos: Vector3) -> void:
+func _create_service_staff(display_name: String, role: String, dialogue: String, pos: Vector3, entrance_side: String = "unspecified") -> void:
 	var staff := Node3D.new()
 	staff.name = "Staff_" + str(display_name.hash())
 	staff.set_script(load("res://scripts/service_npc.gd"))
 	staff.set("character_name", display_name)
 	staff.set("role_title", role)
+	staff.set("entrance_side", entrance_side)
 	staff.interaction_text = dialogue
 	staff.position = pos
 	add_child(staff)
