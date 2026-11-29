@@ -64,7 +64,8 @@ func _run_city_geometry_clearance_test() -> void:
 		_expect(road_mesh != null, "%s uses a measurable box road mesh" % road.name)
 		if road_mesh == null:
 			continue
-		_expect(absf(road.global_rotation.y) < 0.001, "%s remains aligned with its north/south approach" % road.name)
+		var road_yaw := absf(road.global_rotation.y)
+		_expect(minf(road_yaw, absf(road_yaw - PI)) < 0.001, "%s remains aligned with its north/south approach" % road.name)
 		checked_access_roads += 1
 		var road_center := Vector2(road.global_position.x, road.global_position.z)
 		var road_size := Vector2(road_mesh.size.x, road_mesh.size.z)
