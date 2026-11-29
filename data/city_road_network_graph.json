@@ -1,0 +1,414 @@
+{
+  "schema_version": 1,
+  "project": "KING OF EGYPT CITY",
+  "status": "core_network_reference_only",
+  "coordinate_system": "Godot X/Z world coordinates in metres",
+  "center": {
+    "x": 0,
+    "z": -55
+  },
+  "radii_m": [
+    175,
+    215,
+    255
+  ],
+  "ring_segments": 32,
+  "ring_width_m": 9,
+  "spoke_count": 6,
+  "spoke_width_m": 8,
+  "nodes": [
+    {
+      "id": "ring1_spoke1",
+      "x": 175,
+      "z": -55,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring1_spoke2",
+      "x": 87.5,
+      "z": 96.554,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring1_spoke3",
+      "x": -87.5,
+      "z": 96.554,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring1_spoke4",
+      "x": -175,
+      "z": -55,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring1_spoke5",
+      "x": -87.5,
+      "z": -206.554,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring1_spoke6",
+      "x": 87.5,
+      "z": -206.554,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring2_spoke1",
+      "x": 215,
+      "z": -55,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring2_spoke2",
+      "x": 107.5,
+      "z": 131.195,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring2_spoke3",
+      "x": -107.5,
+      "z": 131.195,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring2_spoke4",
+      "x": -215,
+      "z": -55,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring2_spoke5",
+      "x": -107.5,
+      "z": -241.195,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring2_spoke6",
+      "x": 107.5,
+      "z": -241.195,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring3_spoke1",
+      "x": 255,
+      "z": -55,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring3_spoke2",
+      "x": 127.5,
+      "z": 165.836,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring3_spoke3",
+      "x": -127.5,
+      "z": 165.836,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring3_spoke4",
+      "x": -255,
+      "z": -55,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring3_spoke5",
+      "x": -127.5,
+      "z": -275.836,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    },
+    {
+      "id": "ring3_spoke6",
+      "x": 127.5,
+      "z": -275.836,
+      "level": "ground",
+      "kind": "ring_spoke_junction"
+    }
+  ],
+  "edges": [
+    {
+      "id": "ring1_arc1",
+      "from": "ring1_spoke1",
+      "to": "ring1_spoke2",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring1_arc2",
+      "from": "ring1_spoke2",
+      "to": "ring1_spoke3",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring1_arc3",
+      "from": "ring1_spoke3",
+      "to": "ring1_spoke4",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring1_arc4",
+      "from": "ring1_spoke4",
+      "to": "ring1_spoke5",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring1_arc5",
+      "from": "ring1_spoke5",
+      "to": "ring1_spoke6",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring1_arc6",
+      "from": "ring1_spoke6",
+      "to": "ring1_spoke1",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring2_arc1",
+      "from": "ring2_spoke1",
+      "to": "ring2_spoke2",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring2_arc2",
+      "from": "ring2_spoke2",
+      "to": "ring2_spoke3",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring2_arc3",
+      "from": "ring2_spoke3",
+      "to": "ring2_spoke4",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring2_arc4",
+      "from": "ring2_spoke4",
+      "to": "ring2_spoke5",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring2_arc5",
+      "from": "ring2_spoke5",
+      "to": "ring2_spoke6",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring2_arc6",
+      "from": "ring2_spoke6",
+      "to": "ring2_spoke1",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring3_arc1",
+      "from": "ring3_spoke1",
+      "to": "ring3_spoke2",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring3_arc2",
+      "from": "ring3_spoke2",
+      "to": "ring3_spoke3",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring3_arc3",
+      "from": "ring3_spoke3",
+      "to": "ring3_spoke4",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring3_arc4",
+      "from": "ring3_spoke4",
+      "to": "ring3_spoke5",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring3_arc5",
+      "from": "ring3_spoke5",
+      "to": "ring3_spoke6",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "ring3_arc6",
+      "from": "ring3_spoke6",
+      "to": "ring3_spoke1",
+      "width_m": 9,
+      "level": "ground",
+      "kind": "circular_arc"
+    },
+    {
+      "id": "spoke1_segment1",
+      "from": "ring1_spoke1",
+      "to": "ring2_spoke1",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke1_segment2",
+      "from": "ring2_spoke1",
+      "to": "ring3_spoke1",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke2_segment1",
+      "from": "ring1_spoke2",
+      "to": "ring2_spoke2",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke2_segment2",
+      "from": "ring2_spoke2",
+      "to": "ring3_spoke2",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke3_segment1",
+      "from": "ring1_spoke3",
+      "to": "ring2_spoke3",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke3_segment2",
+      "from": "ring2_spoke3",
+      "to": "ring3_spoke3",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke4_segment1",
+      "from": "ring1_spoke4",
+      "to": "ring2_spoke4",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke4_segment2",
+      "from": "ring2_spoke4",
+      "to": "ring3_spoke4",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke5_segment1",
+      "from": "ring1_spoke5",
+      "to": "ring2_spoke5",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke5_segment2",
+      "from": "ring2_spoke5",
+      "to": "ring3_spoke5",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke6_segment1",
+      "from": "ring1_spoke6",
+      "to": "ring2_spoke6",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "spoke6_segment2",
+      "from": "ring2_spoke6",
+      "to": "ring3_spoke6",
+      "width_m": 8,
+      "level": "ground",
+      "kind": "radial_link"
+    },
+    {
+      "id": "royal_panorama_elevated_arc",
+      "from": "ring3_spoke4",
+      "to": "ring3_spoke1",
+      "width_m": 34,
+      "level": "elevated_route",
+      "kind": "elevated_grade_separated",
+      "connects_only_at_endpoints": true
+    }
+  ],
+  "not_yet_integrated": [
+    "perimeter loop and its 8 ring crossings",
+    "north perimeter overlap with outer ring",
+    "beach access connectors",
+    "Kings Summit connector",
+    "fuel station and forecourt",
+    "all 26 building dual-gate approaches",
+    "local district access roads",
+    "existing parking courts"
+  ],
+  "rules": [
+    "Only edges meeting at the same node are connected.",
+    "Ground and elevated route edges remain grade-separated except at declared endpoints.",
+    "No accidental road-road overlap is accepted as a junction.",
+    "Do not move approved buildings or alter the existing three rings."
+  ]
+}
