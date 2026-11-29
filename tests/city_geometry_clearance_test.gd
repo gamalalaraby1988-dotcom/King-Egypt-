@@ -141,7 +141,9 @@ func _run_city_geometry_clearance_test() -> void:
 		"royal_yacht_club_front",
 		"adventure_center_front",
 		"police_access_chain",
-		"courthouse_access_chain"
+		"courthouse_access_chain",
+		"fire_access_chain",
+		"train_access_chain"
 	]
 	var junction_patch_count := 0
 	for child in scene.get_children():
@@ -158,7 +160,7 @@ func _run_city_geometry_clearance_test() -> void:
 			_expect(collision != null and collision.shape is ConcavePolygonShape3D, "Junction %s uses a triangulated shared collision surface" % junction_id)
 			if collision != null and collision.shape is ConcavePolygonShape3D:
 				_expect((collision.shape as ConcavePolygonShape3D).get_faces().size() >= 6, "Junction %s collision contains triangulated faces" % junction_id)
-	_expect(junction_patch_count == 5, "Three ring junctions and two local access-chain patches are built")
+	_expect(junction_patch_count == 7, "Three ring junctions and four local access-chain patches are built")
 	_expect(layout.get_node_or_null("DualGateAccess_apartment_palace_1_FrontAsphalt") == null, "Apartment approach is consolidated into its shared junction patch")
 	_expect(layout.get_node_or_null("DualGateAccess_royal_yacht_club_FrontAsphalt") == null, "Yacht club approach is consolidated into its shared junction patch")
 	_expect(layout.get_node_or_null("DualGateAccess_adventure_center_FrontAsphalt") == null, "Adventure centre approach is consolidated into its shared junction patch")
@@ -169,6 +171,10 @@ func _run_city_geometry_clearance_test() -> void:
 	_expect(layout.get_node_or_null("CourthouseServiceAccess") == null and layout.get_node_or_null("CourthouseEntranceTurn") == null and layout.get_node_or_null("CourthouseFrontWalk") == null, "Courthouse three-part approach is consolidated into one shared surface")
 	_expect(scene.get_node_or_null("CityRoadJunction_police_access_chain") != null, "Police shared access-chain surface exists")
 	_expect(scene.get_node_or_null("CityRoadJunction_courthouse_access_chain") != null, "Courthouse shared access-chain surface exists")
+	_expect(layout.get_node_or_null("FireServiceAccess") == null and layout.get_node_or_null("FireEntranceTurn") == null and layout.get_node_or_null("FireFrontWalk") == null, "Fire station three-part approach is consolidated into one shared surface")
+	_expect(layout.get_node_or_null("TrainServiceAccess") == null and layout.get_node_or_null("TrainEntranceTurn") == null and layout.get_node_or_null("TrainFrontWalk") == null, "Train station three-part approach is consolidated into one shared surface")
+	_expect(scene.get_node_or_null("CityRoadJunction_fire_access_chain") != null, "Fire station shared access-chain surface exists")
+	_expect(scene.get_node_or_null("CityRoadJunction_train_access_chain") != null, "Train station shared access-chain surface exists")
 	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S4") == null and network.get_node_or_null("RoyalCircularRoad_R2_S5") == null, "Yacht club ring segments are consolidated into their junction patch")
 	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S12") == null and network.get_node_or_null("RoyalCircularRoad_R2_S13") == null, "Adventure centre ring segments are consolidated into their junction patch")
 
@@ -178,7 +184,7 @@ func _run_city_geometry_clearance_test() -> void:
 		if child is MeshInstance3D and child.is_in_group("city_access_road_segments"):
 			all_access_roads.append(child as MeshInstance3D)
 	_expect(all_access_roads.size() >= 90, "All dual-gate and local access roads are tagged for geometry review")
-	_expect(all_access_roads.size() == 92, "Six police/courthouse source strips are replaced by two merged access-chain surfaces")
+	_expect(all_access_roads.size() == 86, "Twelve police/courthouse/fire/train source strips are replaced by four merged access-chain surfaces")
 	var local_road_building_overlap_count := 0
 	var local_road_ring_overlap_count := 0
 	var local_road_pair_overlap_count := 0
