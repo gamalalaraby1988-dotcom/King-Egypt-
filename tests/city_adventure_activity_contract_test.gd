@@ -7,6 +7,7 @@ func _run_city_adventure_contract() -> void:
 	var main_source := FileAccess.get_file_as_string("res://scripts/main.gd")
 	var manager_source := FileAccess.get_file_as_string("res://scripts/mission_manager.gd")
 	var city_layout_source := FileAccess.get_file_as_string("res://scripts/approved_city_layout.gd")
+	var transport := FileAccess.get_file_as_string("res://scripts/circular_city_transport_network.gd")
 	var server_source := FileAccess.get_file_as_string("res://scripts/authoritative_game_server.gd")
 	var expected_ids := [
 		"city_adventure_rescue",
