@@ -120,6 +120,7 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	for side in [-1.0, 1.0]:
 		_box(root, "FrontColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, d * 0.5 + 0.25), accent)
 	_add_building_facade_details(root, footprint, height, accent)
+	_add_egyptian_roofline(root, footprint, height, accent)
 	_box(root, "EntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, d * 0.5 + 0.68), SAND)
 	_box(root, "FrontRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), d * 0.5 + 0.12), accent)
 	var sign := Label3D.new()
@@ -151,6 +152,41 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 			root.add_child(entrance)
 	_add_building_lod_proxy(root, footprint, height, accent)
 
+
+
+
+func _add_egyptian_roofline(root: Node3D, footprint: Vector2, height: float, accent: Color) -> void:
+	# Lightweight Egyptian-inspired roof silhouette: stepped crown, corner pylons,
+	# and a continuous gold cornice. All pieces stay within the existing footprint.
+	var w := footprint.x
+	var d := footprint.y
+	var roof_y := height + 0.34
+	var trim_depth := 0.42
+	var trim_height := 0.22
+	var trim_mat := accent
+	_box(root, "UpperFrontGoldCornice", Vector3(w + 0.72, trim_height, trim_depth), Vector3(0.0, roof_y, d * 0.5), trim_mat)
+	_box(root, "UpperRearGoldCornice", Vector3(w + 0.72, trim_height, trim_depth), Vector3(0.0, roof_y, -d * 0.5), trim_mat)
+	_box(root, "UpperLeftGoldCornice", Vector3(trim_depth, trim_height, d + 0.35), Vector3(-w * 0.5, roof_y, 0.0), trim_mat)
+	_box(root, "UpperRightGoldCornice", Vector3(trim_depth, trim_height, d + 0.35), Vector3(w * 0.5, roof_y, 0.0), trim_mat)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var pylon := _box(root, "RoofCornerPylon", Vector3(0.62, 0.92, 0.62), Vector3(sx * (w * 0.5 - 0.38), height + 0.78, sz * (d * 0.5 - 0.38)), trim_mat)
+			pylon.material_override = _mat(trim_mat, 0.5)
+	# A compact stepped crown gives each roof a recognizable Egyptian profile.
+	var crown_width := minf(w * 0.48, 7.2)
+	var crown_depth := minf(d * 0.38, 4.8)
+	_box(root, "RoyalRoofCrownBase", Vector3(crown_width, 0.32, crown_depth), Vector3(0.0, height + 0.72, 0.0), SAND)
+	_box(root, "RoyalRoofCrownStep", Vector3(crown_width * 0.72, 0.38, crown_depth * 0.72), Vector3(0.0, height + 1.07, 0.0), trim_mat)
+	_box(root, "RoyalRoofCrownCap", Vector3(crown_width * 0.42, 0.26, crown_depth * 0.42), Vector3(0.0, height + 1.39, 0.0), GOLD)
+	var emblem := Label3D.new()
+	emblem.name = "RoyalRoofAnkhEmblem"
+	emblem.text = "𓋹"
+	emblem.position = Vector3(0.0, height + 1.58, d * 0.5 + 0.05)
+	emblem.font_size = 34
+	emblem.pixel_size = 0.006
+	emblem.modulate = Color(1.0, 0.82, 0.42)
+	emblem.outline_size = 4
+	root.add_child(emblem)
 
 
 func _add_building_facade_details(root: Node3D, footprint: Vector2, height: float, accent: Color) -> void:
