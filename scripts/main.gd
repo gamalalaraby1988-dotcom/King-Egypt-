@@ -750,11 +750,17 @@ func try_enter_summoned_vehicle() -> bool:
 	return vehicle_occupied
 
 func _on_contextual_interaction_pressed() -> void:
+	if jet_ski_occupied:
+		_request_jet_ski_unmount()
+		return
 	if GameModeManager.is_online_ready():
-		if vehicle_occupied:
+		var online_player := get_node_or_null("Player") as CharacterBody3D
+		if is_instance_valid(online_player) and online_player.global_position.distance_to(JET_SKI_LAUNCH_POSITION) <= JET_SKI_BOARDING_RADIUS:
+			AuthoritativeGameServer.request_jet_ski_mount()
+		elif vehicle_occupied:
 			AuthoritativeGameServer.request_shared_vehicle_leave()
-			return
-		_request_enter_nearest_online_vehicle()
+		else:
+			_request_enter_nearest_online_vehicle()
 		return
 	if jet_ski_occupied:
 		_request_jet_ski_unmount()
@@ -2656,6 +2662,7 @@ func _on_shared_vehicles_received(vehicles: Array) -> void:
 		var seats_variant: Variant = record.get("seats", {})
 		var seats: Dictionary = seats_variant if seats_variant is Dictionary else {}
 		vehicle_view.set_meta("shared_vehicle_seats", seats.duplicate(true))
+		vehicle_view.set_meta("owner_peer_id", int(record.get("owner_peer_id", 0)))
 		var local_seat := ""
 		for seat_variant in seats.keys():
 			if int(seats[seat_variant]) == local_peer_id:
@@ -2705,6 +2712,9 @@ func _apply_online_vehicle_seat(view: CharacterBody3D, vehicle_key: String, seat
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player) or not is_instance_valid(view):
 		return
+	if not vehicle_occupied:
+		_player_saved_collision_layer = player.collision_layer
+		_player_saved_collision_mask = player.collision_mask
 	city_vehicle = view
 	_online_shared_vehicle_key = vehicle_key
 	_online_shared_vehicle_seat = seat_id
