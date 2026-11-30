@@ -17,7 +17,8 @@ func _initialize() -> void:
 		failures.append("Client must not spawn a vehicle absent from authoritative inventory.")
 	if not Contract.can_reserve_seat(vehicle, 20, "friend-user", "front_passenger"):
 		failures.append("A friend should be able to reserve an available passenger seat.")
-	if Contract.can_reserve_seat(vehicle, 21, "other-user", "front_passenger") and vehicle["seats"].has("front_passenger"):
+	vehicle["seats"]["front_passenger"] = 20
+	if Contract.can_reserve_seat(vehicle, 21, "other-user", "front_passenger"):
 		failures.append("An occupied passenger seat must not be reservable twice.")
 	if Contract.can_reserve_seat(vehicle, 20, "friend-user", "driver"):
 		failures.append("A friend must never reserve the owner-only driver seat.")
