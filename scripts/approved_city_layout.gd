@@ -91,6 +91,13 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	_box(root, "RoofCornice", Vector3(w + 0.5, 0.35, d + 0.5), Vector3(0, height + 0.12, 0), accent)
 	_add_pharaonic_door_band(root, door_width, half_d + 0.205)
 	_add_entrance_gold_frame(root, door_width, half_d + 0.27, "Front")
+	var front_entrance := Node3D.new()
+	front_entrance.name = "Entrance"
+	front_entrance.position = Vector3(0.0, 0.0, half_d + 1.4)
+	front_entrance.add_to_group("dual_gate_activity_entrances")
+	front_entrance.set_meta("building_id", id)
+	front_entrance.set_meta("entrance_side", "front")
+	root.add_child(front_entrance)
 	# The same building receives a second, fully framed rear entrance for a separate activity.
 	var rear_portal := Node3D.new()
 	rear_portal.name = "RearPharaonicEntranceBand"
@@ -99,6 +106,13 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	root.add_child(rear_portal)
 	_add_pharaonic_door_band(rear_portal, door_width, 0.0)
 	_add_entrance_gold_frame(root, door_width, -half_d - 0.27, "Rear")
+	var rear_entrance := Node3D.new()
+	rear_entrance.name = "RearEntrance"
+	rear_entrance.position = Vector3(0.0, 0.0, -half_d - 1.4)
+	rear_entrance.add_to_group("dual_gate_activity_entrances")
+	rear_entrance.set_meta("building_id", id)
+	rear_entrance.set_meta("entrance_side", "rear")
+	root.add_child(rear_entrance)
 	for rear_side in [-1.0, 1.0]:
 		_box(root, "RearEntranceColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(rear_side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, -half_d - 0.25), accent)
 	_box(root, "RearEntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, -half_d - 0.68), SAND)
