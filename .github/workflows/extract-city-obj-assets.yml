@@ -1,4 +1,4 @@
-name: Extract city OBJ assets
+name: Extract city and vehicle GLB assets
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
       - ".github/workflows/extract-city-obj-assets.yml"
       - "assets/models/CITY+BUILDINGS.obj"
       - "assets/models/CITY+BUILDINGS.mtl"
+      - "assets/JEEP+COMPASS+2021+(obj).rar"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
   extract:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout approved project branch
+      - name: Checkout extraction branch
         uses: actions/checkout@v4
         with:
           ref: tools/extract-city-obj-assets-2026-12-01
@@ -26,11 +27,14 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install OBJ/GLB tools
-        run: python -m pip install --upgrade pip trimesh pygltflib pillow
-      - name: Extract buildings, trees, and remaining parts
+      - name: Install archive and OBJ/GLB tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          python -m pip install --upgrade pip trimesh pygltflib pillow
+      - name: Extract city and convert Jeep Compass
         run: python tools/extract_city_obj_assets.py
-      - name: Upload extracted GLB archive
+      - name: Upload combined extracted GLB archive
         uses: actions/upload-artifact@v4
         with:
           name: CITY-BUILDINGS-TREES-GLB
