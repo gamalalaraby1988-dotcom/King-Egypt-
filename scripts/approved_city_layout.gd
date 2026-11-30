@@ -219,7 +219,9 @@ func _install_police_station_model(root: Node3D) -> void:
 
 func _hide_royal_bank_procedural_visuals(node: Node, inside_lod: bool = false) -> void:
 	var keep_lod := inside_lod or node.name == "BuildingLODProxy"
-	if node is GeometryInstance3D and not keep_lod:
+	# Keep the approved building-name sign visible above the replacement GLB.
+	# The procedural shell/details are hidden, but the identity label remains.
+	if node is GeometryInstance3D and not keep_lod and node.name != "BuildingName":
 		(node as GeometryInstance3D).visible = false
 	for child in node.get_children():
 		_hide_royal_bank_procedural_visuals(child, keep_lod)
