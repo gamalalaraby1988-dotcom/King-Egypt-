@@ -8,6 +8,8 @@ const PLOT_WIDTH := 16.0
 const PLOT_DEPTH := 18.0
 const GATE_OFFSET := 1.35
 const ACCESS_WIDTH := 8.0
+const ACCESS_SURFACE := "interlock_pavers"
+const PAVER_MODULE_M := 0.4
 const INNER_RING := 215.0
 const OUTER_RING := 255.0
 const ANGLES := [135.0, 225.0]
@@ -55,6 +57,8 @@ func _check_candidate(degrees: float) -> void:
 	var outer_gap := OUTER_RING - outer_gate_radius
 	_expect(inner_gap > 0.0 and outer_gap > 0.0, "Candidate %d gates remain between the two ring centerlines" % int(degrees))
 	_expect(absf(inner_gap - outer_gap) < EPSILON, "Candidate %d has symmetric inner/outer approaches" % int(degrees))
+	_expect(ACCESS_WIDTH >= 6.0, "Candidate %d interlock corridor remains wide enough for comfortable pedestrian access" % int(degrees))
+	_expect(PAVER_MODULE_M >= 0.2 and PAVER_MODULE_M <= 0.6, "Candidate %d interlock paver module remains within the approved visual scale" % int(degrees))
 
 	var front_gate := center + radial * (PLOT_DEPTH * 0.5 + GATE_OFFSET)
 	var rear_gate := center - radial * (PLOT_DEPTH * 0.5 + GATE_OFFSET)
@@ -65,8 +69,8 @@ func _check_candidate(degrees: float) -> void:
 
 	# The existing generic building helper derives each doorway as 18% of width.
 	var default_door_width := maxf(1.5, PLOT_WIDTH * 0.18)
-	print("DUAL_GATE_SITE angle=%d center=(%.2f,%.2f) yaw=%.1f front=OUTER rear=INNER approach_width=%.1fm inner_approach=%.2fm outer_approach=%.2fm default_door_clear_width=%.2fm" % [
-		int(degrees), center.x, center.y, degrees, ACCESS_WIDTH, inner_gap, outer_gap, default_door_width
+	print("DUAL_GATE_SITE angle=%d center=(%.2f,%.2f) yaw=%.1f front=OUTER rear=INNER approach_width=%.1fm surface=%s paver_module=%.2fm inner_approach=%.2fm outer_approach=%.2fm default_door_clear_width=%.2fm" % [
+		int(degrees), center.x, center.y, degrees, ACCESS_WIDTH, ACCESS_SURFACE, PAVER_MODULE_M, inner_gap, outer_gap, default_door_width
 	])
 	_expect(default_door_width < ACCESS_WIDTH, "Candidate %d exposes the doorway narrower than its 8m approach for design review" % int(degrees))
 
