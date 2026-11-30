@@ -758,6 +758,9 @@ func _release_shared_vehicle_peer(peer_id: int, session: Dictionary) -> void:
 		return
 	var vehicle: Dictionary = _shared_vehicles[key]
 	if int(vehicle.get("owner_peer_id", 0)) == peer_id:
+		var vehicle_node := vehicle.get("node") as Node3D
+		if is_instance_valid(vehicle_node):
+			vehicle_node.queue_free()
 		_shared_vehicles.erase(key)
 		for other_peer_variant in _sessions.keys():
 			var other_peer := int(other_peer_variant)
@@ -1499,6 +1502,11 @@ func submit_movement_input(sequence: int, direction: Vector3, sprint: bool) -> v
 	if not _sessions.has(peer_id) or not bool(_sessions[peer_id].get("authenticated", false)):
 		return
 	var session: Dictionary = _sessions[peer_id]
+	if not str(session.get("shared_vehicle_key", "")).is_empty():
+		session["direction"] = Vector3.ZERO
+		session["sprint"] = false
+		_sessions[peer_id] = session
+		return
 	if sequence <= int(session.get("last_sequence", -1)):
 		return
 	var now_usec := Time.get_ticks_usec()
