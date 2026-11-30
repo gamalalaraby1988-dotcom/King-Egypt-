@@ -383,10 +383,8 @@ func _process(_delta: float) -> void:
 	# السيارة تظل خارج المباني؛ السكوتر متاح داخلها حسب نظام الحركة المعتمد.
 	if interior_transition_busy or is_instance_valid(interior_root):
 		if is_instance_valid(vehicle_interaction_button):
-			vehicle_interaction_button.visible = scooter_occupied
-			if scooter_occupied:
-				vehicle_interaction_button.text = "🚪↗"
-				vehicle_interaction_button.tooltip_text = "النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter"
+			# Scooter dismount is handled only by the foot button.
+			vehicle_interaction_button.visible = false
 		if is_instance_valid(vehicle_summon_button):
 			vehicle_summon_button.visible = false
 		if is_instance_valid(vehicle_exit_button):
@@ -408,7 +406,8 @@ func _process(_delta: float) -> void:
 	var player_needs_exit: bool = is_instance_valid(player) and (player.get("sitting") == true or player.get("animal_riding") == true)
 	if vehicle_occupied or scooter_occupied or jet_ski_occupied or player_needs_exit:
 		if is_instance_valid(vehicle_interaction_button):
-			vehicle_interaction_button.visible = true
+			# The scooter's foot button is its sole dismount control.
+			vehicle_interaction_button.visible = not scooter_occupied
 			if jet_ski_occupied:
 				vehicle_interaction_button.text = "🚪↗"
 				vehicle_interaction_button.tooltip_text = "النزول من الجت سكي" if CityLanguage.get_language() == "ar" else "Exit jet ski"
@@ -857,9 +856,7 @@ func _mount_player_scooter() -> void:
 		scooter_toggle_button.visible = true
 		scooter_toggle_button.text = "👣"
 	if is_instance_valid(vehicle_interaction_button):
-		vehicle_interaction_button.visible = true
-		vehicle_interaction_button.text = "🚪↗"
-		vehicle_interaction_button.tooltip_text = "النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter"
+		vehicle_interaction_button.visible = false
 
 func _exit_player_scooter(remove_scooter: bool = false) -> void:
 	if not scooter_occupied or not is_instance_valid(city_scooter):
