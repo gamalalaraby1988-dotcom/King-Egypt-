@@ -5,6 +5,7 @@ extends Control
 @export var camera_sensitivity: float = 0.006
 
 var player: CharacterBody3D
+var controlled_vehicle: CharacterBody3D = null
 var joystick_center := Vector2.ZERO
 var joystick_vector := Vector2.ZERO
 var joystick_finger := -1
@@ -33,6 +34,14 @@ func _process(_delta: float) -> void:
 	if not visible:
 		player.set_mobile_move(Vector2.ZERO)
 		player.set_mobile_sprint(false)
+		return
+	if is_instance_valid(controlled_vehicle):
+		player.set_mobile_move(Vector2.ZERO)
+		player.set_mobile_sprint(false)
+		controlled_vehicle.call("set_drive", joystick_vector.y < -0.16)
+		controlled_vehicle.call("set_brake", joystick_vector.y > 0.16)
+		controlled_vehicle.call("set_reverse", joystick_vector.y > 0.16)
+		controlled_vehicle.call("set_steering", joystick_vector.x)
 		return
 	player.set_mobile_move(joystick_vector)
 	# دفع عصا الاتجاه للأمام حتى قرب أقصى امتدادها يشغّل الجري دون زر مستقل.
@@ -117,7 +126,7 @@ func _update_joystick(pos: Vector2) -> void:
 func _apply_camera_drag(delta_pos: Vector2) -> void:
 	if not is_instance_valid(player):
 		return
-	var pivot := player.get_node_or_null("CameraPivot") as Node3D
+	var pivot := controlled_vehicle.get_node_or_null("VehicleCameraPivot") as Node3D if is_instance_valid(controlled_vehicle) else player.get_node_or_null("CameraPivot") as Node3D
 	if pivot == null:
 		return
 	var sensitivity := camera_sensitivity * _camera_drag_scale
@@ -135,4 +144,9 @@ func _clear_touch_state() -> void:
 	if is_instance_valid(player):
 		player.set_mobile_move(Vector2.ZERO)
 		player.set_mobile_sprint(false)
+	if is_instance_valid(controlled_vehicle):
+		controlled_vehicle.call("set_drive", false)
+		controlled_vehicle.call("set_brake", true)
+		controlled_vehicle.call("set_reverse", false)
+		controlled_vehicle.call("set_steering", 0.0)
 	queue_redraw()
