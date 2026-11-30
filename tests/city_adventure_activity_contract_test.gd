@@ -32,7 +32,7 @@ func _run_city_adventure_contract() -> void:
 		push_error("Survival race checkpoints must follow the approved inner circular road.")
 		quit(1)
 		return
-	for existing_entrance in ['["fire_rescue","مركز الإطفاء والإنقاذ",Vector3(-132, 0, 10.0)', '["police_station","مركز الشرطة",Vector3(-150, 0, -7.50)', '["supermarket","السوبر ماركت",Vector3(-55, 0, -35)', '["cinema","السينما",Vector3(112, 0, -145)']:
+	for existing_entrance in ['["fire_rescue","FIRE & RESCUE",Vector3(-132, 0, 10.0)', '["police_station","POLICE STATION",Vector3(-150, 0, -7.50)', '["supermarket","SUPERMARKET",Vector3(-55, 0, -35)', '["cinema","CINEMA",Vector3(112, 0, -145)']:
 		if not city_layout_source.contains(existing_entrance):
 			push_error("Adventure checkpoint references a building that is missing from the approved city layout.")
 			quit(1)
