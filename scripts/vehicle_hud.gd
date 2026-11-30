@@ -13,6 +13,7 @@ var steering_rect := Rect2()
 var reverse_start := Vector2.ZERO
 var reverse_active := false
 var _ui_scale := 1.0
+var _network_send_accumulator := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -37,6 +38,13 @@ func _process(_delta: float) -> void:
 			_clear_controls()
 		return
 	if is_instance_valid(vehicle):
+		if GameModeManager.is_online_ready() and bool(vehicle.get_meta("shared_vehicle_local_driver", false)):
+			_network_send_accumulator += _delta
+			if _network_send_accumulator >= 0.05:
+				_network_send_accumulator = 0.0
+				var throttle := -1.0 if reverse_active else (1.0 if drive_touch != -1 else 0.0)
+				AuthoritativeGameServer.send_shared_vehicle_drive_input(throttle, brake_touch != -1, steering_value)
+			return
 		vehicle.call("set_drive", drive_touch != -1)
 		vehicle.call("set_brake", brake_touch != -1)
 		vehicle.call("set_reverse", reverse_active)
@@ -120,10 +128,14 @@ func _clear_controls() -> void:
 	reverse_active = false
 	steering_value = 0.0
 	if is_instance_valid(vehicle):
-		vehicle.call("set_drive", false)
-		vehicle.call("set_brake", false)
-		vehicle.call("set_reverse", false)
-		vehicle.call("set_steering", 0.0)
+		if GameModeManager.is_online_ready() and bool(vehicle.get_meta("shared_vehicle_local_driver", false)):
+			AuthoritativeGameServer.send_shared_vehicle_drive_input(0.0, true, 0.0)
+		else:
+			vehicle.call("set_drive", false)
+			vehicle.call("set_brake", false)
+			vehicle.call("set_reverse", false)
+			vehicle.call("set_steering", 0.0)
+	_network_send_accumulator = 0.0
 	queue_redraw()
 
 func _release(index: int) -> void:
