@@ -90,6 +90,7 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	_box(root, "RoofCornice", Vector3(w + 0.5, 0.35, d + 0.5), Vector3(0, height + 0.12, 0), accent)
 	_box(root, "Entrance", Vector3(door_width, 2.8, 0.16), Vector3(0, 1.4, d * 0.5 + 0.09), DARK)
 	_add_pharaonic_door_band(root, door_width, half_d + 0.205)
+	_add_entrance_gold_frame(root, door_width, half_d + 0.27, "Front")
 	# The same building receives a second, fully framed rear entrance for a separate activity.
 	_box(root, "RearEntrance", Vector3(door_width, 2.8, 0.16), Vector3(0.0, 1.4, -half_d - 0.09), DARK)
 	var rear_portal := Node3D.new()
@@ -98,6 +99,7 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	rear_portal.rotation.y = PI
 	root.add_child(rear_portal)
 	_add_pharaonic_door_band(rear_portal, door_width, 0.0)
+	_add_entrance_gold_frame(root, door_width, -half_d - 0.27, "Rear")
 	for rear_side in [-1.0, 1.0]:
 		_box(root, "RearEntranceColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(rear_side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, -half_d - 0.25), accent)
 	_box(root, "RearEntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, -half_d - 0.68), SAND)
@@ -315,6 +317,37 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glass.add_to_group("city_world_geometry")
 	root.add_child(glass)
+
+
+func _add_entrance_gold_frame(root: Node3D, door_width: float, facade_z: float, side_name: String) -> void:
+	# Fine metallic jambs and a lintel define the doorway without narrowing its clear opening.
+	var frame_material := _mat(Color(0.86, 0.65, 0.32), 0.68)
+	var half_door := door_width * 0.5
+	for side in [-1.0, 1.0]:
+		var jamb := _box(
+			root,
+			"%sEntranceGoldJamb" % side_name,
+			Vector3(0.11, 2.72, 0.10),
+			Vector3(side * (half_door + 0.075), 1.36, facade_z),
+			GOLD
+		)
+		jamb.material_override = frame_material
+	var lintel := _box(
+		root,
+		"%sEntranceGoldLintel" % side_name,
+		Vector3(door_width + 0.28, 0.12, 0.11),
+		Vector3(0.0, 2.82, facade_z),
+		GOLD
+	)
+	lintel.material_override = frame_material
+	var threshold := _box(
+		root,
+		"%sEntranceGoldThreshold" % side_name,
+		Vector3(door_width + 0.18, 0.045, 0.16),
+		Vector3(0.0, 0.035, facade_z + (0.06 if side_name == "Front" else -0.06)),
+		GOLD
+	)
+	threshold.material_override = frame_material
 
 
 func _add_pharaonic_door_band(root: Node3D, door_width: float, front_z: float) -> void:
