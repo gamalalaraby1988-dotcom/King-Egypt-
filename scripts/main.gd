@@ -643,17 +643,30 @@ func _summon_player_vehicle() -> void:
 	# Vehicle summon now completes the entry action: place the player inside immediately.
 	_toggle_vehicle_use()
 
+func _remove_unoccupied_scooter() -> void:
+	if not is_instance_valid(city_scooter):
+		return
+	var scooter_to_remove := city_scooter
+	city_scooter = null
+	scooter_to_remove.call("clear_controls")
+	scooter_to_remove.set_physics_process(false)
+	scooter_to_remove.visible = false
+	scooter_to_remove.collision_layer = 0
+	scooter_to_remove.collision_mask = 0
+	if scooter_to_remove.get_parent() != null:
+		scooter_to_remove.get_parent().remove_child(scooter_to_remove)
+	scooter_to_remove.queue_free()
+
 func _on_scooter_toggle_pressed() -> void:
 	if scooter_occupied:
 		# Foot button means return to walking and dismiss the scooter completely.
 		_exit_player_scooter(true)
 		return
 	if is_instance_valid(city_scooter):
-		city_scooter.queue_free()
-		city_scooter = null
+		_remove_unoccupied_scooter()
 		if is_instance_valid(scooter_toggle_button):
 			scooter_toggle_button.text = "🛴"
-			scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي"
+			scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter"
 		return
 	_summon_electric_scooter()
 
@@ -685,8 +698,7 @@ func _summon_electric_scooter() -> void:
 	# Calling the scooter now places the player directly on it.
 	_mount_player_scooter()
 	if not scooter_occupied:
-		city_scooter.queue_free()
-		city_scooter = null
+		_remove_unoccupied_scooter()
 		if is_instance_valid(scooter_toggle_button):
 			scooter_toggle_button.text = "🛴"
 			scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter"
