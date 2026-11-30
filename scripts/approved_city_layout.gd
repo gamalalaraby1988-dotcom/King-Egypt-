@@ -1776,10 +1776,10 @@ func _clip_curb_interval(interval: Vector2, origin: Vector3, axis: Vector3, cent
 func _finalize_access_road_curbs() -> void:
 	# Build curb runs only after every road exists, so T-junctions and crossings
 	# can open the full curb and collision together instead of sealing side roads.
-	var roads: Array[Node] = []
+	var roads: Array[Node3D] = []
 	for node in get_tree().get_nodes_in_group("city_access_road_segments"):
 		if node is Node3D and node.get_parent() == self and float(node.get_meta("access_road_width_m", 0.0)) >= 6.0:
-			roads.append(node)
+			roads.append(node as Node3D)
 	var curb_material := _mat(Color(0.68, 0.62, 0.52), 0.08)
 	for road in roads:
 		var start: Vector3 = road.get_meta("access_road_start")
@@ -1791,9 +1791,9 @@ func _finalize_access_road_curbs() -> void:
 		var direction := delta / road_length
 		var side_axis := Vector3(direction.z, 0.0, -direction.x)
 		var width := float(road.get_meta("access_road_width_m"))
-		var center := (start + finish) * 0.5
 		var yaw := atan2(delta.x, delta.z)
-		for side in [-1.0, 1.0]:
+		for side_value in [-1.0, 1.0]:
+			var side := float(side_value)
 			var curb_offset := side * (width * 0.5 - 0.09)
 			var curb_origin := start + side_axis * curb_offset
 			var cuts: Array[Vector2] = []
