@@ -128,6 +128,12 @@ func _build_approved_road_junctions() -> void:
 			"id": "adventure_center_front",
 			"access": "DualGateAccess_adventure_center_FrontAsphalt",
 			"ring_segments": ["RoyalCircularRoad_R2_S12", "RoyalCircularRoad_R2_S13"]
+		},
+		{
+			"id": "fuel_station_access",
+			"access": "FuelStationAccessSpur",
+			"ring_segments": ["RoyalCircularRoad_R2_S14"],
+			"finish": Vector3(-183.52, 0.12, 57.00)
 		}
 	]
 	for spec in junction_specs:
@@ -137,8 +143,12 @@ func _build_approved_road_junctions() -> void:
 			continue
 		var start: Vector3 = access.get_meta("access_road_start")
 		var width := float(access.get_meta("access_road_width_m"))
-		var target_z := -55.0 + sqrt(pow(175.0 if str(spec["id"]) == "apartment_palace_1_front" else 215.0, 2.0) - pow(start.x, 2.0))
-		var finish := Vector3(start.x, 0.12, target_z)
+		var finish: Vector3
+		if spec.has("finish"):
+			finish = spec["finish"]
+		else:
+			var target_z := -55.0 + sqrt(pow(175.0 if str(spec["id"]) == "apartment_palace_1_front" else 215.0, 2.0) - pow(start.x, 2.0))
+			finish = Vector3(start.x, 0.12, target_z)
 		var delta := finish - start
 		if delta.length() <= 0.1:
 			push_error("Road junction approach has invalid extension length: " + str(spec["id"]))
