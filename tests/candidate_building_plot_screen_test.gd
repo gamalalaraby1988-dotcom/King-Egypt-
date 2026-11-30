@@ -36,7 +36,7 @@ func _run() -> void:
 		_screen_candidate(float(angle_degrees), geometry)
 
 	print("CANDIDATE_PLOT_SCREEN_RESULT diagnostic_only=true production_geometry_changed=false")
-	print("IMPORTANT: BoxMesh contacts use 2D oriented-rectangle SAT; non-BoxMesh contacts remain conservative world-AABB warnings. Vertical clearance and detailed collision-shape checks are not certified. No candidate is approved; paired 8m access corridors and live junction connectivity remain unbuilt and unverified.")
+	print("IMPORTANT: BoxMesh contacts use 2D oriented-rectangle SAT after filtering boxes outside the candidate vertical band and applying world scale; non-BoxMesh contacts remain conservative world-AABB warnings. Detailed collision-shape checks and exact 3D clearance are not certified. No candidate is approved; paired 8m access corridors and live junction connectivity remain unbuilt and unverified.")
 	quit(0)
 
 func _screen_candidate(angle_degrees: float, geometry: Array) -> void:
@@ -65,8 +65,13 @@ func _screen_candidate(angle_degrees: float, geometry: Array) -> void:
 		var node_label := "%s[%s]" % [str(mesh_node.name), str(mesh_node.get_parent().name) if mesh_node.get_parent() != null else "root"]
 		if mesh_node.mesh is BoxMesh:
 			var box := mesh_node.mesh as BoxMesh
+			var world_bounds: AABB = mesh_node.global_transform * mesh_node.get_aabb()
+			# Reject boxes entirely above or below the proposed building before 2D SAT.
+			if world_bounds.position.y + world_bounds.size.y <= 0.0 or world_bounds.position.y >= PLOT_HEIGHT:
+				continue
 			var obstacle_center := Vector2(mesh_node.global_position.x, mesh_node.global_position.z)
-			var obstacle_half := Vector2(box.size.x, box.size.z) * 0.5
+			var world_scale := mesh_node.global_transform.basis.get_scale()
+			var obstacle_half := Vector2(box.size.x * absf(world_scale.x), box.size.z * absf(world_scale.z)) * 0.5
 			if _oriented_rectangles_overlap(
 				Vector2(center.x, center.y), Vector2(half_x, half_z), angle,
 				obstacle_center, obstacle_half, mesh_node.global_rotation.y, 0.02
