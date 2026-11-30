@@ -2080,6 +2080,14 @@ func _build_city_lighting_and_wayfinding() -> void:
 		Vector3(-90.00, 0, 72.00), Vector3(90.00, 0, 72.00),
 		Vector3(-160.00, 0, 51.00), Vector3(160.00, 0, 51.00)
 	]
+	var lamp_glow_material := _mat(Color(1.0, 0.72, 0.42), 0.18)
+	lamp_glow_material.emission_enabled = true
+	lamp_glow_material.emission = Color(1.0, 0.42, 0.12)
+	lamp_glow_material.emission_energy_multiplier = 0.48
+	var sign_gold_material := _mat(Color(0.88, 0.62, 0.25), 0.58)
+	sign_gold_material.emission_enabled = true
+	sign_gold_material.emission = Color(0.62, 0.30, 0.08)
+	sign_gold_material.emission_energy_multiplier = 0.32
 	for i in range(lamp_points.size()):
 		var lamp := Node3D.new()
 		lamp.name = "CityLamp_%02d" % i
@@ -2087,7 +2095,8 @@ func _build_city_lighting_and_wayfinding() -> void:
 		add_child(lamp)
 		_box(lamp, "LampPost", Vector3(0.22, 4.2, 0.22), Vector3(0, 2.1, 0), GOLD)
 		_box(lamp, "LampArm", Vector3(1.1, 0.16, 0.16), Vector3(0.48, 4.0, 0), GOLD)
-		_box(lamp, "LampHead", Vector3(0.7, 0.32, 0.55), Vector3(0.95, 3.85, 0), IVORY)
+		var lamp_head := _box(lamp, "LampHead", Vector3(0.7, 0.32, 0.55), Vector3(0.95, 3.85, 0), IVORY)
+		lamp_head.material_override = lamp_glow_material
 		_add_city_night_light(lamp, "CityLampNightLight", Vector3(0.95, 3.7, 0.0), 8.5)
 	# Direction markers use bilingual labels without adding standalone buildings.
 	var sign_specs := [
@@ -2103,7 +2112,8 @@ func _build_city_lighting_and_wayfinding() -> void:
 		sign.position = spec[1]
 		add_child(sign)
 		_box(sign, "SignBoard", Vector3(4.6, 1.0, 0.18), Vector3(0, 2.8, 0), DARK)
-		_box(sign, "SignTopTrim", Vector3(4.8, 0.12, 0.22), Vector3(0, 3.35, 0), GOLD)
+		var sign_trim := _box(sign, "SignTopTrim", Vector3(4.8, 0.12, 0.22), Vector3(0, 3.35, 0), GOLD)
+		sign_trim.material_override = sign_gold_material
 		var label := Label3D.new()
 		label.name = "DistrictLabel"
 		label.text = str(spec[2])
