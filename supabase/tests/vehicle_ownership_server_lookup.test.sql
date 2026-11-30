@@ -1,5 +1,5 @@
 begin;
-select extensions.plan(22);
+select extensions.plan(21);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at)
 values ('00000000-0000-4000-8000-000000000711','authenticated','authenticated','vehicle-ownership-test@example.invalid','',pg_catalog.now())
