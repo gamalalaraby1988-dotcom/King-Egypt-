@@ -1726,7 +1726,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var paving_mesh := BoxMesh.new()
 			paving_mesh.size = Vector3(1.72, 0.025, maxf(0.1, delta.length() - 0.12))
 			paving.mesh = paving_mesh
-			paving.position = segment_position + side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.073, 0.0)
+			paving.position = side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.073, 0.0)
 			paving.rotation.y = segment_rotation
 			paving.material_override = _interlock_material()
 			paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1737,7 +1737,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var line_mesh := BoxMesh.new()
 			line_mesh.size = Vector3(0.10, 0.035, maxf(0.1, delta.length() - 0.24))
 			sidewalk_line.mesh = line_mesh
-			sidewalk_line.position = segment_position + side_axis * (side * 2.0) + Vector3(0.0, 0.22, 0.0)
+			sidewalk_line.position = side_axis * (side * 2.0) + Vector3(0.0, 0.22, 0.0)
 			sidewalk_line.rotation.y = segment_rotation
 			# Restrained champagne-gold seam visually separates pedestrian paving from the vehicle lane.
 			sidewalk_line.material_override = _mat(Color(0.82, 0.68, 0.42), 0.38)
@@ -1749,12 +1749,24 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var curb_mesh := BoxMesh.new()
 			curb_mesh.size = Vector3(0.18, 0.18, maxf(0.1, delta.length() - 0.12))
 			curb.mesh = curb_mesh
-			curb.position = segment_position + side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
+			curb.position = side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
 			curb.rotation.y = segment_rotation
 			curb.material_override = _mat(Color(0.68, 0.62, 0.52), 0.08)
 			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			curb.add_to_group("city_world_geometry")
 			parent.add_child(curb)
+			# Match the raised curb's physical step to its visible 18 cm stone profile.
+			var curb_body := StaticBody3D.new()
+			curb_body.name = curb.name + "Collision"
+			curb_body.position = side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
+			curb_body.rotation.y = segment_rotation
+			curb_body.add_to_group("city_world_geometry")
+			var curb_collision := CollisionShape3D.new()
+			var curb_shape := BoxShape3D.new()
+			curb_shape.size = curb_mesh.size
+			curb_collision.shape = curb_shape
+			curb_body.add_child(curb_collision)
+			segment.add_child(curb_body)
 	# Every access path is physically walkable, not only a visible strip.
 	var body := StaticBody3D.new()
 	body.name = label + "WalkCollision"
@@ -1763,7 +1775,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	body.add_to_group("city_world_geometry")
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(width, 0.22, delta.length())
+	shape.size = Vector3(width, 0.12, delta.length())
 	collision.shape = shape
 	body.add_child(collision)
 	parent.add_child(body)
