@@ -81,6 +81,22 @@ jobs:
           fi
           grep -q 'VEHICLE_NETWORK_CONTRACT_RESULT owner_driver_only=true friend_passengers_only=true seat_reservations=exclusive status=passed' "$LOG"
 
+      - name: Run shared vehicle server registry authorization contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-shared-vehicle-registry-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_server_registry_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Shared vehicle server registry authorization contract test failed."
+            exit 1
+          fi
+          grep -q 'SHARED_VEHICLE_SERVER_REGISTRY_CONTRACT_RESULT status=passed' "$LOG"
+
       - name: Run dual-gate building access test
         shell: bash
         run: |
