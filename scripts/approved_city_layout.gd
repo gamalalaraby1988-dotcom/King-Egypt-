@@ -1758,8 +1758,10 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			# Match the raised curb's physical step to its visible 18 cm stone profile.
 			var curb_body := StaticBody3D.new()
 			curb_body.name = curb.name + "Collision"
-			curb_body.position = side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
-			curb_body.rotation.y = segment_rotation
+			# This body is a child of the already-rotated segment, so keep its
+			# offset in segment-local coordinates (unlike the visual sibling above).
+			curb_body.position = Vector3(side * (width * 0.5 - 0.09), 0.16, 0.0)
+			curb_body.rotation.y = 0.0
 			curb_body.add_to_group("city_world_geometry")
 			var curb_collision := CollisionShape3D.new()
 			var curb_shape := BoxShape3D.new()
