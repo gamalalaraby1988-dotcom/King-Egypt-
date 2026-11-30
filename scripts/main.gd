@@ -424,7 +424,8 @@ func _process(_delta: float) -> void:
 		vehicle_exit_button.visible = false
 	if is_instance_valid(vehicle_summon_button):
 		vehicle_summon_button.visible = true
-		vehicle_summon_button.text = "إحضار السيارة" if CityLanguage.get_language() == "ar" else "Call vehicle"
+		vehicle_summon_button.text = "🚗"
+		vehicle_summon_button.tooltip_text = "إحضار السيارة" if CityLanguage.get_language() == "ar" else "Call vehicle"
 	if is_instance_valid(scooter_toggle_button):
 		scooter_toggle_button.visible = true
 		scooter_toggle_button.text = "👣" if is_instance_valid(city_scooter) else "🛴"
@@ -510,7 +511,8 @@ func _create_player_vehicle() -> void:
 
 	vehicle_summon_button = Button.new()
 	vehicle_summon_button.name = "VehicleSummonButton"
-	vehicle_summon_button.text = "🚗 إحضار السيارة"
+	vehicle_summon_button.text = "🚗"
+	vehicle_summon_button.tooltip_text = "إحضار السيارة"
 	vehicle_summon_button.custom_minimum_size = Vector2(control_width, control_height)
 	vehicle_summon_button.anchor_left = 1.0
 	vehicle_summon_button.anchor_right = 1.0
@@ -520,7 +522,7 @@ func _create_player_vehicle() -> void:
 	vehicle_summon_button.offset_right = -right_margin
 	vehicle_summon_button.offset_top = -(bottom_margin + control_height * 2.0 + control_gap)
 	vehicle_summon_button.offset_bottom = -(bottom_margin + control_height + control_gap)
-	vehicle_summon_button.add_theme_font_size_override("font_size", 12)
+	vehicle_summon_button.add_theme_font_size_override("font_size", 22)
 	vehicle_summon_button.pressed.connect(_summon_player_vehicle)
 	layer.add_child(vehicle_summon_button)
 
