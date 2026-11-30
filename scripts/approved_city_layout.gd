@@ -1727,7 +1727,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var paving_mesh := BoxMesh.new()
 			paving_mesh.size = Vector3(1.72, 0.025, maxf(0.1, delta.length() - 0.12))
 			paving.mesh = paving_mesh
-			paving.position = side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.1925, 0.0)
+			paving.position = side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.1675, 0.0)
 			paving.rotation.y = segment_rotation
 			paving.material_override = _interlock_material()
 			paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
