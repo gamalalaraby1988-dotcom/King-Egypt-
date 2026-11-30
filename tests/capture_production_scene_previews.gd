@@ -268,6 +268,32 @@ func _capture_previews() -> void:
 		quit(1)
 		return
 
+	# Capture the approved police-station GLB together with its actual flat gold development circle.
+	# Both are looked up from the production scene; no preview geometry is substituted.
+	var police := current_scene.get_node_or_null(
+		"ApprovedCityLayout/Approved_police_station/PoliceStationGLB"
+	) as Node3D
+	var police_development := current_scene.get_node_or_null(
+		"ApprovedCityLayout/DevelopmentInteraction_police_station/DevelopmentGroundCircle"
+	) as MeshInstance3D
+	if police == null:
+		push_error("The production police-station GLB instance was not found.")
+		quit(1)
+		return
+	if police_development == null:
+		push_error("The production police-station ground development circle was not found.")
+		quit(1)
+		return
+	var police_preview_ok := await _capture_view(
+		"police_station_with_development_circle_preview.png",
+		Vector3(-150.0, 9.0, 25.0),
+		Vector3(-150.0, 3.8, -2.5),
+		48.0
+	)
+	if not police_preview_ok:
+		quit(1)
+		return
+
 	print("Production-scene previews saved in ", OUTPUT_DIR)
 	quit(0)
 
