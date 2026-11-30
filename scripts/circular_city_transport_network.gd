@@ -12,6 +12,9 @@ const RING_WIDTH := 10.0
 const ROYAL_ROUTE_WIDTH := 34.0
 const ROYAL_ROUTE_HEIGHT := 8.0
 const ROYAL_ROUTE_SEGMENTS := 36
+# Keep the circular viewing plaza on the city-facing (north/inward) side
+# of the southern royal road. The road geometry itself remains unchanged.
+const PANORAMA_PLAZA_INWARD_OFFSET := 65.0
 
 func _ready() -> void:
 	name = "CircularCityTransportNetwork"
@@ -203,7 +206,10 @@ func _build_royal_panorama_link() -> void:
 
 	# Both ends of the southern royal arc meet the outermost circular road; inner branches are intentionally omitted to preserve desert space.
 	var panorama_center := route_points[ROYAL_ROUTE_SEGMENTS / 2]
-	_build_royal_panorama_plaza(panorama_center)
+	# The road stays on its approved alignment; only the viewing plaza is
+	# positioned inward, leaving a clear gap between the plaza and roadway.
+	var plaza_center := panorama_center + Vector3(0.0, 0.0, -PANORAMA_PLAZA_INWARD_OFFSET)
+	_build_royal_panorama_plaza(plaza_center)
 
 
 func _build_royal_panorama_plaza(center: Vector3) -> void:
