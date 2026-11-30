@@ -1256,7 +1256,8 @@ func _refresh_interior_ui_language() -> void:
 	if is_instance_valid(interior_loading_label):
 		interior_loading_label.text = CityLanguage.translate(interior_loading_message_key)
 	if is_instance_valid(interior_exit_button):
-		interior_exit_button.text = CityLanguage.translate("interior_exit")
+		interior_exit_button.text = "🚪"
+		interior_exit_button.tooltip_text = CityLanguage.translate("interior_exit")
 
 func _show_interior_loading(show_exit: bool = false, message_key: String = "interior_loading") -> void:
 	if not is_instance_valid(interior_loading_layer):
