@@ -69,7 +69,7 @@ func _layout() -> void:
 
 func _draw() -> void:
 	_layout()
-	var is_arabic := CityLanguage.get_language() == "ar"
+	var is_arabic := _is_arabic_language()
 	_draw_button(drive_rect, "قيادة" if is_arabic else "DRIVE", Color(0.055, 0.045, 0.03, 0.88))
 	_draw_button(brake_rect, "فرامل" if is_arabic else "BRAKE", Color(0.12, 0.045, 0.035, 0.90))
 	_draw_button(steering_rect, "توجيه" if is_arabic else "STEER", Color(0.055, 0.045, 0.03, 0.82))
@@ -165,3 +165,10 @@ func _send_online_drive_input(throttle: float, braking: bool, steering: float) -
 	var server := get_node_or_null("/root/AuthoritativeGameServer")
 	if is_instance_valid(server) and server.has_method("send_shared_vehicle_drive_input"):
 		server.call("send_shared_vehicle_drive_input", throttle, braking, steering)
+
+
+func _is_arabic_language() -> bool:
+	var language_node := get_node_or_null("/root/CityLanguage")
+	if is_instance_valid(language_node) and language_node.has_method("get_language"):
+		return str(language_node.call("get_language")) == "ar"
+	return true
