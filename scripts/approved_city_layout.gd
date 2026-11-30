@@ -2141,11 +2141,11 @@ func _build_city_lighting_and_wayfinding() -> void:
 		_add_city_night_light(lamp, "CityLampNightLight", Vector3(0.95, 3.7, 0.0), 8.5)
 	# Direction markers use bilingual labels without adding standalone buildings.
 	var sign_specs := [
-		["Sign_RoyalSquare", Vector3(16.00, 0, -36.00), "الميدان الملكي"],
-		["Sign_CommercialDistrict", Vector3(88.00, 0, -12.00), "المنطقة التجارية"],
-		["Sign_EntertainmentDistrict", Vector3(-88.00, 0, 72.00), "المنطقة الترفيهية"],
-		["Sign_Harbor", Vector3(40.00, 0, 105.00), "الميناء الملكي"],
-		["Sign_KingsMountain", Vector3(176.00, 0, 93.00), "طريق قمة الملوك"]
+		["Sign_RoyalSquare", Vector3(16.00, 0, -36.00), "الميدان الملكي", "ROYAL SQUARE"],
+		["Sign_CommercialDistrict", Vector3(88.00, 0, -12.00), "المنطقة التجارية", "COMMERCIAL DISTRICT"],
+		["Sign_EntertainmentDistrict", Vector3(-88.00, 0, 72.00), "المنطقة الترفيهية", "ENTERTAINMENT DISTRICT"],
+		["Sign_Harbor", Vector3(40.00, 0, 105.00), "الميناء الملكي", "ROYAL HARBOR"],
+		["Sign_KingsMountain", Vector3(176.00, 0, 93.00), "طريق قمة الملوك", "KINGS SUMMIT ROAD"]
 	]
 	for spec in sign_specs:
 		var sign := Node3D.new()
@@ -2158,12 +2158,21 @@ func _build_city_lighting_and_wayfinding() -> void:
 		var label := Label3D.new()
 		label.name = "DistrictLabel"
 		label.text = str(spec[2])
-		label.position = Vector3(0, 2.8, -0.13)
-		label.font_size = 32
+		label.position = Vector3(0, 2.98, -0.13)
+		label.font_size = 29
 		label.pixel_size = 0.012
 		label.modulate = Color(1.0, 0.9, 0.64)
 		label.outline_size = 6
 		sign.add_child(label)
+		var english_label := Label3D.new()
+		english_label.name = "DistrictLabelEnglish"
+		english_label.text = str(spec[3])
+		english_label.position = Vector3(0, 2.60, -0.13)
+		english_label.font_size = 17
+		english_label.pixel_size = 0.012
+		english_label.modulate = Color(0.92, 0.78, 0.54)
+		english_label.outline_size = 4
+		sign.add_child(english_label)
 
 
 func _add_city_night_light(parent: Node3D, label: String, at: Vector3, radius: float) -> void:
