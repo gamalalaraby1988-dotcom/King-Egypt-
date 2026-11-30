@@ -1142,6 +1142,27 @@ func _add_tree_lod_proxy(root: Node3D, scale_factor: float) -> void:
 	crown.add_to_group("city_world_geometry")
 	proxy.add_child(crown)
 
+func _garden_lawn_material() -> ShaderMaterial:
+	# One shared, low-cost shader gives the existing lawn patches subtle grass variation.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_disabled;
+void fragment() {
+	vec2 p = UV * vec2(42.0, 42.0);
+	float blades = sin(p.x * 1.7 + sin(p.y * 0.8)) * sin(p.y * 1.25);
+	float flecks = sin(p.x * 5.1 + p.y * 2.3) * sin(p.y * 4.4 - p.x * 1.2);
+	float variation = blades * 0.035 + flecks * 0.012;
+	vec3 grass = vec3(0.105, 0.245, 0.115);
+	ALBEDO = clamp(grass + vec3(variation * 0.58, variation, variation * 0.42), vec3(0.0), vec3(1.0));
+	ROUGHNESS = 1.0;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
 func _build_royal_square_landscaping() -> void:
 	# Keep the center of the plaza open for large player gatherings.
 	for x in [-25.0, 25.0]:
@@ -1519,7 +1540,8 @@ func _build_public_gardens() -> void:
 		garden.name = "PublicGarden_WestEast_%s" % str(side)
 		garden.position = Vector3(side * 45.0, 0, 0)
 		add_child(garden)
-		_box(garden, "GardenLawn", Vector3(13.0, 0.12, 12.0), Vector3(0, 0.06, 0), Color(0.20, 0.38, 0.22))
+		var lawn := _box(garden, "GardenLawn", Vector3(13.0, 0.12, 12.0), Vector3(0, 0.06, 0), Color(0.20, 0.38, 0.22))
+		lawn.material_override = _garden_lawn_material()
 		_box(garden, "GardenPath", Vector3(2.0, 0.08, 11.0), Vector3(0, 0.14, 0), SAND)
 		for z in [-4.0, 4.0]:
 			_tree(garden, "GardenPalm", Vector3(-4.5, 0, z), 0.72)
@@ -1553,7 +1575,8 @@ func _build_pedestrian_green_pockets() -> void:
 		pocket.name = "PedestrianGreenPocket_%02d" % (index + 1)
 		pocket.position = Vector3(centre.x, 0.0, centre.y)
 		add_child(pocket)
-		_box(pocket, "PocketLawn", Vector3(10.0, 0.12, 10.0), Vector3(0.0, 0.06, 0.0), Color(0.20, 0.38, 0.22))
+		var lawn := _box(pocket, "PocketLawn", Vector3(10.0, 0.12, 10.0), Vector3(0.0, 0.06, 0.0), Color(0.20, 0.38, 0.22))
+		lawn.material_override = _garden_lawn_material()
 		# A central stone walk remains clear between the seating and palm planters.
 		_box(pocket, "PocketWalkway", Vector3(2.0, 0.08, 9.8), Vector3(0.0, 0.15, 0.0), SAND)
 		_add_static_box_collision(pocket, "PocketWalkwayCollision", Vector3(2.0, 0.22, 9.8), Vector3(0.0, 0.10, 0.0))
