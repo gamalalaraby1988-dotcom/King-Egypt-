@@ -49,25 +49,28 @@ func _apply_cycle() -> void:
 	var sun_height := sin(sun_angle)
 	var sun_direction := Vector3(cos(progress * TAU), sun_height, sin(progress * TAU) * 0.35).normalized()
 	var daylight := smoothstep(-0.16, 0.18, sun_height)
+	# Keep the darkest part of the cycle at a clearly visible royal-sunset level.
+	# The clock still runs normally, but the city never drops into a black night.
+	var visual_daylight := maxf(daylight, 0.58)
 	var twilight := 1.0 - smoothstep(0.02, 0.42, absf(sun_height))
 
-	_sky_material.set_shader_parameter("daylight", daylight)
+	_sky_material.set_shader_parameter("daylight", visual_daylight)
 	_sky_material.set_shader_parameter("sun_height", sun_height)
 	_sky_material.set_shader_parameter("sun_direction", sun_direction)
 
 	var night_ambient := Color(0.12, 0.17, 0.30, 1.0)
 	var day_ambient := Color(0.82, 0.86, 0.92, 1.0)
 	var twilight_ambient := Color(0.95, 0.55, 0.36, 1.0)
-	_environment.ambient_light_color = night_ambient.lerp(day_ambient, daylight).lerp(twilight_ambient, twilight * 0.32)
-	_environment.ambient_light_energy = lerpf(0.22, 0.78, daylight)
-	_environment.fog_light_color = Color(0.10, 0.16, 0.28, 1.0).lerp(Color(0.86, 0.62, 0.43, 1.0), maxf(daylight, twilight * 0.72))
-	_environment.fog_density = lerpf(0.00165, 0.0012, daylight)
+	_environment.ambient_light_color = night_ambient.lerp(day_ambient, visual_daylight).lerp(twilight_ambient, twilight * 0.32)
+	_environment.ambient_light_energy = lerpf(0.22, 0.78, visual_daylight)
+	_environment.fog_light_color = Color(0.10, 0.16, 0.28, 1.0).lerp(Color(0.86, 0.62, 0.43, 1.0), maxf(visual_daylight, twilight * 0.72))
+	_environment.fog_density = lerpf(0.00165, 0.0012, visual_daylight)
 
 	var light_up := Vector3.FORWARD if absf(sun_direction.dot(Vector3.UP)) > 0.96 else Vector3.UP
 	_directional_light.look_at(-sun_direction, light_up)
-	_directional_light.light_color = Color(1.0, 0.48, 0.30, 1.0).lerp(Color(1.0, 0.84, 0.68, 1.0), daylight)
-	_directional_light.light_energy = lerpf(0.035, 1.15, daylight) + twilight * 0.12
-	_apply_city_night_lighting(daylight)
+	_directional_light.light_color = Color(1.0, 0.48, 0.30, 1.0).lerp(Color(1.0, 0.84, 0.68, 1.0), visual_daylight)
+	_directional_light.light_energy = lerpf(0.035, 1.15, visual_daylight) + twilight * 0.12
+	_apply_city_night_lighting(visual_daylight)
 
 func _cache_city_lighting_nodes() -> void:
 	_city_night_lights.clear()
