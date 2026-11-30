@@ -1587,41 +1587,43 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	# Local +X rotated by this yaw is the corridor's true side axis. Apply it
 	# to the child positions too, so angled corridors keep their curbs aligned.
 	var side_axis := Vector3(cos(segment_rotation), 0.0, -sin(segment_rotation))
-	# Wide 8 m access corridors receive a continuous interlock finish. The
-	# two 2 m side bands are visually separated as pedestrian sidewalks;
-	# raised stone curbs stay inside the existing approved corridor width.
+	# Wide corridors keep a dark, textured vehicle lane in the centre and
+	# two warm interlock pedestrian strips at the sides. All finishes stay
+	# strictly inside the original corridor width.
 	if width >= 6.0:
-		var paving := MeshInstance3D.new()
-		paving.name = label + "_InterlockPaving"
-		var paving_mesh := BoxMesh.new()
-		paving_mesh.size = Vector3(width - 0.12, 0.025, delta.length() - 0.12)
-		paving.mesh = paving_mesh
-		paving.position = segment_position + Vector3(0.0, 0.073, 0.0)
-		paving.rotation.y = segment_rotation
-		paving.material_override = _interlock_material()
-		paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		paving.add_to_group("city_world_geometry")
-		parent.add_child(paving)
+		if color == DARK:
+			segment.material_override = _asphalt_material()
 		for side in [-1.0, 1.0]:
+			var paving := MeshInstance3D.new()
+			paving.name = label + ("_WestInterlockWalk" if side < 0.0 else "_EastInterlockWalk")
+			var paving_mesh := BoxMesh.new()
+			paving_mesh.size = Vector3(1.72, 0.025, maxf(0.1, delta.length() - 0.12))
+			paving.mesh = paving_mesh
+			paving.position = segment_position + side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.073, 0.0)
+			paving.rotation.y = segment_rotation
+			paving.material_override = _interlock_material()
+			paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			paving.add_to_group("city_world_geometry")
+			parent.add_child(paving)
 			var sidewalk_line := MeshInstance3D.new()
 			sidewalk_line.name = label + ("_SidewalkInnerLine_R" if side > 0.0 else "_SidewalkInnerLine_L")
 			var line_mesh := BoxMesh.new()
-			line_mesh.size = Vector3(0.10, 0.035, delta.length() - 0.24)
+			line_mesh.size = Vector3(0.10, 0.035, maxf(0.1, delta.length() - 0.24))
 			sidewalk_line.mesh = line_mesh
-			sidewalk_line.position = segment_position + side_axis * (side * (width * 0.5 - 2.0)) + Vector3(0.0, 0.22, 0.0)
+			sidewalk_line.position = segment_position + side_axis * (side * 2.0) + Vector3(0.0, 0.22, 0.0)
 			sidewalk_line.rotation.y = segment_rotation
-			sidewalk_line.material_override = _mat(Color(0.72, 0.59, 0.39), 0.18)
+			sidewalk_line.material_override = _mat(Color(0.76, 0.65, 0.48), 0.12)
 			sidewalk_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sidewalk_line.add_to_group("city_world_geometry")
 			parent.add_child(sidewalk_line)
 			var curb := MeshInstance3D.new()
 			curb.name = label + ("_RaisedStoneCurb_R" if side > 0.0 else "_RaisedStoneCurb_L")
 			var curb_mesh := BoxMesh.new()
-			curb_mesh.size = Vector3(0.18, 0.18, delta.length() - 0.12)
+			curb_mesh.size = Vector3(0.18, 0.18, maxf(0.1, delta.length() - 0.12))
 			curb.mesh = curb_mesh
 			curb.position = segment_position + side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
 			curb.rotation.y = segment_rotation
-			curb.material_override = _mat(Color(0.66, 0.61, 0.52), 0.08)
+			curb.material_override = _mat(Color(0.68, 0.62, 0.52), 0.08)
 			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			curb.add_to_group("city_world_geometry")
 			parent.add_child(curb)
@@ -2235,19 +2237,40 @@ func _interlock_material() -> ShaderMaterial:
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 stone_a : source_color = vec3(0.47, 0.39, 0.29);
-uniform vec3 stone_b : source_color = vec3(0.56, 0.47, 0.36);
-uniform vec3 joint : source_color = vec3(0.22, 0.18, 0.14);
+uniform vec3 stone_b : source_color = vec3(0.61, 0.51, 0.39);
+uniform vec3 joint : source_color = vec3(0.20, 0.16, 0.12);
 void fragment() {
-	vec2 grid = UV * vec2(34.0, 34.0);
+	vec2 grid = UV * vec2(38.0, 30.0);
 	float row = floor(grid.y);
 	float stagger = mod(row, 2.0) * 0.5;
 	vec2 cell = fract(vec2(grid.x + stagger, grid.y));
 	float edge = min(min(cell.x, 1.0-cell.x), min(cell.y, 1.0-cell.y));
-	float gap = 1.0 - smoothstep(0.025, 0.06, edge);
-	float variation = mod(floor(grid.x + stagger) + row, 2.0);
-	vec3 stone = mix(stone_a, stone_b, variation * 0.3);
-	ALBEDO = mix(stone, joint, gap * 0.78);
-	ROUGHNESS = 0.9;
+	float gap = 1.0 - smoothstep(0.018, 0.052, edge);
+	float tile_id = floor(grid.x + stagger) + row * 7.0;
+	float variation = fract(sin(tile_id * 12.9898) * 43758.5453);
+	float grain = fract(sin(dot(UV * 190.0, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 stone = mix(stone_a, stone_b, 0.18 + variation * 0.42);
+	stone *= 0.96 + grain * 0.07;
+	ALBEDO = mix(stone, joint, gap * 0.84);
+	ROUGHNESS = 0.94;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+func _asphalt_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 asphalt_base : source_color = vec3(0.075, 0.085, 0.088);
+void fragment() {
+	float grain = fract(sin(dot(UV * 920.0, vec2(127.1, 311.7))) * 43758.5453);
+	float broad = sin(UV.x * 83.0 + sin(UV.y * 41.0)) * 0.012;
+	ALBEDO = asphalt_base * (0.91 + grain * 0.14) + vec3(broad);
+	ROUGHNESS = 0.97;
 }
 """
 	var material := ShaderMaterial.new()
