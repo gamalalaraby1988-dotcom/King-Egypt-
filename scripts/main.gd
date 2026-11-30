@@ -380,16 +380,21 @@ func _process(_delta: float) -> void:
 			scooter_toggle_button.visible = false
 		return
 	_guard_player_safety()
-	# المركبات تخص مساحة المدينة؛ أخفِ كل أزرارها أثناء الانتقال أو داخل المبنى.
+	# السيارة تظل خارج المباني؛ السكوتر متاح داخلها حسب نظام الحركة المعتمد.
 	if interior_transition_busy or is_instance_valid(interior_root):
 		if is_instance_valid(vehicle_interaction_button):
-			vehicle_interaction_button.visible = false
+			vehicle_interaction_button.visible = scooter_occupied
+			if scooter_occupied:
+				vehicle_interaction_button.text = "🚪↗"
+				vehicle_interaction_button.tooltip_text = "النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter"
 		if is_instance_valid(vehicle_summon_button):
 			vehicle_summon_button.visible = false
 		if is_instance_valid(vehicle_exit_button):
 			vehicle_exit_button.visible = false
 		if is_instance_valid(scooter_toggle_button):
-			scooter_toggle_button.visible = false
+			scooter_toggle_button.visible = not interior_transition_busy
+			scooter_toggle_button.text = "👣" if scooter_occupied else "🛴"
+			scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if scooter_occupied else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
 		return
 	if vehicle_occupied and (not is_instance_valid(city_vehicle) or not is_instance_valid(get_node_or_null("Player"))):
 		_recover_vehicle_occupancy()
@@ -654,7 +659,7 @@ func _on_scooter_toggle_pressed() -> void:
 func _summon_electric_scooter() -> void:
 	if not _is_local_city_interaction_allowed() or scooter_occupied or vehicle_occupied:
 		return
-	if interior_transition_busy or is_instance_valid(interior_root):
+	if interior_transition_busy:
 		return
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
