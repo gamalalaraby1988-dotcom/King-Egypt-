@@ -13,27 +13,26 @@ var mobile_move: Vector2 = Vector2.ZERO
 var mobile_sprint := false
 
 func _physics_process(delta: float) -> void:
-	# The scooter keeps its heading: forward/backward changes signed speed,
-	# while left/right applies a gradual steering turn instead of rotating
-	# the scooter to face the joystick vector.
+	# Forward throttle only: pulling the joystick backward never reverses the scooter.
 	var input_vector := mobile_move
 	if input_vector.length() > 1.0:
 		input_vector = input_vector.normalized()
 
 	var forward_input := clampf(-input_vector.y, 0.0, 1.0)
 	var steering_input := clampf(input_vector.x, -1.0, 1.0)
-	var target_speed := 7.5 if mobile_sprint and forward_input > 0.0 else 5.0
-	var signed_speed := forward_input * target_speed
+	var target_speed := minf(7.5 if mobile_sprint else 5.0, max_speed)
+	var desired_speed := forward_input * target_speed
 
-	# Continuous steering: holding left/right keeps rotating the heading,
-	# allowing a complete 360-degree turn while the scooter moves forward.
+	# Continuous steering supports full 360-degree turns, including at a standstill.
 	if absf(steering_input) > 0.08:
 		rotate_y(-steering_input * steering_speed * delta)
 
 	var forward := -global_transform.basis.z
-	var desired := forward * signed_speed
-	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
+	var desired := forward * desired_speed
+	var current_horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var speed_change := braking if desired_speed < current_horizontal_speed else acceleration
+	velocity.x = move_toward(velocity.x, desired.x, speed_change * delta)
+	velocity.z = move_toward(velocity.z, desired.z, speed_change * delta)
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
