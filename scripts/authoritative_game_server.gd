@@ -2903,6 +2903,22 @@ func _physics_process(delta: float) -> void:
 		return
 	var safe_delta := clampf(delta, 0.0, 0.05)
 	var now_usec := Time.get_ticks_usec()
+	for vehicle_key_variant in _shared_vehicles.keys():
+		var vehicle_key := str(vehicle_key_variant)
+		var vehicle_record: Dictionary = _shared_vehicles[vehicle_key]
+		var vehicle_node := vehicle_record.get("node") as CharacterBody3D
+		if not is_instance_valid(vehicle_node):
+			_shared_vehicles.erase(vehicle_key)
+			continue
+		if now_usec - int(vehicle_record.get("drive_last_input_usec", 0)) > 250000:
+			vehicle_node.set("drive_pressed", false)
+			vehicle_node.set("brake_pressed", true)
+			vehicle_node.set("reverse_requested", false)
+			vehicle_node.set("steering_input", 0.0)
+		vehicle_record["position"] = vehicle_node.global_position
+		vehicle_record["rotation_y"] = vehicle_node.rotation.y
+		vehicle_record["velocity"] = vehicle_node.velocity
+		_shared_vehicles[vehicle_key] = vehicle_record
 	for peer_id_variant in _sessions.keys():
 		var peer_id := int(peer_id_variant)
 		var session: Dictionary = _sessions[peer_id]
