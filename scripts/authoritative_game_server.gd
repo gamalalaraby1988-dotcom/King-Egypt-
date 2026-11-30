@@ -1410,8 +1410,8 @@ func request_safe_return_rpc() -> void:
 	var session: Dictionary = _sessions[peer_id]
 	if not bool(session.get("authenticated", false)):
 		return
-	if bool(session.get("jet_ski_mounted", false)):
-		rpc_id(peer_id, "receive_safe_return_result", false, "انزل من الجت سكي قبل طلب العودة الآمنة.")
+	if bool(session.get("jet_ski_mounted", false)) or not str(session.get("shared_vehicle_key", "")).is_empty():
+		rpc_id(peer_id, "receive_safe_return_result", false, "انزل من المركبة قبل طلب العودة الآمنة.")
 		return
 	var now_usec := Time.get_ticks_usec()
 	if now_usec - int(session.get("last_safe_return_usec", 0)) < 5000000:
@@ -1456,7 +1456,7 @@ func submit_player_sit(is_sitting: bool) -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	var session: Dictionary = _sessions[peer_id]
-	if not bool(session.get("authenticated", false)) or bool(session.get("jet_ski_mounted", false)) or typeof(is_sitting) != TYPE_BOOL:
+	if not bool(session.get("authenticated", false)) or bool(session.get("jet_ski_mounted", false)) or not str(session.get("shared_vehicle_key", "")).is_empty() or typeof(is_sitting) != TYPE_BOOL:
 		return
 	var now_usec := Time.get_ticks_usec()
 	if now_usec - int(session.get("last_sit_usec", 0)) < 200000:
