@@ -724,7 +724,8 @@ func try_enter_summoned_vehicle() -> bool:
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player) or player.global_position.distance_to(city_vehicle.global_position) > 5.0:
 		return false
-	_toggle_vehicle_use("front_passenger")
+	var nearest_passenger_seat := _get_nearest_available_passenger_seat(player)
+	_toggle_vehicle_use(nearest_passenger_seat if not nearest_passenger_seat.is_empty() else "driver")
 	return vehicle_occupied
 
 func _on_contextual_interaction_pressed() -> void:
@@ -745,6 +746,23 @@ func _on_contextual_interaction_down() -> void:
 func _on_contextual_interaction_up() -> void:
 	if vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", false)
+
+func _get_nearest_available_passenger_seat(player: CharacterBody3D) -> String:
+	if not is_instance_valid(player) or not is_instance_valid(city_vehicle):
+		return ""
+	var nearest_id := ""
+	var nearest_distance := INF
+	for seat_id in ["front_passenger", "rear_left", "rear_right"]:
+		if not _vehicle_is_seat_available(seat_id):
+			continue
+		var marker := city_vehicle.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
+		if not is_instance_valid(marker):
+			continue
+		var distance := player.global_position.distance_squared_to(marker.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_id = seat_id
+	return nearest_id
 
 func _vehicle_is_seat_available(seat_id: String) -> bool:
 	if not is_instance_valid(city_vehicle):
