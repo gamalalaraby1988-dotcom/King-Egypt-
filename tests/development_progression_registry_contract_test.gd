@@ -21,6 +21,18 @@ func _initialize() -> void:
 		failures.append("The ground circle must retain its segmented annulus with a transparent center.")
 	if not development_source.contains("marker_front_distance := footprint.y * 0.5 + 2.0"):
 		failures.append("Development circles must be positioned in front of each building entrance.")
+	if not layout_source.contains('police_model.name = "PoliceStationGLB"') or not layout_source.contains("police_model.scale = Vector3.ONE * 0.18"):
+		failures.append("The approved police GLB must keep its registered node identity and approved scale.")
+	var circle_start := development_source.find("func _create_ground_marker")
+	var circle_end := development_source.find("func open_for_building", circle_start)
+	var circle_source := development_source.substr(circle_start, circle_end - circle_start) if circle_start >= 0 and circle_end > circle_start else ""
+	if not circle_source.contains("surface.begin(Mesh.PRIMITIVE_TRIANGLES)") or not circle_source.contains("const OUTER_RADIUS := 1.0"):
+		failures.append("The development marker must be a flat triangular annulus with the approved outer radius.")
+	if not circle_source.contains("ring.position.y = 0.018") or not circle_source.contains("material.emission_energy_multiplier = 1.15"):
+		failures.append("The ground circle must retain its subtle lift and gold emissive finish.")
+	if circle_source.contains("TorusMesh") or circle_source.contains("Label3D"):
+		failures.append("The development marker must not become a raised torus or floating label.")
+
 	if building_ids.size() != 27:
 		failures.append("The canonical city plan must contain exactly 27 approved buildings.")
 	if building_ids.has("marina_terminal"):
