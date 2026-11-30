@@ -1,26 +1,6 @@
 name: Android debug APK
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "export_presets.cfg"
-      - "project.godot"
-      - "scripts/main.gd"
-      - "scripts/player_account_auth_client.gd"
-      - "addons/founder_secure_storage/**"
-      - "android/plugins/founder_secure_storage/**"
-      - ".github/workflows/android-debug-apk.yml"
-  push:
-    branches: [main, feature/expanded-city-master-plan]
-    paths:
-      - "export_presets.cfg"
-      - "project.godot"
-      - "scripts/main.gd"
-      - "scripts/player_account_auth_client.gd"
-      - "addons/founder_secure_storage/**"
-      - "android/plugins/founder_secure_storage/**"
-      - ".github/workflows/android-debug-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,7 +8,7 @@ permissions:
 
 jobs:
   android-debug:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch'
     name: Export Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
