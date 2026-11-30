@@ -13,7 +13,7 @@ func _initialize() -> void:
 		failures.append("The canonical city plan must contain exactly 27 approved buildings.")
 	if building_ids.has("marina_terminal"):
 		failures.append("The removed marina terminal must not remain in the canonical city plan.")
-	if MASTER_PLAN.get_building_by_id("royal_yacht_club").get("name", "") != "النادي الشاطئي الملكي":
+	if MASTER_PLAN.get_building_by_id("royal_yacht_club").get("name", "") != "ROYAL BEACH CLUB":
 		failures.append("The retained waterfront building must use the approved Royal Beach Club name.")
 	if not development_source.contains("const TOTAL_BUILDINGS := 27"):
 		failures.append("Development progression must use the 27-building city plan.")
