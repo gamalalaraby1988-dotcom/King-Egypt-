@@ -103,6 +103,7 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	for rear_side in [-1.0, 1.0]:
 		_box(root, "RearEntranceColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(rear_side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, -half_d - 0.25), accent)
 	_box(root, "RearEntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, -half_d - 0.68), SAND)
+	_add_entrance_step_finish(root, maxf(3.0, w * 0.28), -half_d - 0.68, "Rear")
 	_box(root, "RearRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), -half_d - 0.12), accent)
 	# Stable anchors let the activity system assign a different destination to each side.
 	var front_activity_anchor := Node3D.new()
@@ -126,6 +127,7 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	_add_egyptian_roofline(root, footprint, height, accent)
 	_add_building_identity_details(root, id, footprint, height, accent)
 	_box(root, "EntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, d * 0.5 + 0.68), SAND)
+	_add_entrance_step_finish(root, maxf(3.0, w * 0.28), d * 0.5 + 0.68, "Front")
 	_box(root, "FrontRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), d * 0.5 + 0.12), accent)
 	var sign := Label3D.new()
 	sign.name = "BuildingName"
@@ -317,6 +319,28 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glass.add_to_group("city_world_geometry")
 	root.add_child(glass)
+
+
+func _add_entrance_step_finish(root: Node3D, step_width: float, step_z: float, side_name: String) -> void:
+	# Thin inlaid gold accents sit flush with the existing stone step surface.
+	var edge_material := _mat(Color(0.78, 0.57, 0.24), 0.62)
+	var front_edge := _box(
+		root,
+		"%sEntranceStepGoldFrontEdge" % side_name,
+		Vector3(step_width, 0.035, 0.055),
+		Vector3(0.0, 0.226, step_z + (0.525 if side_name == "Front" else -0.525)),
+		GOLD
+	)
+	front_edge.material_override = edge_material
+	for side in [-1.0, 1.0]:
+		var side_edge := _box(
+			root,
+			"%sEntranceStepGoldSideEdge" % side_name,
+			Vector3(0.045, 0.035, 1.0),
+			Vector3(side * (step_width * 0.5 - 0.025), 0.226, step_z),
+			GOLD
+		)
+		side_edge.material_override = edge_material
 
 
 func _add_entrance_gold_frame(root: Node3D, door_width: float, facade_z: float, side_name: String) -> void:
