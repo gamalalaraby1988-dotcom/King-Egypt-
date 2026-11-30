@@ -1245,8 +1245,10 @@ func _create_interior_transition_ui() -> void:
 	interior_exit_button.anchor_bottom = 1.0
 	interior_exit_button.offset_left = -exit_control_width - exit_right_margin
 	interior_exit_button.offset_right = -exit_right_margin
-	interior_exit_button.offset_top = -(exit_bottom_margin + exit_control_height * 2.0 + exit_control_gap)
-	interior_exit_button.offset_bottom = -(exit_bottom_margin + exit_control_height + exit_control_gap)
+	# ضع زر الباب فوق زر اليد مع ترك مسافة واضحة؛ كلاهما يظل بنفس شكل وحجم أزرار التحكم المعتمدة.
+	var exit_stack_offset := exit_control_height + exit_control_gap + 34.0 * exit_control_scale
+	interior_exit_button.offset_top = -(exit_bottom_margin + exit_control_height + exit_stack_offset)
+	interior_exit_button.offset_bottom = -(exit_bottom_margin + exit_stack_offset)
 	interior_exit_button.add_theme_font_size_override("font_size", 18)
 	interior_exit_button.pressed.connect(return_from_building_interior)
 	interior_loading_layer.add_child(interior_exit_button)
