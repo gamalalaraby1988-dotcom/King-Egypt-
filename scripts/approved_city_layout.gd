@@ -282,7 +282,11 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	var frames := MultiMeshInstance3D.new()
 	frames.name = "BatchedGoldWindowFrames"
 	frames.multimesh = frame_multi
-	frames.material_override = _mat(accent, 0.42)
+	var window_frame_material := StandardMaterial3D.new()
+	window_frame_material.albedo_color = Color(0.72, 0.55, 0.29)
+	window_frame_material.metallic = 0.58
+	window_frame_material.roughness = 0.42
+	frames.material_override = window_frame_material
 	frames.visibility_range_end = 480.0
 	frames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_to_group("city_world_geometry")
@@ -296,12 +300,12 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	for i in range(glass_transforms.size()):
 		glass_multi.set_instance_transform(i, glass_transforms[i])
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.035, 0.12, 0.15)
-	glass_material.metallic = 0.32
-	glass_material.roughness = 0.2
+	glass_material.albedo_color = Color(0.045, 0.15, 0.18)
+	glass_material.metallic = 0.28
+	glass_material.roughness = 0.24
 	glass_material.emission_enabled = true
-	glass_material.emission = Color(0.018, 0.055, 0.07)
-	glass_material.emission_energy_multiplier = 0.28
+	glass_material.emission = Color(0.012, 0.038, 0.046)
+	glass_material.emission_energy_multiplier = 0.16
 	var glass := MultiMeshInstance3D.new()
 	glass.name = "BatchedDarkTealWindows"
 	glass.add_to_group("city_night_windows")
