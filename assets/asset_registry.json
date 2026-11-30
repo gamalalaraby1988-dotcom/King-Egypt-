@@ -12,6 +12,16 @@
       "notes": "أصل موجود مسبقًا في المستودع؛ لا يعني إدراجه اعتماده لتصميم جديد."
     },
     {
+    {
+      "id": "jeep_compass_2021",
+      "path": "res://assets/models/jeep-compass-2021.glb",
+      "format": "glb",
+      "status": "integration_pending_price_and_runtime_test",
+      "source": "Godot-ready GLB extracted from approved city asset package; GitHub Actions artifact 15434102035",
+      "license": "needs source/license documentation before redistribution",
+      "preview": "",
+      "notes": "Imported vehicle model only; uses the existing vehicle controller, seat system, HUD, summon button and camera. Not yet runtime-tested in Godot."
+    },
       "id": "electric_standing_scooter_prototype",
       "path": "res://scenes/electric_scooter.tscn",
       "format": "godot_scene",
