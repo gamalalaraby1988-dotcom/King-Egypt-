@@ -272,19 +272,30 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	var levels: Array[float] = [3.55]
 	if height >= 9.0:
 		levels.append(height * 0.68)
+	if height >= 15.0:
+		levels.append(height * 0.86)
 	var frame_transforms: Array[Transform3D] = []
 	var glass_transforms: Array[Transform3D] = []
+	var sill_transforms: Array[Transform3D] = []
 	for level in levels:
 		for side in [-1.0, 1.0]:
 			var front_at := Vector3(side * footprint.x * 0.28, level, footprint.y * 0.5 + 0.11)
 			frame_transforms.append(Transform3D(Basis.IDENTITY, front_at))
 			glass_transforms.append(Transform3D(Basis.IDENTITY, front_at + Vector3(0.0, 0.0, 0.075)))
+			var rear_at := Vector3(side * footprint.x * 0.28, level, -footprint.y * 0.5 - 0.11)
+			frame_transforms.append(Transform3D(Basis.IDENTITY, rear_at))
+			glass_transforms.append(Transform3D(Basis.IDENTITY, rear_at + Vector3(0.0, 0.0, -0.075)))
 		for side in [-1.0, 1.0]:
 			for z_offset in [-footprint.y * 0.22, footprint.y * 0.22]:
 				var side_basis := Basis(Vector3.UP, PI * 0.5)
 				var side_at := Vector3(side * (footprint.x * 0.5 + 0.035), level, z_offset)
 				frame_transforms.append(Transform3D(side_basis, side_at))
 				glass_transforms.append(Transform3D(side_basis, side_at + Vector3(side * 0.075, 0.0, 0.0)))
+	# Shallow stone sills make the window rhythm readable without adding collision or shadow cost.
+	for transform in frame_transforms:
+		var sill_transform := transform
+		sill_transform.origin.y -= 0.91
+		sill_transforms.append(sill_transform)
 	var frame_mesh := BoxMesh.new()
 	frame_mesh.size = Vector3(1.48, 1.72, 0.12)
 	var frame_multi := MultiMesh.new()
@@ -329,6 +340,25 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glass.add_to_group("city_world_geometry")
 	root.add_child(glass)
+	var sill_mesh := BoxMesh.new()
+	sill_mesh.size = Vector3(1.68, 0.12, 0.22)
+	var sill_multi := MultiMesh.new()
+	sill_multi.transform_format = MultiMesh.TRANSFORM_3D
+	sill_multi.mesh = sill_mesh
+	sill_multi.instance_count = sill_transforms.size()
+	for i in range(sill_transforms.size()):
+		sill_multi.set_instance_transform(i, sill_transforms[i])
+	var sills := MultiMeshInstance3D.new()
+	sills.name = "BatchedSandstoneWindowSills"
+	sills.multimesh = sill_multi
+	var sill_material := StandardMaterial3D.new()
+	sill_material.albedo_color = Color(0.62, 0.49, 0.35)
+	sill_material.roughness = 0.9
+	sills.material_override = sill_material
+	sills.visibility_range_end = 360.0
+	sills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sills.add_to_group("city_world_geometry")
+	root.add_child(sills)
 
 
 	# New restrained sandstone pilasters and a continuous mid-height belt course.
