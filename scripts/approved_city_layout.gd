@@ -1547,6 +1547,44 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	segment.set_meta("access_road_finish", finish)
 	var segment_rotation := atan2(delta.x, delta.z)
 	segment.rotation.y = segment_rotation
+	# Wide 8 m access corridors receive a continuous interlock finish. The
+	# two 2 m side bands are visually separated as pedestrian sidewalks;
+	# raised stone curbs stay inside the existing approved corridor width.
+	if width >= 6.0:
+		var paving := MeshInstance3D.new()
+		paving.name = label + "_InterlockPaving"
+		var paving_mesh := BoxMesh.new()
+		paving_mesh.size = Vector3(width - 0.12, 0.025, delta.length() - 0.12)
+		paving.mesh = paving_mesh
+		paving.position = segment_position + Vector3(0.0, 0.073, 0.0)
+		paving.rotation.y = segment_rotation
+		paving.material_override = _interlock_material()
+		paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		paving.add_to_group("city_world_geometry")
+		parent.add_child(paving)
+		for side in [-1.0, 1.0]:
+			var sidewalk_line := MeshInstance3D.new()
+			sidewalk_line.name = label + ("_SidewalkInnerLine_R" if side > 0.0 else "_SidewalkInnerLine_L")
+			var line_mesh := BoxMesh.new()
+			line_mesh.size = Vector3(0.10, 0.035, delta.length() - 0.24)
+			sidewalk_line.mesh = line_mesh
+			sidewalk_line.position = segment_position + Vector3(side * (width * 0.5 - 2.0), 0.095, 0.0)
+			sidewalk_line.rotation.y = segment_rotation
+			sidewalk_line.material_override = _mat(Color(0.72, 0.59, 0.39), 0.18)
+			sidewalk_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sidewalk_line.add_to_group("city_world_geometry")
+			parent.add_child(sidewalk_line)
+			var curb := MeshInstance3D.new()
+			curb.name = label + ("_RaisedStoneCurb_R" if side > 0.0 else "_RaisedStoneCurb_L")
+			var curb_mesh := BoxMesh.new()
+			curb_mesh.size = Vector3(0.18, 0.18, delta.length() - 0.12)
+			curb.mesh = curb_mesh
+			curb.position = segment_position + Vector3(side * (width * 0.5 - 0.09), 0.16, 0.0)
+			curb.rotation.y = segment_rotation
+			curb.material_override = _mat(Color(0.66, 0.61, 0.52), 0.08)
+			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			curb.add_to_group("city_world_geometry")
+			parent.add_child(curb)
 	# Every access path is physically walkable, not only a visible strip.
 	var body := StaticBody3D.new()
 	body.name = label + "WalkCollision"
@@ -2150,3 +2188,28 @@ func _build_royal_square_mosaic_mural() -> void:
 		edge.position = Vector3(side * 2.84, 0.0, 0.0)
 		edge.material_override = _mat(gold, 0.58)
 		mural.add_child(edge)
+
+func _interlock_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 stone_a : source_color = vec3(0.47, 0.39, 0.29);
+uniform vec3 stone_b : source_color = vec3(0.56, 0.47, 0.36);
+uniform vec3 joint : source_color = vec3(0.22, 0.18, 0.14);
+void fragment() {
+	vec2 grid = UV * vec2(34.0, 34.0);
+	float row = floor(grid.y);
+	float stagger = mod(row, 2.0) * 0.5;
+	vec2 cell = fract(vec2(grid.x + stagger, grid.y));
+	float edge = min(min(cell.x, 1.0-cell.x), min(cell.y, 1.0-cell.y));
+	float gap = 1.0 - smoothstep(0.025, 0.06, edge);
+	float variation = mod(floor(grid.x + stagger) + row, 2.0);
+	vec3 stone = mix(stone_a, stone_b, variation * 0.3);
+	ALBEDO = mix(stone, joint, gap * 0.78);
+	ROUGHNESS = 0.9;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
