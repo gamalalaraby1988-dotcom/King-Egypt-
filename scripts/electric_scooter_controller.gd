@@ -27,7 +27,7 @@ func _physics_process(delta: float) -> void:
 
 	# Continuous steering: holding left/right keeps rotating the heading,
 	# allowing a complete 360-degree turn while the scooter moves forward.
-	if forward_input > 0.08 and absf(steering_input) > 0.08:
+	if absf(steering_input) > 0.08:
 		rotate_y(-steering_input * steering_speed * delta)
 
 	var forward := -global_transform.basis.z
