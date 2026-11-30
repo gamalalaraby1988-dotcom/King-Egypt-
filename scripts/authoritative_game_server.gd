@@ -2974,6 +2974,33 @@ func _physics_process(delta: float) -> void:
 			if _jet_ski_race_state == "racing" and _jet_ski_race_all_locked_participants_finished():
 				_jet_ski_race_finish_round("اكتمل السباق! تم اعتماد ترتيب الوصول على الخادم.")
 			continue
+		var shared_vehicle_key := str(session.get("shared_vehicle_key", ""))
+		if not shared_vehicle_key.is_empty() and _shared_vehicles.has(shared_vehicle_key):
+			var shared_vehicle: Dictionary = _shared_vehicles[shared_vehicle_key]
+			var shared_node := shared_vehicle.get("node") as CharacterBody3D
+			var seat_id := str(session.get("shared_vehicle_seat", ""))
+			var seat_marker := shared_node.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D if is_instance_valid(shared_node) else null
+			if is_instance_valid(shared_node) and is_instance_valid(seat_marker):
+				if now_usec - int(shared_vehicle.get("drive_last_input_usec", 0)) > 250000:
+					shared_node.set("drive_pressed", false)
+					shared_node.set("brake_pressed", true)
+					shared_node.set("reverse_requested", false)
+					shared_node.set("steering_input", 0.0)
+				shared_vehicle["position"] = shared_node.global_position
+				shared_vehicle["rotation_y"] = shared_node.rotation.y
+				shared_vehicle["velocity"] = shared_node.velocity
+				_shared_vehicles[shared_vehicle_key] = shared_vehicle
+				body.global_transform = seat_marker.global_transform
+				body.velocity = shared_node.velocity
+				session["velocity"] = Vector3.ZERO
+				session["direction"] = Vector3.ZERO
+				session["sprint"] = false
+				_sessions[peer_id] = session
+				continue
+			session["shared_vehicle_key"] = ""
+			session["shared_vehicle_seat"] = ""
+			session["is_sitting"] = false
+			_sessions[peer_id] = session
 		var current_position := body.global_position
 		var movement_start_position := current_position
 		var was_grounded := body.is_on_floor()
