@@ -2,6 +2,7 @@ extends Node
 
 const JetSkiNetworkContract = preload("res://scripts/jet_ski_network_contract.gd")
 const SharedVehicleContract = preload("res://scripts/vehicle_server_registry_contract.gd")
+const SHARED_VEHICLE_SCENE = preload("res://scenes/vehicle.tscn")
 const JET_SKI_SERVER_LAUNCH_POSITION := Vector3(0.0, 0.34, 82.0)
 const JET_SKI_SERVER_BOARDING_RADIUS := 8.0
 const JET_SKI_RIDER_OFFSET := Vector3(0.0, 0.88, 0.28)
@@ -110,6 +111,7 @@ var _vehicle_ownership_hmac_key := PackedByteArray()
 var _vehicle_ownership_requests: Dictionary = {}
 var _shared_vehicles: Dictionary = {}
 var _shared_vehicle_request_sequence := 0
+var _shared_vehicle_drive_sequence := 0
 const ARCADE_ZONE_IDS := [
 	"european_vip_casino",
 	"civilization_ship",
