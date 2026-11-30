@@ -46,6 +46,7 @@ var _last_safe_player_position := Vector3(0.0, 1.0, -42.0)
 var _initial_player_spawn_position := Vector3(0.0, 1.0, -42.0)
 var _initial_player_spawn_captured := false
 var _remote_player_views: Dictionary = {}
+var _shared_vehicle_views: Dictionary = {}
 var _city_matchmaking_request: HTTPRequest
 var _pending_city_reservation_id := ""
 const PLAYER_RECOVERY_FALL_LIMIT := -3.0
@@ -101,6 +102,7 @@ func _ready() -> void:
 	GameModeManager.online_connected.connect(_on_mode_connected)
 	AuthoritativeGameServer.authentication_completed.connect(_on_player_server_authenticated)
 	AuthoritativeGameServer.remote_players_received.connect(_on_remote_players_received)
+	AuthoritativeGameServer.shared_vehicles_received.connect(_on_shared_vehicles_received)
 	AuthoritativeGameServer.jet_ski_mount_result_received.connect(_on_jet_ski_mount_result_received)
 	AuthoritativeGameServer.jet_ski_unmount_result_received.connect(_on_jet_ski_unmount_result_received)
 	AuthoritativeGameServer.jet_ski_authoritative_state_received.connect(_on_jet_ski_authoritative_state_received)
@@ -2587,6 +2589,47 @@ func _on_remote_players_received(players: Array) -> void:
 				stale_view.queue_free()
 			_remote_player_views.erase(peer_id)
 
+
+
+func _on_shared_vehicles_received(vehicles: Array) -> void:
+	var active_vehicle_keys: Dictionary = {}
+	for record_variant in vehicles:
+		if not (record_variant is Dictionary):
+			continue
+		var record: Dictionary = record_variant
+		var vehicle_key := str(record.get("vehicle_key", ""))
+		var position: Variant = record.get("position", null)
+		var rotation_variant: Variant = record.get("rotation_y", null)
+		if vehicle_key.is_empty() or not (position is Vector3) or not (rotation_variant is float or rotation_variant is int):
+			continue
+		var vehicle_view := _shared_vehicle_views.get(vehicle_key) as CharacterBody3D
+		if not is_instance_valid(vehicle_view):
+			vehicle_view = load("res://scenes/vehicle.tscn").instantiate() as CharacterBody3D
+			if not is_instance_valid(vehicle_view):
+				continue
+			vehicle_view.name = "RemoteSharedVehicle_%s" % vehicle_key.sha256_text().substr(0, 10)
+			add_child(vehicle_view)
+			vehicle_view.set_physics_process(false)
+			vehicle_view.collision_layer = 0
+			vehicle_view.collision_mask = 0
+			var hud := vehicle_view.get_node_or_null("VehicleHUDLayer")
+			if is_instance_valid(hud):
+				hud.visible = false
+				hud.process_mode = Node.PROCESS_MODE_DISABLED
+			var camera_pivot := vehicle_view.get_node_or_null("VehicleCameraPivot")
+			if is_instance_valid(camera_pivot):
+				camera_pivot.process_mode = Node.PROCESS_MODE_DISABLED
+			_shared_vehicle_views[vehicle_key] = vehicle_view
+		vehicle_view.global_position = position
+		vehicle_view.rotation.y = float(rotation_variant)
+		active_vehicle_keys[vehicle_key] = true
+	for key_variant in _shared_vehicle_views.keys():
+		var key := str(key_variant)
+		if not active_vehicle_keys.has(key):
+			var stale_view := _shared_vehicle_views[key] as Node3D
+			if is_instance_valid(stale_view):
+				stale_view.queue_free()
+			_shared_vehicle_views.erase(key)
 
 func _clear_remote_player_views() -> void:
 	for remote_view_variant in _remote_player_views.values():
