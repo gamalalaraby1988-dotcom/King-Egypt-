@@ -1770,13 +1770,12 @@ void fragment() {
 	float broad = sin(p.x * 0.071 + sin(p.y * 0.043)) * sin(p.y * 0.059);
 	float fine = sin(p.x * 0.71 + p.y * 0.37) * sin(p.y * 0.63 - p.x * 0.29);
 	float grain = broad * 0.018 + fine * 0.006;
-	vec3 base = vec3(0.36, 0. thirty, 0.205);
+	vec3 base = vec3(0.36, 0.30, 0.205);
 	ALBEDO = clamp(base + vec3(grain, grain * 0.82, grain * 0.52), vec3(0.0), vec3(1.0));
 	ROUGHNESS = 1.0;
 }
 """
 	# Keep the palette earthy and subdued; the material is shared by all existing ground slabs.
-	shader.code = shader.code.replace("0. thirty", "0.30")
 	var terrain_material := ShaderMaterial.new()
 	terrain_material.shader = shader
 	for ground_name in ["Ground_West", "Ground_East", "Ground_Center_North", "Ground_Center_South", "Ground_Center_Mid", "Ground_North_Beach"]:
