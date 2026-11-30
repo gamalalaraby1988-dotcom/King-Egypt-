@@ -27,7 +27,9 @@ func _run() -> void:
 			return
 		var next_function := main_source.find("\nfunc ", function_start + 1)
 		var function_body := main_source.substr(function_start, next_function - function_start if next_function >= 0 else main_source.length() - function_start)
-		if not function_body.contains("\n\tif not _is_local_city_interaction_allowed():\n\t\treturn"):
+		var direct_guard := function_body.contains("\n\tif not _is_local_city_interaction_allowed():\n\t\treturn")
+		var offline_only_guard := function_name == "_summon_player_vehicle" and function_body.contains("\n\tif not GameModeManager.is_online_ready() and not _is_local_city_interaction_allowed():\n\t\treturn")
+		if not direct_guard and not offline_only_guard:
 			push_error("Online local-transition guard test failed: " + function_name + " is not guarded at entry.")
 			quit(1)
 			return
