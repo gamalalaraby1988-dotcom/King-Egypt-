@@ -930,8 +930,8 @@ func _toggle_vehicle_use() -> void:
 		return
 	if player.get("animal_riding") == true or player.get("sitting") == true:
 		return
-	_set_mobile_hud_active(false)
 	vehicle_occupied = true
+	_set_mobile_hud_active(true)
 	_player_saved_collision_layer = player.collision_layer
 	_player_saved_collision_mask = player.collision_mask
 	player.set_mobile_move(Vector2.ZERO)
@@ -953,7 +953,9 @@ func _toggle_vehicle_use() -> void:
 	city_vehicle.set_physics_process(true)
 	var vehicle_hud := city_vehicle.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
 	if is_instance_valid(vehicle_hud):
-		vehicle_hud.visible = true
+		if vehicle_hud.has_method("_clear_controls"):
+			vehicle_hud.call("_clear_controls")
+		vehicle_hud.visible = false
 	var vehicle_camera := city_vehicle.get_node_or_null("VehicleCameraPivot/SpringArm3D/VehicleCamera") as Camera3D
 	if is_instance_valid(vehicle_camera):
 		vehicle_camera.current = true
@@ -1923,6 +1925,7 @@ func _set_mobile_hud_active(active: bool) -> void:
 		return
 	if touch_hud.has_method("_clear_touch_state"):
 		touch_hud.call("_clear_touch_state")
+	touch_hud.set("controlled_vehicle", city_vehicle if vehicle_occupied else null)
 	touch_hud.visible = active
 
 
