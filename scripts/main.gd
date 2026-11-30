@@ -50,6 +50,7 @@ var _shared_vehicle_views: Dictionary = {}
 var _online_shared_vehicle_key := ""
 var _online_shared_vehicle_seat := ""
 var _online_vehicle_request_pending := false
+var _online_driver_promotion_pending := false
 var _city_matchmaking_request: HTTPRequest
 var _pending_city_reservation_id := ""
 const PLAYER_RECOVERY_FALL_LIMIT := -3.0
@@ -2702,6 +2703,7 @@ func _on_shared_vehicle_request_result_received(success: bool, action: String, v
 	_on_mode_status_changed(message)
 	if action == "spawn" or action == "seat":
 		_online_vehicle_request_pending = false
+		_online_driver_promotion_pending = false
 	if not success:
 		return
 	if action == "leave":
@@ -2785,12 +2787,29 @@ func _finish_online_vehicle_exit(view: CharacterBody3D) -> void:
 	city_vehicle = null
 	_online_shared_vehicle_key = ""
 	_online_shared_vehicle_seat = ""
+	_online_driver_promotion_pending = false
+	_online_vehicle_request_pending = false
 	_vehicle_current_seat_id = ""
 	_set_mobile_hud_active(true)
 	if is_instance_valid(vehicle_interaction_button):
 		vehicle_interaction_button.visible = false
 	if is_instance_valid(vehicle_summon_button):
 		vehicle_summon_button.visible = true
+
+
+func _try_promote_online_vehicle_passenger_to_driver() -> void:
+	if not vehicle_occupied or _online_shared_vehicle_seat == "driver" or _online_driver_promotion_pending or not is_instance_valid(city_vehicle):
+		return
+	if int(city_vehicle.get_meta("owner_peer_id", 0)) != multiplayer.get_unique_id():
+		return
+	var touch_hud := get_node_or_null("MobileHUD")
+	if not is_instance_valid(touch_hud):
+		return
+	var joystick: Variant = touch_hud.get("joystick_vector")
+	if joystick is Vector2 and joystick.length() > 0.16:
+		_online_driver_promotion_pending = true
+		_online_vehicle_request_pending = true
+		AuthoritativeGameServer.request_shared_vehicle_seat(_online_shared_vehicle_key, "driver")
 
 
 func _request_enter_nearest_online_vehicle() -> bool:
@@ -2832,6 +2851,7 @@ func _request_enter_nearest_online_vehicle() -> bool:
 
 
 func _update_online_vehicle_controls() -> void:
+	_try_promote_online_vehicle_passenger_to_driver()
 	if is_instance_valid(vehicle_interaction_button):
 		vehicle_interaction_button.visible = true
 		vehicle_interaction_button.text = "🚪↗"
