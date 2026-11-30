@@ -365,6 +365,9 @@ func _create_approved_city_layout() -> void:
 
 
 func _process(_delta: float) -> void:
+	# One door button handles both building exits and car dismounting.
+	if is_instance_valid(interior_exit_button):
+		interior_exit_button.visible = vehicle_occupied or (is_instance_valid(interior_root) and not interior_transition_busy)
 	if GameModeManager.is_online_ready():
 		var online_player := get_node_or_null("Player") as CharacterBody3D
 		var near_jet_ski_gate := is_instance_valid(online_player) and online_player.global_position.distance_to(JET_SKI_LAUNCH_POSITION) <= JET_SKI_BOARDING_RADIUS
@@ -380,9 +383,6 @@ func _process(_delta: float) -> void:
 			scooter_toggle_button.visible = false
 		return
 	_guard_player_safety()
-	# The same door control exits interiors and dismounts the car.
-	if is_instance_valid(interior_exit_button) and vehicle_occupied:
-		interior_exit_button.visible = true
 	# السيارة تظل خارج المباني؛ السكوتر متاح داخلها حسب نظام الحركة المعتمد.
 	if interior_transition_busy or is_instance_valid(interior_root):
 		if is_instance_valid(vehicle_interaction_button):
