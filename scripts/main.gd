@@ -1647,11 +1647,11 @@ func _navigate_palace_quick(destination: String) -> void:
 		return
 	var positions := {
 		"lobby":Vector3(0,1.05,0),
-		"throne":Vector3(-10,1.05,-9),
-		"celebration":Vector3(0,1.05,-9),
-		"casino":Vector3(10,1.05,-9),
-		"vip":Vector3(-7,1.05,9),
-		"garden":Vector3(7,1.05,9),
+		"throne":Vector3(-10,1.05,-6.45),
+		"celebration":Vector3(0,1.05,-6.45),
+		"casino":Vector3(10,1.05,-6.45),
+		"vip":Vector3(-7,1.05,6.45),
+		"garden":Vector3(7,1.05,6.45),
 		"exit_gate":Vector3(0,1.05,11.2)
 	}
 	if not positions.has(destination):
@@ -1697,7 +1697,8 @@ func use_palace_portal(portal: Node3D, actor: Node3D) -> void:
 	if is_inside_room:
 		destination_position = Vector3(center.x,1.05,portal_local.z + (1.8 if door_side == "south" else -1.8))
 	else:
-		destination_position = Vector3(center.x,1.05,center.z)
+		# Land just inside the room beyond its doorway, clear of central furniture.
+		destination_position = Vector3(center.x,1.05,portal_local.z + (-1.8 if door_side == "south" else 1.8))
 	interior_transition_busy = true
 	actor.set_physics_process(false)
 	_show_interior_loading(false, "interior_loading")
