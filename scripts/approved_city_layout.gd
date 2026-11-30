@@ -1547,6 +1547,9 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	segment.set_meta("access_road_finish", finish)
 	var segment_rotation := atan2(delta.x, delta.z)
 	segment.rotation.y = segment_rotation
+	# Local +X rotated by this yaw is the corridor's true side axis. Apply it
+	# to the child positions too, so angled corridors keep their curbs aligned.
+	var side_axis := Vector3(cos(segment_rotation), 0.0, -sin(segment_rotation))
 	# Wide 8 m access corridors receive a continuous interlock finish. The
 	# two 2 m side bands are visually separated as pedestrian sidewalks;
 	# raised stone curbs stay inside the existing approved corridor width.
@@ -1568,7 +1571,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var line_mesh := BoxMesh.new()
 			line_mesh.size = Vector3(0.10, 0.035, delta.length() - 0.24)
 			sidewalk_line.mesh = line_mesh
-			sidewalk_line.position = segment_position + Vector3(side * (width * 0.5 - 2.0), 0.095, 0.0)
+			sidewalk_line.position = segment_position + side_axis * (side * (width * 0.5 - 2.0)) + Vector3(0.0, 0.22, 0.0)
 			sidewalk_line.rotation.y = segment_rotation
 			sidewalk_line.material_override = _mat(Color(0.72, 0.59, 0.39), 0.18)
 			sidewalk_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1579,7 +1582,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var curb_mesh := BoxMesh.new()
 			curb_mesh.size = Vector3(0.18, 0.18, delta.length() - 0.12)
 			curb.mesh = curb_mesh
-			curb.position = segment_position + Vector3(side * (width * 0.5 - 0.09), 0.16, 0.0)
+			curb.position = segment_position + side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
 			curb.rotation.y = segment_rotation
 			curb.material_override = _mat(Color(0.66, 0.61, 0.52), 0.08)
 			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
