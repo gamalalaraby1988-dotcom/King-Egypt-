@@ -2842,4 +2842,6 @@ func _try_player_step_up(body: CharacterBody3D, delta: float) -> void:
 		return
 	if landing.get_normal(0).angle_to(Vector3.UP) > deg_to_rad(50.0):
 		return
-	body.global_position.y += 0.38
+	var step_height := clampf(0.38 + landing.get_travel().y, 0.0, 0.38)
+	if step_height > 0.01:
+		body.global_position.y += step_height
