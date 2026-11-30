@@ -1578,9 +1578,12 @@ func _build_decorative_fenced_pitch(pitch_name: String, title: String, at: Vecto
 
 
 func _build_decorative_fenced_pitches() -> void:
-	# Two ornamental courts beside the existing sports club; no playable systems.
-	_build_decorative_fenced_pitch("DecorativeFootballPitch", "FOOTBALL", Vector3(78.0, 0.0, -125.0), 26.0, 16.0, Color(0.16, 0.38, 0.23), "football")
-	_build_decorative_fenced_pitch("DecorativeBasketballCourt", "BASKETBALL", Vector3(78.0, 0.0, -92.0), 22.0, 14.0, Color(0.20, 0.32, 0.39), "basketball")
+	# Independent sports pocket in the vacant western block between the perimeter loop and west building row.
+	# Both courts remain together, clear of the royal bank, existing buildings, and the main cross streets.
+	_build_decorative_fenced_pitch("DecorativeFootballPitch", "FOOTBALL", Vector3(-160.0, 0.0, -125.0), 26.0, 16.0, Color(0.16, 0.38, 0.23), "football")
+	_build_decorative_fenced_pitch("DecorativeBasketballCourt", "BASKETBALL", Vector3(-160.0, 0.0, -92.0), 22.0, 14.0, Color(0.20, 0.32, 0.39), "basketball")
+	# A short pedestrian approach joins the sports pocket to the existing west perimeter road.
+	_path_segment(self, "FencedPitchesAccessWalk", Vector3(-198.0, 0.12, -108.0), Vector3(-177.0, 0.12, -108.0), 4.0, SAND)
 
 
 func _build_royal_ship_boarding_bridge() -> void:
