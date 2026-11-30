@@ -132,9 +132,9 @@ func _run_city_geometry_clearance_test() -> void:
 			):
 				_fail("Circular/radial road %s conflicts with local access road %s" % [road_name, access_road.name])
 
-	_expect(checked_circular_segments == 97, "All 91 remaining circular-road segments and 6 radial shortcuts are checked after five ring segments are consolidated into junction patches")
-	_expect(checked_circular_building_pairs == 97 * buildings.size(), "Every circular/radial segment is checked against every building footprint")
-	_expect(checked_circular_access_pairs == 97 * checked_access_roads, "Every circular/radial segment is checked against all 51 dual-gate access roads")
+	_expect(checked_circular_segments == 96, "All 90 remaining circular-road segments and 6 radial shortcuts are checked after six ring segments are consolidated into junction patches")
+	_expect(checked_circular_building_pairs == 96 * buildings.size(), "Every circular/radial segment is checked against every building footprint")
+	_expect(checked_circular_access_pairs == 96 * checked_access_roads, "Every circular/radial segment is checked against all remaining dual-gate access roads")
 
 	var junction_ids := [
 		"apartment_palace_1_front",
@@ -143,7 +143,8 @@ func _run_city_geometry_clearance_test() -> void:
 		"police_access_chain",
 		"courthouse_access_chain",
 		"fire_access_chain",
-		"train_access_chain"
+		"train_access_chain",
+		"fuel_station_access"
 	]
 	var junction_patch_count := 0
 	for child in scene.get_children():
@@ -160,7 +161,7 @@ func _run_city_geometry_clearance_test() -> void:
 			_expect(collision != null and collision.shape is ConcavePolygonShape3D, "Junction %s uses a triangulated shared collision surface" % junction_id)
 			if collision != null and collision.shape is ConcavePolygonShape3D:
 				_expect((collision.shape as ConcavePolygonShape3D).get_faces().size() >= 6, "Junction %s collision contains triangulated faces" % junction_id)
-	_expect(junction_patch_count == 7, "Three ring junctions and four local access-chain patches are built")
+	_expect(junction_patch_count == 8, "Four ring junctions and four local access-chain patches are built")
 	_expect(layout.get_node_or_null("DualGateAccess_apartment_palace_1_FrontAsphalt") == null, "Apartment approach is consolidated into its shared junction patch")
 	_expect(layout.get_node_or_null("DualGateAccess_royal_yacht_club_FrontAsphalt") == null, "Yacht club approach is consolidated into its shared junction patch")
 	_expect(layout.get_node_or_null("DualGateAccess_adventure_center_FrontAsphalt") == null, "Adventure centre approach is consolidated into its shared junction patch")
@@ -177,6 +178,9 @@ func _run_city_geometry_clearance_test() -> void:
 	_expect(scene.get_node_or_null("CityRoadJunction_train_access_chain") != null, "Train station shared access-chain surface exists")
 	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S4") == null and network.get_node_or_null("RoyalCircularRoad_R2_S5") == null, "Yacht club ring segments are consolidated into their junction patch")
 	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S12") == null and network.get_node_or_null("RoyalCircularRoad_R2_S13") == null, "Adventure centre ring segments are consolidated into their junction patch")
+	_expect(network != null and network.get_node_or_null("RoyalCircularRoad_R2_S14") == null, "Fuel station ring segment is consolidated into its shared access junction")
+	_expect(layout.get_node_or_null("FuelStationAccessSpur") == null and layout.get_node_or_null("FuelStationAccessSpurWalkCollision") == null, "Fuel station approach is replaced by one shared ring junction surface")
+	_expect(scene.get_node_or_null("CityRoadJunction_fuel_station_access") != null, "Fuel station shared access junction exists")
 
 	# Full access-road inventory: include all local paths, not only dual-gate approaches.
 	var all_access_roads: Array[MeshInstance3D] = []
@@ -184,7 +188,7 @@ func _run_city_geometry_clearance_test() -> void:
 		if child is MeshInstance3D and child.is_in_group("city_access_road_segments"):
 			all_access_roads.append(child as MeshInstance3D)
 	_expect(all_access_roads.size() >= 86, "All remaining dual-gate and local access roads are tagged for geometry review")
-	_expect(all_access_roads.size() == 86, "Twelve police/courthouse/fire/train source strips are replaced by four merged access-chain surfaces")
+	_expect(all_access_roads.size() == 85, "Twelve police/courthouse/fire/train source strips and the fuel spur are consolidated into shared surfaces")
 	var local_road_building_overlap_count := 0
 	var local_road_ring_overlap_count := 0
 	var local_road_pair_overlap_count := 0
