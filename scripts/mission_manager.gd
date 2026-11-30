@@ -2292,8 +2292,14 @@ func _build_ui() -> void:
 	interact_button.anchor_right = 1.0
 	interact_button.anchor_top = 1.0
 	interact_button.anchor_bottom = 1.0
-	interact_button.offset_left = -112.0
-	interact_button.offset_right = -22.0
+	# اترك عمود أزرار السيارة والسكوتر على اليمين، وضع زر اليد يساره حتى لا تتداخل الأزرار.
+	var interaction_viewport_size := get_viewport().get_visible_rect().size
+	var interaction_control_scale := clampf(minf(interaction_viewport_size.x, interaction_viewport_size.y) / 720.0, 0.58, 1.0)
+	var interaction_vehicle_column_width := 142.0 * interaction_control_scale
+	var interaction_vehicle_right_margin := 7.0 * interaction_control_scale
+	var interaction_column_gap := 12.0 * interaction_control_scale
+	interact_button.offset_right = -(interaction_vehicle_column_width + interaction_vehicle_right_margin + interaction_column_gap)
+	interact_button.offset_left = interact_button.offset_right - 90.0
 	interact_button.offset_top = -132.0
 	interact_button.offset_bottom = -42.0
 	interact_button.custom_minimum_size = Vector2(90.0, 90.0)
