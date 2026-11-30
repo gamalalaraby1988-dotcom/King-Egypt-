@@ -1228,17 +1228,26 @@ func _create_interior_transition_ui() -> void:
 	content.add_child(interior_loading_progress)
 	interior_exit_button = Button.new()
 	interior_exit_button.name = "InteriorDoorExitButton"
-	interior_exit_button.text = CityLanguage.translate("interior_exit")
+	interior_exit_button.text = "🚪"
+	interior_exit_button.tooltip_text = CityLanguage.translate("interior_exit")
 	interior_exit_button.visible = false
-	interior_exit_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	interior_exit_button.anchor_left = 0.5
-	interior_exit_button.anchor_right = 0.5
-	interior_exit_button.offset_left = -82
-	interior_exit_button.offset_right = 82
-	interior_exit_button.offset_top = -72
-	interior_exit_button.offset_bottom = -20
-	interior_exit_button.custom_minimum_size = Vector2(164, 52)
-	interior_exit_button.add_theme_font_size_override("font_size", 16)
+	var exit_viewport_size := get_viewport().get_visible_rect().size
+	var exit_control_scale := clampf(minf(exit_viewport_size.x, exit_viewport_size.y) / 720.0, 0.58, 1.0)
+	var exit_control_width := 142.0 * exit_control_scale
+	var exit_control_height := 36.0 * exit_control_scale
+	var exit_control_gap := 4.0 * exit_control_scale
+	var exit_right_margin := 7.0 * exit_control_scale
+	var exit_bottom_margin := 8.0 * exit_control_scale
+	interior_exit_button.custom_minimum_size = Vector2(exit_control_width, exit_control_height)
+	interior_exit_button.anchor_left = 1.0
+	interior_exit_button.anchor_right = 1.0
+	interior_exit_button.anchor_top = 1.0
+	interior_exit_button.anchor_bottom = 1.0
+	interior_exit_button.offset_left = -exit_control_width - exit_right_margin
+	interior_exit_button.offset_right = -exit_right_margin
+	interior_exit_button.offset_top = -(exit_bottom_margin + exit_control_height * 2.0 + exit_control_gap)
+	interior_exit_button.offset_bottom = -(exit_bottom_margin + exit_control_height + exit_control_gap)
+	interior_exit_button.add_theme_font_size_override("font_size", 18)
 	interior_exit_button.pressed.connect(return_from_building_interior)
 	interior_loading_layer.add_child(interior_exit_button)
 	CityLanguage.language_changed.connect(_refresh_interior_ui_language)
