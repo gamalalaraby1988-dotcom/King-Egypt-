@@ -2225,6 +2225,10 @@ func _build_city_side_boundaries() -> void:
 	# radial connectors, southern royal arc, buildings, and waterfront access.
 	var stone := Color(0.58, 0.49, 0.37)
 	var warm_gold := Color(0.88, 0.66, 0.29)
+	var boundary_light_material := _mat(warm_gold, 0.68)
+	boundary_light_material.emission_enabled = true
+	boundary_light_material.emission = Color(0.72, 0.38, 0.12)
+	boundary_light_material.emission_energy_multiplier = 0.75
 	var side_x := [-260.0, 260.0]
 	var safe_ranges := [
 		Vector2(-420.0, -260.0),
@@ -2233,10 +2237,10 @@ func _build_city_side_boundaries() -> void:
 	for side_index in range(side_x.size()):
 		var x: float = side_x[side_index]
 		var side_label := "West" if side_index == 0 else "East"
+		var section_index := 0
 		for range_index in range(safe_ranges.size()):
 			var span: Vector2 = safe_ranges[range_index]
 			var z := span.x
-			var section_index := 0
 			while z <= span.y:
 				_box(
 					self,
@@ -2252,7 +2256,7 @@ func _build_city_side_boundaries() -> void:
 					Vector3(x, 0.745, z),
 					warm_gold
 				)
-				light.material_override = _mat(warm_gold, 0.68)
+				light.material_override = boundary_light_material
 				section_index += 1
 				z += 12.0
 
