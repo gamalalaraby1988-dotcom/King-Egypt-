@@ -331,6 +331,79 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	root.add_child(glass)
 
 
+	# New restrained sandstone pilasters and a continuous mid-height belt course.
+	# Both are batched; they sit flush to the existing walls and do not alter the
+	# approved footprint, doors, collision shell, or LOD proxy.
+	var pilaster_transforms: Array[Transform3D] = []
+	var belt_transforms: Array[Transform3D] = []
+	var w := footprint.x
+	var d := footprint.y
+	var pilaster_mesh := BoxMesh.new()
+	pilaster_mesh.size = Vector3(0.24, maxf(2.0, height - 2.0), 0.14)
+	var pilaster_y := height * 0.5
+	var pilaster_height := pilaster_mesh.size.y
+	for side in [-1.0, 1.0]:
+		var x := side * (w * 0.5 - 0.95)
+		pilaster_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, pilaster_y, d * 0.5 + 0.205)))
+		pilaster_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, pilaster_y, -d * 0.5 - 0.205)))
+		var side_basis := Basis(Vector3.UP, PI * 0.5)
+		var z := side * (d * 0.5 - 0.95)
+		pilaster_transforms.append(Transform3D(side_basis, Vector3(w * 0.5 + 0.205, pilaster_y, z)))
+		pilaster_transforms.append(Transform3D(side_basis, Vector3(-w * 0.5 - 0.205, pilaster_y, z)))
+	var pilaster_multi := MultiMesh.new()
+	pilaster_multi.transform_format = MultiMesh.TRANSFORM_3D
+	pilaster_multi.mesh = pilaster_mesh
+	pilaster_multi.instance_count = pilaster_transforms.size()
+	for i in range(pilaster_transforms.size()):
+		pilaster_multi.set_instance_transform(i, pilaster_transforms[i])
+	var pilasters := MultiMeshInstance3D.new()
+	pilasters.name = "BatchedSandstoneFacadePilasters"
+	pilasters.multimesh = pilaster_multi
+	var pilaster_material := StandardMaterial3D.new()
+	pilaster_material.albedo_color = Color(0.68, 0.56, 0.41)
+	pilaster_material.roughness = 0.86
+	pilaster_material.metallic = 0.04
+	pilasters.material_override = pilaster_material
+	pilasters.visibility_range_end = 480.0
+	pilasters.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pilasters.add_to_group("city_world_geometry")
+	root.add_child(pilasters)
+
+	var belt_y := clampf(height * 0.70, 5.4, height - 1.25)
+	var belt_mesh := BoxMesh.new()
+	belt_mesh.size = Vector3(w - 1.9, 0.16, 0.12)
+	belt_transforms.append(Transform3D(Basis.IDENTITY, Vector3(0.0, belt_y, d * 0.5 + 0.205)))
+	belt_transforms.append(Transform3D(Basis.IDENTITY, Vector3(0.0, belt_y, -d * 0.5 - 0.205)))
+	var side_belt_basis := Basis(Vector3.UP, PI * 0.5)
+	var side_belt_mesh := BoxMesh.new()
+	side_belt_mesh.size = Vector3(d - 1.9, 0.16, 0.12)
+	var belt_multi := MultiMesh.new()
+	belt_multi.transform_format = MultiMesh.TRANSFORM_3D
+	belt_multi.mesh = belt_mesh
+	belt_multi.instance_count = 2
+	for i in range(2):
+		belt_multi.set_instance_transform(i, belt_transforms[i])
+	var belt_sides_multi := MultiMesh.new()
+	belt_sides_multi.transform_format = MultiMesh.TRANSFORM_3D
+	belt_sides_multi.mesh = side_belt_mesh
+	belt_sides_multi.instance_count = 2
+	belt_sides_multi.set_instance_transform(0, Transform3D(side_belt_basis, Vector3(w * 0.5 + 0.205, belt_y, 0.0)))
+	belt_sides_multi.set_instance_transform(1, Transform3D(side_belt_basis, Vector3(-w * 0.5 - 0.205, belt_y, 0.0)))
+	var belt_material := StandardMaterial3D.new()
+	belt_material.albedo_color = accent.lightened(0.12)
+	belt_material.metallic = 0.34
+	belt_material.roughness = 0.56
+	for spec in [{"label":"BatchedFacadeFrontRearBeltCourse","multi":belt_multi},{"label":"BatchedFacadeSideBeltCourse","multi":belt_sides_multi}]:
+		var belt := MultiMeshInstance3D.new()
+		belt.name = str(spec["label"])
+		belt.multimesh = spec["multi"]
+		belt.material_override = belt_material
+		belt.visibility_range_end = 480.0
+		belt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		belt.add_to_group("city_world_geometry")
+		root.add_child(belt)
+
+
 func _add_entrance_step_finish(root: Node3D, step_width: float, step_z: float, side_name: String) -> void:
 	# Thin inlaid gold accents sit flush with the existing stone step surface.
 	var edge_material := _mat(Color(0.78, 0.57, 0.24), 0.62)
