@@ -2667,6 +2667,9 @@ func _on_shared_vehicles_received(vehicles: Array) -> void:
 			if is_instance_valid(camera_pivot):
 				camera_pivot.process_mode = Node.PROCESS_MODE_DISABLED
 			_shared_vehicle_views[vehicle_key] = vehicle_view
+		var replicated_vehicle_id := str(record.get("vehicle_id", ""))
+		if not replicated_vehicle_id.is_empty():
+			vehicle_view.call("set_vehicle_model", replicated_vehicle_id)
 		vehicle_view.global_position = position
 		vehicle_view.rotation.y = float(rotation_variant)
 		vehicle_view.set_meta("shared_vehicle_key", vehicle_key)
