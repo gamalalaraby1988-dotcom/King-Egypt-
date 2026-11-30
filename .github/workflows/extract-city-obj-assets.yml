@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install OBJ/GLB tools
-        run: python -m pip install --upgrade pip trimesh pygltflib
+        run: python -m pip install --upgrade pip trimesh pygltflib pillow
       - name: Extract buildings, trees, and remaining parts
         run: python tools/extract_city_obj_assets.py
       - name: Upload extracted GLB archive
