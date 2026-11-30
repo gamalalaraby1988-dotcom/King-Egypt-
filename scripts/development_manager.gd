@@ -97,7 +97,11 @@ func register_city_layout(layout: Node3D) -> void:
 		marker.set("building_title", str(definition.get("name", building_id)))
 		marker.set("interaction_radius", INTERACTION_RADIUS)
 		layout.add_child(marker)
-		marker.global_position = building.to_global(Vector3(0.0, 0.0, 8.0))
+		var footprint: Vector2 = building.get_meta("dual_gate_footprint", Vector2(14.0, 12.0))
+		# Place the marker just beyond the front entrance step, not at a fixed
+		# distance that could put it inside a larger building.
+		var marker_front_distance := footprint.y * 0.5 + 2.0
+		marker.global_position = building.to_global(Vector3(0.0, 0.0, marker_front_distance))
 		_create_ground_marker(marker)
 		building.set_meta("development_interaction_created", true)
 		registered += 1
@@ -111,14 +115,15 @@ func _create_ground_marker(parent: Node3D) -> void:
 	mesh.inner_radius = 0.78
 	mesh.outer_radius = 0.98
 	ring.mesh = mesh
-	ring.rotation.x = PI / 2.0
+	# TorusMesh is already oriented horizontally on the XZ ground plane.
+	# Keep it flat so the development circle is drawn on the floor, not upright.
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.88, 0.68, 0.22, 0.92)
 	material.emission_enabled = true
 	material.emission = Color(0.55, 0.32, 0.06)
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = material
-	ring.position.y = 0.08
+	ring.position.y = 0.025
 	parent.add_child(ring)
 
 	var label := Label3D.new()
