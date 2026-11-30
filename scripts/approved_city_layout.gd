@@ -2139,7 +2139,7 @@ func _build_city_lighting_and_wayfinding() -> void:
 		var lamp_head := _box(lamp, "LampHead", Vector3(0.7, 0.32, 0.55), Vector3(0.95, 3.85, 0), IVORY)
 		lamp_head.material_override = lamp_glow_material
 		_add_city_night_light(lamp, "CityLampNightLight", Vector3(0.95, 3.7, 0.0), 8.5)
-	# Direction markers use bilingual labels without adding standalone buildings.
+	# Direction markers use clear English labels without adding standalone buildings.
 	var sign_specs := [
 		["Sign_RoyalSquare", Vector3(16.00, 0, -36.00), "ROYAL SQUARE"],
 		["Sign_CommercialDistrict", Vector3(88.00, 0, -12.00), "COMMERCIAL DISTRICT"],
