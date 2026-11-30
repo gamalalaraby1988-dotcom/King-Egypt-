@@ -791,6 +791,8 @@ jobs:
       - name: Run jet ski race result HMAC ingestion tests
         run: deno test supabase/tests/jet-ski-race-results-edge.test.ts
       - name: Run royal gate bidirectional physics clearance test
+      - name: Run shared vehicle ownership Edge Function tests
+        run: deno test supabase/tests/vehicle-ownership-edge.test.ts
         shell: bash
         run: |
           set -euo pipefail
