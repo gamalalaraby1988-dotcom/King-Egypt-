@@ -39,12 +39,12 @@ func _process(_delta: float) -> void:
 			_clear_controls()
 		return
 	if is_instance_valid(vehicle):
-		if GameModeManager.is_online_ready() and bool(vehicle.get_meta("shared_vehicle_local_driver", false)):
+		if _is_online_local_driver():
 			_network_send_accumulator += _delta
 			if _network_send_accumulator >= 0.05:
 				_network_send_accumulator = 0.0
 				var throttle := -1.0 if reverse_active else (1.0 if drive_touch != -1 else 0.0)
-				AuthoritativeGameServer.send_shared_vehicle_drive_input(throttle, brake_touch != -1 or external_brake_pressed, steering_value)
+				_send_online_drive_input(throttle, brake_touch != -1 or external_brake_pressed, steering_value)
 			return
 		vehicle.call("set_drive", drive_touch != -1)
 		vehicle.call("set_brake", brake_touch != -1 or external_brake_pressed)
@@ -134,8 +134,8 @@ func _clear_controls() -> void:
 	external_brake_pressed = false
 	steering_value = 0.0
 	if is_instance_valid(vehicle):
-		if GameModeManager.is_online_ready() and bool(vehicle.get_meta("shared_vehicle_local_driver", false)):
-			AuthoritativeGameServer.send_shared_vehicle_drive_input(0.0, true, 0.0)
+		if _is_online_local_driver():
+			_send_online_drive_input(0.0, true, 0.0)
 		else:
 			vehicle.call("set_drive", false)
 			vehicle.call("set_brake", false)
@@ -154,3 +154,14 @@ func _release(index: int) -> void:
 		steering_touch = -1
 		steering_value = 0.0
 	queue_redraw()
+
+func _is_online_local_driver() -> bool:
+	if not is_instance_valid(vehicle) or not bool(vehicle.get_meta("shared_vehicle_local_driver", false)):
+		return false
+	var mode_manager := get_node_or_null("/root/GameModeManager")
+	return is_instance_valid(mode_manager) and mode_manager.has_method("is_online_ready") and bool(mode_manager.call("is_online_ready"))
+
+func _send_online_drive_input(throttle: float, braking: bool, steering: float) -> void:
+	var server := get_node_or_null("/root/AuthoritativeGameServer")
+	if is_instance_valid(server) and server.has_method("send_shared_vehicle_drive_input"):
+		server.call("send_shared_vehicle_drive_input", throttle, braking, steering)
