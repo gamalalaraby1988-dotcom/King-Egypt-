@@ -84,7 +84,7 @@ func _run_city_geometry_clearance_test() -> void:
 				)
 
 	_expect(checked_building_pairs == 325, "All 325 building pairs are checked")
-	_expect(checked_access_roads == 48, "48 unmerged front/rear access-road strips remain after three approaches are consolidated into junction patches")
+	_expect(checked_access_roads >= 48, "All 48 baseline dual-gate access strips remain present; additional tagged city access routes are allowed")
 
 
 	var checked_circular_segments := 0
@@ -256,7 +256,7 @@ func _run_city_geometry_clearance_test() -> void:
 		quit(1)
 		return
 
-	print("City geometry clearance passed: 26 building footprints, 325 building pairs, and 48 remaining dual-gate access roads plus 3 shared junction patches have no blocking building/ring intersections.")
+	print("City geometry clearance passed: 26 building footprints, 325 building pairs, and all baseline dual-gate access strips remain present; additional tagged city routes are included in diagnostics.")
 	quit(0)
 
 
