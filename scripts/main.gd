@@ -380,6 +380,9 @@ func _process(_delta: float) -> void:
 			scooter_toggle_button.visible = false
 		return
 	_guard_player_safety()
+	# The same door control exits interiors and dismounts the car.
+	if is_instance_valid(interior_exit_button) and vehicle_occupied:
+		interior_exit_button.visible = true
 	# السيارة تظل خارج المباني؛ السكوتر متاح داخلها حسب نظام الحركة المعتمد.
 	if interior_transition_busy or is_instance_valid(interior_root):
 		if is_instance_valid(vehicle_interaction_button):
@@ -572,24 +575,6 @@ func _create_player_vehicle() -> void:
 	vehicle_interaction_button.button_down.connect(_on_contextual_interaction_down)
 	vehicle_interaction_button.button_up.connect(_on_contextual_interaction_up)
 	layer.add_child(vehicle_interaction_button)
-
-	vehicle_exit_button = Button.new()
-	vehicle_exit_button.name = "VehicleExitButton"
-	vehicle_exit_button.text = "🚪"
-	vehicle_exit_button.custom_minimum_size = Vector2(control_width, control_height)
-	vehicle_exit_button.anchor_left = 1.0
-	vehicle_exit_button.anchor_right = 1.0
-	vehicle_exit_button.anchor_top = 1.0
-	vehicle_exit_button.anchor_bottom = 1.0
-	vehicle_exit_button.offset_left = -control_width - right_margin
-	vehicle_exit_button.offset_right = -right_margin
-	vehicle_exit_button.offset_top = -(bottom_margin + control_height * 2.0 + control_gap)
-	vehicle_exit_button.offset_bottom = -(bottom_margin + control_height + control_gap)
-	vehicle_exit_button.add_theme_font_size_override("font_size", 18)
-	vehicle_exit_button.tooltip_text = "الخروج من السيارة"
-	vehicle_exit_button.visible = false
-	vehicle_exit_button.pressed.connect(_exit_player_vehicle)
-	layer.add_child(vehicle_exit_button)
 
 func _summon_player_vehicle() -> void:
 	if not _is_local_city_interaction_allowed():
@@ -807,6 +792,16 @@ func _on_jet_ski_authoritative_state_received(position: Vector3, rotation_y: flo
 	else:
 		city_jet_ski.global_position = position
 		city_jet_ski.global_rotation.y = rotation_y
+
+
+func _on_unified_exit_pressed() -> void:
+	if vehicle_occupied:
+		_exit_player_vehicle()
+		return
+	if is_instance_valid(interior_root):
+		return_from_building_interior()
+		return
+	_exit_contextual_state()
 
 
 func _exit_contextual_state() -> void:
@@ -1303,7 +1298,7 @@ func _create_interior_transition_ui() -> void:
 	interior_exit_button.offset_top = -(exit_bottom_margin + exit_control_height + exit_stack_offset)
 	interior_exit_button.offset_bottom = -(exit_bottom_margin + exit_stack_offset)
 	interior_exit_button.add_theme_font_size_override("font_size", 18)
-	interior_exit_button.pressed.connect(return_from_building_interior)
+	interior_exit_button.pressed.connect(_on_unified_exit_pressed)
 	interior_loading_layer.add_child(interior_exit_button)
 	CityLanguage.language_changed.connect(_refresh_interior_ui_language)
 
