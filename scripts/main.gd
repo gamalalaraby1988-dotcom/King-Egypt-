@@ -776,14 +776,18 @@ func _on_contextual_interaction_pressed() -> void:
 	_exit_contextual_state()
 
 func _on_contextual_interaction_down() -> void:
-	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver":
-		AuthoritativeGameServer.send_shared_vehicle_drive_input(0.0, true, 0.0)
+	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver" and is_instance_valid(city_vehicle):
+		var hud := city_vehicle.get_node_or_null("VehicleHUDLayer/VehicleHUD")
+		if is_instance_valid(hud) and hud.has_method("set_external_brake"):
+			hud.call("set_external_brake", true)
 	elif vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", true)
 
 func _on_contextual_interaction_up() -> void:
-	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver":
-		AuthoritativeGameServer.send_shared_vehicle_drive_input(0.0, false, 0.0)
+	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver" and is_instance_valid(city_vehicle):
+		var hud := city_vehicle.get_node_or_null("VehicleHUDLayer/VehicleHUD")
+		if is_instance_valid(hud) and hud.has_method("set_external_brake"):
+			hud.call("set_external_brake", false)
 	elif vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", false)
 
