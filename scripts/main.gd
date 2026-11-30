@@ -438,8 +438,10 @@ func _process(_delta: float) -> void:
 		vehicle_summon_button.text = "🚗"
 		vehicle_summon_button.tooltip_text = "إحضار السيارة" if CityLanguage.get_language() == "ar" else "Call vehicle"
 	if is_instance_valid(scooter_toggle_button):
-		# السكوتر مخصص للاستخدام داخل المباني فقط.
-		scooter_toggle_button.visible = false
+		# السكوتر متاح داخل المباني وخارجها.
+		scooter_toggle_button.visible = true
+		scooter_toggle_button.text = "👣" if is_instance_valid(city_scooter) else "🛴"
+		scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
 
 
 func return_player_to_start_position() -> bool:
@@ -658,7 +660,7 @@ func _on_scooter_toggle_pressed() -> void:
 func _summon_electric_scooter() -> void:
 	if not _is_local_city_interaction_allowed() or scooter_occupied or vehicle_occupied:
 		return
-	if interior_transition_busy or not is_instance_valid(interior_root):
+	if interior_transition_busy:
 		return
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
@@ -1725,9 +1727,7 @@ func _create_interior_staff(root: Node3D, building_title: String) -> void:
 func return_from_building_interior() -> void:
 	if interior_transition_busy or not is_instance_valid(interior_root):
 		return
-	# لا تسمح بخروج السكوتر من المبنى؛ أعد اللاعب للمشي قبل إغلاق الداخل.
-	if scooter_occupied:
-		_exit_player_scooter(true)
+	# احتفظ بحالة السكوتر عند الخروج؛ يمكن استخدامه داخل المباني وخارجها.
 	interior_transition_busy = true
 	var body := interior_player
 	if is_instance_valid(body) and not body.is_queued_for_deletion():
