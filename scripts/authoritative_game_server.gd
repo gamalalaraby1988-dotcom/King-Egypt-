@@ -1105,6 +1105,43 @@ func request_shared_vehicle_seat_rpc(vehicle_key: Variant, seat_id: Variant) -> 
 	rpc_id(peer_id, "receive_shared_vehicle_request_result", true, "seat", key, "تم حجز المقعد على الخادم.")
 
 
+func send_shared_vehicle_drive_input(throttle: float, brake: bool, steering: float) -> void:
+	if _is_dedicated_server or not is_authenticated() or not multiplayer.has_multiplayer_peer():
+		return
+	_shared_vehicle_drive_sequence += 1
+	request_shared_vehicle_drive_rpc.rpc_id(1, _shared_vehicle_drive_sequence, clampf(throttle, -1.0, 1.0), brake, clampf(steering, -1.0, 1.0))
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func request_shared_vehicle_drive_rpc(sequence: int, throttle: Variant, brake: Variant, steering: Variant) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _sessions.has(peer_id):
+		return
+	var session: Dictionary = _sessions[peer_id]
+	var key := str(session.get("shared_vehicle_key", ""))
+	if key.is_empty() or not _shared_vehicles.has(key):
+		return
+	var vehicle: Dictionary = _shared_vehicles[key]
+	var now_usec := Time.get_ticks_usec()
+	var validation := SharedVehicleContract.validate_drive_input(vehicle, peer_id, str(session.get("user_id", "")), str(session.get("shared_vehicle_seat", "")), sequence, int(vehicle.get("drive_last_sequence", -1)), throttle, brake, steering, now_usec, int(vehicle.get("drive_window_start_usec", now_usec)), int(vehicle.get("drive_window_count", 0)))
+	if not bool(validation.get("accepted", false)):
+		return
+	var vehicle_node := vehicle.get("node") as CharacterBody3D
+	if not is_instance_valid(vehicle_node):
+		return
+	vehicle["drive_last_sequence"] = sequence
+	vehicle["drive_last_input_usec"] = now_usec
+	vehicle["drive_window_start_usec"] = int(validation["window_start_usec"])
+	vehicle["drive_window_count"] = int(validation["window_count"])
+	_shared_vehicles[key] = vehicle
+	vehicle_node.set("drive_pressed", absf(float(validation["throttle"])) > 0.01)
+	vehicle_node.set("brake_pressed", bool(validation["brake"]))
+	vehicle_node.set("reverse_requested", float(validation["throttle"]) < -0.01)
+	vehicle_node.set("steering_input", float(validation["steering"]))
+
+
 func request_shared_vehicle_leave() -> void:
 	if _is_dedicated_server or not is_authenticated() or not multiplayer.has_multiplayer_peer():
 		return
