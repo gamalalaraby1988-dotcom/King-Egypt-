@@ -60,21 +60,27 @@ func _layout() -> void:
 
 func _draw() -> void:
 	_layout()
-	_draw_button(drive_rect, "DRIVE", Color(0.12, 0.42, 0.2, 0.78))
-	_draw_button(brake_rect, "BRAKE", Color(0.65, 0.12, 0.1, 0.82))
-	_draw_button(steering_rect, "STEER", Color(0.08, 0.12, 0.2, 0.65))
+	var is_arabic := CityLanguage.get_language() == "ar"
+	_draw_button(drive_rect, "قيادة" if is_arabic else "DRIVE", Color(0.055, 0.045, 0.03, 0.88))
+	_draw_button(brake_rect, "فرامل" if is_arabic else "BRAKE", Color(0.12, 0.045, 0.035, 0.90))
+	_draw_button(steering_rect, "توجيه" if is_arabic else "STEER", Color(0.055, 0.045, 0.03, 0.82))
 	if reverse_active:
-		draw_string(ThemeDB.fallback_font, drive_rect.position + Vector2(8, -10), "REVERSE", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		var reverse_label := "رجوع للخلف" if is_arabic else "REVERSE"
+		draw_string(ThemeDB.fallback_font, drive_rect.position + Vector2(8, -10), reverse_label, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(12, roundi(16.0 * _ui_scale)), Color("#f0c66b"))
 
 func _draw_button(rect: Rect2, label: String, color: Color) -> void:
 	draw_rounded_rect(rect, color, 22.0 * _ui_scale)
 	var font_size := maxi(12, roundi(18.0 * _ui_scale))
 	var width := ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2((rect.size.x - width) * 0.5, rect.size.y * 0.56), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2((rect.size.x - width) * 0.5, rect.size.y * 0.56), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#f5d58b"))
 
 func draw_rounded_rect(rect: Rect2, color: Color, radius: float) -> void:
-	draw_rect(rect, color, true)
-	draw_rect(rect, Color(1, 1, 1, 0.55), false, 2.0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = Color("#c99b45")
+	style.set_border_width_all(maxi(1, roundi(2.0 * _ui_scale)))
+	style.set_corner_radius_all(roundi(radius))
+	draw_style_box(style, rect)
 
 func _input(event: InputEvent) -> void:
 	# لا تستقبل واجهة القيادة أي لمسات أثناء إخفائها أو خارج حالة القيادة.
