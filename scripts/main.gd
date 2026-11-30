@@ -1227,13 +1227,18 @@ func _create_interior_transition_ui() -> void:
 	interior_loading_progress.add_theme_stylebox_override("fill", fill_style)
 	content.add_child(interior_loading_progress)
 	interior_exit_button = Button.new()
+	interior_exit_button.name = "InteriorDoorExitButton"
 	interior_exit_button.text = CityLanguage.translate("interior_exit")
 	interior_exit_button.visible = false
 	interior_exit_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	interior_exit_button.offset_left = 24
-	interior_exit_button.offset_right = -24
-	interior_exit_button.offset_top = -76
+	interior_exit_button.anchor_left = 0.5
+	interior_exit_button.anchor_right = 0.5
+	interior_exit_button.offset_left = -82
+	interior_exit_button.offset_right = 82
+	interior_exit_button.offset_top = -72
 	interior_exit_button.offset_bottom = -20
+	interior_exit_button.custom_minimum_size = Vector2(164, 52)
+	interior_exit_button.add_theme_font_size_override("font_size", 16)
 	interior_exit_button.pressed.connect(return_from_building_interior)
 	interior_loading_layer.add_child(interior_exit_button)
 	CityLanguage.language_changed.connect(_refresh_interior_ui_language)
@@ -1270,7 +1275,7 @@ func _hide_interior_loading() -> void:
 		backdrop = interior_loading_layer.get_node_or_null("LoadingBackdrop") as ColorRect
 	if is_instance_valid(backdrop):
 		backdrop.visible = false
-	interior_exit_button.visible = false
+	interior_exit_button.visible = is_instance_valid(interior_root)
 	if is_instance_valid(interior_loading_tween):
 		interior_loading_tween.kill()
 	if is_instance_valid(interior_root) and bool(interior_root.get_meta("royal_palace", false)):
@@ -1298,6 +1303,15 @@ func enter_building_interior(building: Node3D, actor: Node3D) -> void:
 	if body.global_position.distance_to(building.global_position) > clampf(allowed_distance, 0.5, 4.8) + 0.65:
 		return
 	interior_transition_busy = true
+	# اخفِ أزرار المركبات داخل المبنى؛ زر اليد يظل متاحًا لبوابات القصر.
+	if is_instance_valid(vehicle_summon_button):
+		vehicle_summon_button.visible = false
+	if is_instance_valid(scooter_toggle_button):
+		scooter_toggle_button.visible = false
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = false
+	if is_instance_valid(vehicle_exit_button):
+		vehicle_exit_button.visible = false
 	interior_player = body
 	interior_return_transform = body.global_transform
 	body.set_physics_process(false)
@@ -1703,6 +1717,11 @@ func return_from_building_interior() -> void:
 	interior_transition_busy = false
 	_set_palace_navigation_visible(false)
 	_hide_interior_loading()
+	if is_instance_valid(body):
+		if is_instance_valid(vehicle_summon_button):
+			vehicle_summon_button.visible = true
+		if is_instance_valid(scooter_toggle_button):
+			scooter_toggle_button.visible = true
 	var manager := get_node_or_null("MissionManager")
 	if is_instance_valid(manager) and manager.has_method("_update_interaction_target"):
 		manager._update_interaction_target()
