@@ -127,6 +127,18 @@ mesh = SubResource("BoxMesh_vehicle")
 scale = Vector3(0.28, 0.12, 0.32)
 material_override = SubResource("VehiclePaint")
 
+[node name="RearLeftSeatBack" type="MeshInstance3D" parent="."]
+position = Vector3(-0.42, 0.82, 0.78)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.28, 0.34, 0.08)
+material_override = SubResource("VehiclePaint")
+
+[node name="RearRightSeatBack" type="MeshInstance3D" parent="."]
+position = Vector3(0.42, 0.82, 0.78)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.28, 0.34, 0.08)
+material_override = SubResource("VehiclePaint")
+
 [node name="RearRightSeatCushion" type="MeshInstance3D" parent="."]
 position = Vector3(0.42, 0.53, 0.48)
 mesh = SubResource("BoxMesh_vehicle")
