@@ -186,9 +186,9 @@ func _install_royal_bank_model(root: Node3D) -> void:
 		return
 	bank_model.name = "RoyalBankGLB"
 	bank_model.scale = Vector3.ONE * 0.18
-	# Center the measured 91.4 x 47.3 x 89 source bounds in the approved
+	# Center the measured 91.4 x 41.5 x 89 source bounds in the approved
 	# 18 x 16 m plot and align its lowest point with the city ground.
-	bank_model.position = Vector3(-0.144, 1.044, 4.77)
+	bank_model.position = Vector3(-0.144, 0.0, 0.09)
 	bank_model.add_to_group("city_world_geometry")
 	bank_model.set_meta("approved_asset_path", "res://assets/models/grand-city-bank.glb")
 	root.add_child(bank_model)
