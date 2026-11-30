@@ -15,6 +15,47 @@ var brake_pressed := false
 var reverse_requested := false
 var steering_input := 0.0
 
+var _active_vehicle_model_id := ""
+var _imported_vehicle_model_root: Node3D = null
+
+func set_vehicle_model(vehicle_id: String) -> void:
+	if vehicle_id == _active_vehicle_model_id and is_instance_valid(_imported_vehicle_model_root):
+		return
+	if is_instance_valid(_imported_vehicle_model_root):
+		_imported_vehicle_model_root.queue_free()
+		_imported_vehicle_model_root = null
+	_active_vehicle_model_id = vehicle_id
+	var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if vehicle_id == "jeep_compass_2021":
+		var packed := load("res://assets/models/jeep-compass-2021.glb") as PackedScene
+		if packed == null:
+			push_error("Jeep Compass model is missing: res://assets/models/jeep-compass-2021.glb")
+			_active_vehicle_model_id = ""
+			return
+		for child in get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+		_imported_vehicle_model_root = Node3D.new()
+		_imported_vehicle_model_root.name = "ImportedVehicleModel"
+		_imported_vehicle_model_root.position.y = 0.7273
+		add_child(_imported_vehicle_model_root)
+		_imported_vehicle_model_root.add_child(packed.instantiate())
+		if is_instance_valid(collision):
+			var jeep_shape := BoxShape3D.new()
+			jeep_shape.size = Vector3(2.30, 2.03, 4.93)
+			collision.shape = jeep_shape
+			collision.position = Vector3(0.0, 1.015, 0.0)
+	else:
+		for child in get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = true
+		if is_instance_valid(collision):
+			var default_shape := BoxShape3D.new()
+			default_shape.size = Vector3(2.0, 1.0, 4.0)
+			collision.shape = default_shape
+			collision.position = Vector3(0.0, 0.65, 0.0)
+
+
 func _physics_process(delta: float) -> void:
 	var target_speed := 0.0
 	# الفرامل لها الأولوية دائمًا، حتى إذا ظل زر القيادة مضغوطًا.
