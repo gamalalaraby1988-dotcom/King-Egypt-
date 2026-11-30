@@ -286,9 +286,9 @@ func _capture_previews() -> void:
 		return
 	var police_preview_ok := await _capture_view(
 		"police_station_with_development_circle_preview.png",
-		Vector3(-150.0, 9.0, 25.0),
-		Vector3(-150.0, 3.8, -2.5),
-		48.0
+		Vector3(-150.0, 7.0, 12.0),
+		Vector3(-150.0, 1.2, 0.5),
+		42.0
 	)
 	if not police_preview_ok:
 		quit(1)
