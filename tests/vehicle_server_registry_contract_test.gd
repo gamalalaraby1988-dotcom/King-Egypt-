@@ -28,6 +28,21 @@ func _initialize() -> void:
 		failures.append("A passenger must never be authorized to drive.")
 	if Contract.can_drive(vehicle, 20, "owner-user", "driver"):
 		failures.append("A different peer must not impersonate the owner.")
+	var valid_drive := Contract.validate_drive_input(vehicle, 10, "owner-user", "driver", 2, 1, 0.8, false, -0.4, 1000000, 1000000, 0)
+	if not bool(valid_drive.get("accepted", false)):
+		failures.append("Owner driver input should pass server validation.")
+	var passenger_drive := Contract.validate_drive_input(vehicle, 20, "friend-user", "front_passenger", 2, 1, 1.0, false, 0.0, 1000000, 1000000, 0)
+	if bool(passenger_drive.get("accepted", false)):
+		failures.append("Passenger input must never authorize driving.")
+	var replayed_drive := Contract.validate_drive_input(vehicle, 10, "owner-user", "driver", 1, 1, 1.0, false, 0.0, 1000000, 1000000, 0)
+	if bool(replayed_drive.get("accepted", false)):
+		failures.append("Replayed or out-of-order driving input must be rejected.")
+	var invalid_drive := Contract.validate_drive_input(vehicle, 10, "owner-user", "driver", 3, 2, 1.5, false, 0.0, 1000000, 1000000, 0)
+	if bool(invalid_drive.get("accepted", false)):
+		failures.append("Out-of-range throttle must be rejected.")
+	var rate_limited_drive := Contract.validate_drive_input(vehicle, 10, "owner-user", "driver", 40, 2, 1.0, false, 0.0, 1500000, 1000000, 35)
+	if bool(rate_limited_drive.get("accepted", false)):
+		failures.append("Driving input rate must be capped at 35 updates per second.")
 	if failures.is_empty():
 		print("SHARED_VEHICLE_SERVER_REGISTRY_CONTRACT_RESULT status=passed")
 		quit(0)
