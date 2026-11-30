@@ -38,8 +38,8 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(controlled_vehicle):
 		player.set_mobile_move(Vector2.ZERO)
 		player.set_mobile_sprint(false)
-		controlled_vehicle.call("set_drive", joystick_vector.y < -0.16)
-		controlled_vehicle.call("set_brake", joystick_vector.y > 0.16)
+		controlled_vehicle.call("set_drive", absf(joystick_vector.y) > 0.16)
+		controlled_vehicle.call("set_brake", false)
 		controlled_vehicle.call("set_reverse", joystick_vector.y > 0.16)
 		controlled_vehicle.call("set_steering", joystick_vector.x)
 		return
