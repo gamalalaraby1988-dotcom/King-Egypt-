@@ -763,7 +763,7 @@ func _sync_vehicle_occupant_pose() -> void:
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
 		return
-	player.global_position = city_vehicle.to_global(Vector3(0.0, 1.05, -0.18))
+	player.global_position = city_vehicle.to_global(Vector3(0.0, -0.25, -0.18))
 	player.global_rotation.y = city_vehicle.global_rotation.y
 func _on_jet_ski_mount_result_received(success: bool, message: String) -> void:
 	_on_mode_status_changed(message)
