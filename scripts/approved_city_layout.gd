@@ -415,10 +415,11 @@ func _add_pharaonic_door_band(root: Node3D, door_width: float, front_z: float) -
 	glyphs.name = "PharaonicDoorBandGlyphs"
 	glyphs.text = "𓂀  𓋹  𓆣  𓊹  𓋹  𓂀"
 	glyphs.position = Vector3(0.0, 1.48, front_z + 0.058)
-	glyphs.font_size = 30
-	glyphs.pixel_size = 0.0065
-	glyphs.modulate = Color(1.0, 0.78, 0.36)
-	glyphs.outline_size = 3
+	glyphs.font_size = 32
+	glyphs.pixel_size = 0.007
+	glyphs.modulate = Color(1.0, 0.86, 0.52)
+	glyphs.outline_size = 5
+	glyphs.outline_modulate = Color(0.025, 0.018, 0.012, 0.98)
 	glyphs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyphs.add_to_group("city_world_geometry")
 	root.add_child(glyphs)
