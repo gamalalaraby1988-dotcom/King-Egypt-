@@ -1,6 +1,7 @@
 extends Node
 
 const JetSkiNetworkContract = preload("res://scripts/jet_ski_network_contract.gd")
+const SharedVehicleContract = preload("res://scripts/vehicle_server_registry_contract.gd")
 const JET_SKI_SERVER_LAUNCH_POSITION := Vector3(0.0, 0.34, 82.0)
 const JET_SKI_SERVER_BOARDING_RADIUS := 8.0
 const JET_SKI_RIDER_OFFSET := Vector3(0.0, 0.88, 0.28)
@@ -12,6 +13,8 @@ signal authentication_completed(success: bool, message: String)
 signal authoritative_state_received(position: Vector3, rotation_y: float, velocity: Vector3)
 signal safe_return_completed(success: bool, message: String)
 signal remote_players_received(players: Array)
+signal shared_vehicles_received(vehicles: Array)
+signal shared_vehicle_request_result(success: bool, action: String, vehicle_key: String, message: String)
 signal server_objective_reached(user_id: String, activity_kind: String, activity_id: String)
 signal job_start_result(success: bool, job_id: String, target: Vector3, message: String)
 signal job_completed(job_id: String)
@@ -105,6 +108,8 @@ var _city_directory_requests: Array[HTTPRequest] = []
 var _vehicle_ownership_url := ""
 var _vehicle_ownership_hmac_key := PackedByteArray()
 var _vehicle_ownership_requests: Dictionary = {}
+var _shared_vehicles: Dictionary = {}
+var _shared_vehicle_request_sequence := 0
 const ARCADE_ZONE_IDS := [
 	"european_vip_casino",
 	"civilization_ship",
@@ -745,6 +750,32 @@ func _on_peer_connected(peer_id: int) -> void:
 	}
 
 
+func _release_shared_vehicle_peer(peer_id: int, session: Dictionary) -> void:
+	var key := str(session.get("shared_vehicle_key", ""))
+	if key.is_empty() or not _shared_vehicles.has(key):
+		return
+	var vehicle: Dictionary = _shared_vehicles[key]
+	if int(vehicle.get("owner_peer_id", 0)) == peer_id:
+		_shared_vehicles.erase(key)
+		for other_peer_variant in _sessions.keys():
+			var other_peer := int(other_peer_variant)
+			if other_peer == peer_id:
+				continue
+			var other_session: Dictionary = _sessions[other_peer]
+			if str(other_session.get("shared_vehicle_key", "")) == key:
+				other_session["shared_vehicle_key"] = ""
+				other_session["shared_vehicle_seat"] = ""
+				other_session["is_sitting"] = false
+				_sessions[other_peer] = other_session
+	else:
+		var seats: Dictionary = vehicle.get("seats", {}).duplicate()
+		for seat_variant in seats.keys():
+			if int(seats[seat_variant]) == peer_id:
+				seats.erase(seat_variant)
+		vehicle["seats"] = seats
+		_shared_vehicles[key] = vehicle
+
+
 func _on_peer_disconnected(peer_id: int) -> void:
 	var ownership_request := _vehicle_ownership_requests.get(peer_id) as HTTPRequest
 	if is_instance_valid(ownership_request):
@@ -761,6 +792,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_pending_mission_progress_lookups.erase(peer_id)
 	_abort_peer_arcade_session(peer_id, "انقطع اتصال أحد المشاركين؛ أُغلقت الجلسة دون نتيجة أو مكافأة.")
 	var session: Dictionary = _sessions.get(peer_id, {})
+	_release_shared_vehicle_peer(peer_id, session)
 	if _city_directory_enabled and bool(session.get("authenticated", false)):
 		var reservation_id := str(session.get("reservation_id", ""))
 		var user_id := str(session.get("user_id", ""))
@@ -936,6 +968,197 @@ func request_leave_arcade_session(session_id: String) -> void:
 	if _is_dedicated_server or not is_authenticated():
 		return
 	request_leave_arcade_session_rpc.rpc_id(1, session_id)
+
+
+func request_shared_vehicle_spawn(vehicle_id: String) -> void:
+	if _is_dedicated_server or not is_authenticated() or not multiplayer.has_multiplayer_peer():
+		return
+	request_shared_vehicle_spawn_rpc.rpc_id(1, vehicle_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_shared_vehicle_spawn_rpc(vehicle_id: Variant) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _sessions.has(peer_id):
+		return
+	var session: Dictionary = _sessions[peer_id]
+	var safe_id := str(vehicle_id)
+	if not bool(session.get("authenticated", false)) or not SharedVehicleContract.can_spawn(bool(session.get("vehicle_ownership_ready", false)), session.get("owned_vehicle_ids", []), safe_id):
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", "", "لا توجد ملكية مؤكدة لهذه السيارة على الخادم.")
+		return
+	var user_id := str(session.get("user_id", ""))
+	var body := session.get("body") as CharacterBody3D
+	if user_id.is_empty() or not is_instance_valid(body) or bool(session.get("jet_ski_mounted", false)) or bool(session.get("is_sitting", false)):
+		return
+	for existing_key_variant in _shared_vehicles.keys():
+		var existing: Dictionary = _shared_vehicles[existing_key_variant]
+		if str(existing.get("owner_user_id", "")) == user_id:
+			rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", str(existing_key_variant), "لديك سيارة مستدعاة بالفعل في المدينة.")
+			return
+	var vehicle_key := "%s:%s" % [user_id, safe_id]
+	var side := body.global_transform.basis.x.normalized()
+	var spawn_position := body.global_position + side * 3.5
+	if absf(spawn_position.x) > 155.0 or spawn_position.z < -340.0 or spawn_position.z > 180.0 or spawn_position.y < -1.0 or spawn_position.y > 20.0:
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", "", "موقع استدعاء السيارة خارج حدود المدينة الآمنة.")
+		return
+	var vehicle_record := {
+		"vehicle_key": vehicle_key,
+		"vehicle_id": safe_id,
+		"owner_peer_id": peer_id,
+		"owner_user_id": user_id,
+		"instance_id": str(session.get("instance_id", "city-main")),
+		"position": spawn_position,
+		"rotation_y": body.rotation.y,
+		"velocity": Vector3.ZERO,
+		"seats": {"driver": peer_id},
+		"created_at_usec": Time.get_ticks_usec()
+	}
+	_shared_vehicles[vehicle_key] = vehicle_record
+	session["shared_vehicle_key"] = vehicle_key
+	session["shared_vehicle_seat"] = "driver"
+	session["is_sitting"] = true
+	session["direction"] = Vector3.ZERO
+	session["sprint"] = false
+	body.global_position = spawn_position
+	body.velocity = Vector3.ZERO
+	_sessions[peer_id] = session
+	rpc_id(peer_id, "receive_shared_vehicle_request_result", true, "spawn", vehicle_key, "تم تسجيل السيارة وحجز مقعد القيادة للمالك على الخادم.")
+
+
+func request_shared_vehicle_seat(vehicle_key: String, seat_id: String) -> void:
+	if _is_dedicated_server or not is_authenticated() or not multiplayer.has_multiplayer_peer():
+		return
+	request_shared_vehicle_seat_rpc.rpc_id(1, vehicle_key, seat_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_shared_vehicle_seat_rpc(vehicle_key: Variant, seat_id: Variant) -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _sessions.has(peer_id):
+		return
+	var session: Dictionary = _sessions[peer_id]
+	var key := str(vehicle_key)
+	var seat := str(seat_id)
+	if not bool(session.get("authenticated", false)) or bool(session.get("jet_ski_mounted", false)) or bool(session.get("is_sitting", false)):
+		return
+	if not _shared_vehicles.has(key) or not SharedVehicleContract.SEAT_IDS.has(seat):
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "seat", key, "السيارة أو المقعد غير متاح.")
+		return
+	var vehicle: Dictionary = _shared_vehicles[key]
+	var body := session.get("body") as CharacterBody3D
+	if not is_instance_valid(body) or str(session.get("instance_id", "city-main")) != str(vehicle.get("instance_id", "city-main")) or body.global_position.distance_to(vehicle.get("position", Vector3.ZERO)) > 5.0:
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "seat", key, "اقترب من السيارة أولًا.")
+		return
+	var user_id := str(session.get("user_id", ""))
+	if not SharedVehicleContract.can_reserve_seat(vehicle, peer_id, user_id, seat):
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "seat", key, "هذا المقعد محجوز أو ليس لديك صلاحية القيادة.")
+		return
+	var seats: Dictionary = vehicle.get("seats", {}).duplicate()
+	for occupied_seat_variant in seats.keys():
+		if int(seats[occupied_seat_variant]) == peer_id:
+			seats.erase(occupied_seat_variant)
+	seats[seat] = peer_id
+	vehicle["seats"] = seats
+	_shared_vehicles[key] = vehicle
+	session["shared_vehicle_key"] = key
+	session["shared_vehicle_seat"] = seat
+	session["is_sitting"] = true
+	session["direction"] = Vector3.ZERO
+	session["sprint"] = false
+	body.global_position = vehicle.get("position", Vector3.ZERO)
+	body.velocity = Vector3.ZERO
+	_sessions[peer_id] = session
+	rpc_id(peer_id, "receive_shared_vehicle_request_result", true, "seat", key, "تم حجز المقعد على الخادم.")
+
+
+func request_shared_vehicle_leave() -> void:
+	if _is_dedicated_server or not is_authenticated() or not multiplayer.has_multiplayer_peer():
+		return
+	request_shared_vehicle_leave_rpc.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_shared_vehicle_leave_rpc() -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if not _sessions.has(peer_id):
+		return
+	var session: Dictionary = _sessions[peer_id]
+	var key := str(session.get("shared_vehicle_key", ""))
+	if key.is_empty() or not _shared_vehicles.has(key):
+		return
+	var vehicle: Dictionary = _shared_vehicles[key]
+	var seats: Dictionary = vehicle.get("seats", {}).duplicate()
+	for occupied_seat_variant in seats.keys():
+		if int(seats[occupied_seat_variant]) == peer_id:
+			seats.erase(occupied_seat_variant)
+	vehicle["seats"] = seats
+	_shared_vehicles[key] = vehicle
+	session["shared_vehicle_key"] = ""
+	session["shared_vehicle_seat"] = ""
+	session["is_sitting"] = false
+	session["last_input_usec"] = Time.get_ticks_usec()
+	_sessions[peer_id] = session
+	rpc_id(peer_id, "receive_shared_vehicle_request_result", true, "leave", key, "تم تحرير المقعد.")
+
+
+@rpc("authority", "call_remote", "reliable")
+func receive_shared_vehicle_request_result(success: bool, action: String, vehicle_key: String, message: String) -> void:
+	if multiplayer.is_server() or not is_authenticated():
+		return
+	shared_vehicle_request_result.emit(success, action, vehicle_key, message)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func receive_shared_vehicles(vehicles: Array) -> void:
+	if multiplayer.is_server() or not is_authenticated():
+		return
+	var safe_records: Array = []
+	for item in vehicles:
+		if not (item is Dictionary):
+			continue
+		var record: Dictionary = item
+		var position: Variant = record.get("position", null)
+		var rotation: Variant = record.get("rotation_y", null)
+		if not (position is Vector3) or not (rotation is float or rotation is int):
+			continue
+		if not is_finite(position.x) or not is_finite(position.y) or not is_finite(position.z) or not is_finite(float(rotation)):
+			continue
+		if str(record.get("vehicle_key", "")).is_empty() or str(record.get("vehicle_id", "")).is_empty():
+			continue
+		safe_records.append(record.duplicate(true))
+	shared_vehicles_received.emit(safe_records)
+
+
+func _build_shared_vehicle_snapshots(peer_id: int) -> Array:
+	var snapshots: Array = []
+	if not _sessions.has(peer_id):
+		return snapshots
+	var viewer: Dictionary = _sessions[peer_id]
+	var viewer_body := viewer.get("body") as CharacterBody3D
+	if not is_instance_valid(viewer_body):
+		return snapshots
+	var instance_id := str(viewer.get("instance_id", "city-main"))
+	for key_variant in _shared_vehicles.keys():
+		var vehicle: Dictionary = _shared_vehicles[key_variant]
+		var position: Vector3 = vehicle.get("position", Vector3.ZERO)
+		if str(vehicle.get("instance_id", "city-main")) != instance_id or viewer_body.global_position.distance_squared_to(position) > pow(MAX_PLAYER_VISIBILITY_DISTANCE, 2.0):
+			continue
+		snapshots.append({
+			"vehicle_key": str(vehicle.get("vehicle_key", "")),
+			"vehicle_id": str(vehicle.get("vehicle_id", "")),
+			"owner_peer_id": int(vehicle.get("owner_peer_id", 0)),
+			"position": position,
+			"rotation_y": float(vehicle.get("rotation_y", 0.0)),
+			"velocity": vehicle.get("velocity", Vector3.ZERO),
+			"seats": vehicle.get("seats", {}).duplicate(true)
+		})
+	return snapshots
 
 
 func request_jet_ski_mount() -> void:
@@ -2796,6 +3019,7 @@ func _physics_process(delta: float) -> void:
 				rpc_id(peer_id, "receive_jet_ski_authoritative_state", session.get("jet_ski_position", JET_SKI_SERVER_LAUNCH_POSITION), float(session.get("jet_ski_rotation_y", 0.0)), session.get("jet_ski_velocity", Vector3.ZERO))
 			var remote_players: Array = remote_snapshots_by_peer.get(peer_id, [])
 			rpc_id(peer_id, "receive_remote_players", remote_players)
+			rpc_id(peer_id, "receive_shared_vehicles", _build_shared_vehicle_snapshots(peer_id))
 
 
 func _build_remote_player_snapshots() -> Dictionary:
