@@ -900,7 +900,10 @@ func _on_jet_ski_authoritative_state_received(position: Vector3, rotation_y: flo
 
 func _on_unified_exit_pressed() -> void:
 	if vehicle_occupied:
-		_exit_player_vehicle()
+		if GameModeManager.is_online_ready():
+			AuthoritativeGameServer.request_shared_vehicle_leave()
+		else:
+			_exit_player_vehicle()
 		return
 	if is_instance_valid(interior_root):
 		return_from_building_interior()
