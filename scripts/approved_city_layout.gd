@@ -501,7 +501,7 @@ func _build_industrial_logistics_compound() -> void:
 	_box(yard, "GateGoldStripe", Vector3(8.8, 0.12, 0.2), Vector3(0.0, 1.8, 16.0), GOLD)
 
 	# Reuse the approved facade-building generator for a compact administration office.
-	_building(yard, "logistics_admin_office", "إدارة الشحن", Vector3(-14.0, 0.0, -7.0), Vector2(8.0, 7.0), 5.5, TEAL)
+	_building(yard, "logistics_admin_office", "SHIPPING ADMINISTRATION", Vector3(-14.0, 0.0, -7.0), Vector2(8.0, 7.0), 5.5, TEAL)
 
 	# Two-bay warehouse/hangar with a broad shutter facade and lightweight collision shell.
 	var hangar := Node3D.new()
