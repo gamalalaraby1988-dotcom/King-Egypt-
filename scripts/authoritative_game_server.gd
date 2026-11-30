@@ -1168,9 +1168,15 @@ func request_shared_vehicle_leave_rpc() -> void:
 		if int(seats[occupied_seat_variant]) == peer_id:
 			seats.erase(occupied_seat_variant)
 	vehicle["seats"] = seats
+	var vehicle_node := vehicle.get("node") as CharacterBody3D
+	if peer_id == int(vehicle.get("owner_peer_id", 0)) and is_instance_valid(vehicle_node):
+		vehicle_node.set("drive_pressed", false)
+		vehicle_node.set("brake_pressed", true)
+		vehicle_node.set("reverse_requested", false)
+		vehicle_node.set("steering_input", 0.0)
+		vehicle["drive_last_input_usec"] = 0
 	_shared_vehicles[key] = vehicle
 	var body := session.get("body") as CharacterBody3D
-	var vehicle_node := vehicle.get("node") as CharacterBody3D
 	if is_instance_valid(body) and is_instance_valid(vehicle_node):
 		var side := vehicle_node.global_transform.basis.x.normalized()
 		body.global_position = vehicle_node.global_position + side * 2.2 + Vector3.UP * 0.15
