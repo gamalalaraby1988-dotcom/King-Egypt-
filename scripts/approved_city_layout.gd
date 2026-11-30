@@ -94,9 +94,6 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	var front_entrance := Node3D.new()
 	front_entrance.name = "Entrance"
 	front_entrance.position = Vector3(0.0, 0.0, half_d + 1.4)
-	front_entrance.add_to_group("dual_gate_activity_entrances")
-	front_entrance.set_meta("building_id", id)
-	front_entrance.set_meta("entrance_side", "front")
 	root.add_child(front_entrance)
 	# The same building receives a second, fully framed rear entrance for a separate activity.
 	var rear_portal := Node3D.new()
@@ -109,9 +106,6 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	var rear_entrance := Node3D.new()
 	rear_entrance.name = "RearEntrance"
 	rear_entrance.position = Vector3(0.0, 0.0, -half_d - 1.4)
-	rear_entrance.add_to_group("dual_gate_activity_entrances")
-	rear_entrance.set_meta("building_id", id)
-	rear_entrance.set_meta("entrance_side", "rear")
 	root.add_child(rear_entrance)
 	for rear_side in [-1.0, 1.0]:
 		_box(root, "RearEntranceColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(rear_side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, -half_d - 0.25), accent)
