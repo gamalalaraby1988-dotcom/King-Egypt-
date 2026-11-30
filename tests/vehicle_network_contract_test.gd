@@ -1,4 +1,5 @@
 extends SceneTree
+## CI contract: owner-only driving, friend passenger access, and exclusive seat claims.
 
 const CONTRACT = preload("res://scripts/vehicle_network_contract.gd")
 
