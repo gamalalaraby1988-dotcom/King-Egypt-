@@ -37,6 +37,8 @@ const JET_SKI_BOARDING_RADIUS := 8.0
 var _scooter_saved_collision_layer := 1
 var _scooter_saved_collision_mask := 1
 var vehicle_occupied := false
+var _vehicle_current_seat_id := ""
+var _vehicle_local_seat_reservations: Dictionary = {}
 var _vehicle_key_was_down := false
 var _player_saved_collision_layer := 1
 var _player_saved_collision_mask := 1
@@ -406,6 +408,7 @@ func _process(_delta: float) -> void:
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if vehicle_occupied:
 		_sync_vehicle_occupant_pose()
+		_try_promote_vehicle_passenger_to_driver()
 	var player_needs_exit: bool = is_instance_valid(player) and (player.get("sitting") == true or player.get("animal_riding") == true)
 	if vehicle_occupied or scooter_occupied or jet_ski_occupied or player_needs_exit:
 		if is_instance_valid(vehicle_interaction_button):
@@ -626,7 +629,7 @@ func _summon_player_vehicle() -> void:
 	if is_instance_valid(vehicle_interaction_button):
 		vehicle_interaction_button.visible = false
 	# Vehicle summon now completes the entry action: place the player inside immediately.
-	_toggle_vehicle_use()
+	_toggle_vehicle_use("driver")
 
 func _remove_unoccupied_scooter() -> void:
 	if not is_instance_valid(city_scooter):
@@ -721,7 +724,7 @@ func try_enter_summoned_vehicle() -> bool:
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player) or player.global_position.distance_to(city_vehicle.global_position) > 5.0:
 		return false
-	_toggle_vehicle_use()
+	_toggle_vehicle_use("front_passenger")
 	return vehicle_occupied
 
 func _on_contextual_interaction_pressed() -> void:
@@ -743,13 +746,55 @@ func _on_contextual_interaction_up() -> void:
 	if vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", false)
 
+func _vehicle_is_seat_available(seat_id: String) -> bool:
+	if not is_instance_valid(city_vehicle):
+		return false
+	var seat_marker := city_vehicle.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
+	if not is_instance_valid(seat_marker):
+		return false
+	return not _vehicle_local_seat_reservations.has(seat_id)
+
+func _set_vehicle_occupant_seat(seat_id: String) -> bool:
+	if not vehicle_occupied or not is_instance_valid(city_vehicle):
+		return false
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if not is_instance_valid(player):
+		return false
+	if seat_id != _vehicle_current_seat_id and not _vehicle_is_seat_available(seat_id):
+		return false
+	_vehicle_local_seat_reservations.erase(_vehicle_current_seat_id)
+	_vehicle_local_seat_reservations[seat_id] = player.get_instance_id()
+	_vehicle_current_seat_id = seat_id
+	_sync_vehicle_occupant_pose()
+	var touch_hud := get_node_or_null("MobileHUD/TouchControls")
+	if is_instance_valid(touch_hud):
+		touch_hud.set("vehicle_driver_enabled", seat_id == "driver")
+		if seat_id != "driver" and touch_hud.has_method("_clear_touch_state"):
+			touch_hud.call("_clear_touch_state")
+	return true
+
+func _try_promote_vehicle_passenger_to_driver() -> void:
+	if not vehicle_occupied or _vehicle_current_seat_id == "driver":
+		return
+	var touch_hud := get_node_or_null("MobileHUD/TouchControls")
+	if not is_instance_valid(touch_hud):
+		return
+	var joystick: Variant = touch_hud.get("joystick_vector")
+	if joystick is Vector2 and joystick.length() > 0.16:
+		_set_vehicle_occupant_seat("driver")
+
 func _sync_vehicle_occupant_pose() -> void:
 	if not vehicle_occupied or not is_instance_valid(city_vehicle):
 		return
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
 		return
-	player.global_position = city_vehicle.to_global(Vector3(0.0, -0.25, -0.18))
+	var seat_marker := city_vehicle.get_node_or_null("SeatMarkers/" + _vehicle_current_seat_id) as Marker3D
+	if not is_instance_valid(seat_marker):
+		seat_marker = city_vehicle.get_node_or_null("SeatMarkers/driver") as Marker3D
+	if not is_instance_valid(seat_marker):
+		return
+	player.global_position = seat_marker.global_position
 	player.global_rotation.y = city_vehicle.global_rotation.y
 func _on_jet_ski_mount_result_received(success: bool, message: String) -> void:
 	_on_mode_status_changed(message)
@@ -924,7 +969,7 @@ func _recover_scooter_occupancy() -> void:
 		scooter_toggle_button.text = "🛴"
 		scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter"
 
-func _toggle_vehicle_use() -> void:
+func _toggle_vehicle_use(requested_seat_id: String = "front_passenger") -> void:
 	if not _is_local_city_interaction_allowed():
 		return
 	if interior_transition_busy or is_instance_valid(interior_root):
@@ -955,6 +1000,13 @@ func _toggle_vehicle_use() -> void:
 		return
 	if player.get("animal_riding") == true or player.get("sitting") == true:
 		return
+	var seat_id := requested_seat_id
+	if not _vehicle_is_seat_available(seat_id):
+		seat_id = "front_passenger" if _vehicle_is_seat_available("front_passenger") else "driver"
+	if not _vehicle_is_seat_available(seat_id):
+		return
+	_vehicle_local_seat_reservations[seat_id] = player.get_instance_id()
+	_vehicle_current_seat_id = seat_id
 	vehicle_occupied = true
 	_set_mobile_hud_active(true)
 	_player_saved_collision_layer = player.collision_layer
@@ -1140,6 +1192,8 @@ func _recover_vehicle_occupancy() -> void:
 		var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
 		if is_instance_valid(player_camera):
 			player_camera.current = true
+	_vehicle_local_seat_reservations.clear()
+	_vehicle_current_seat_id = ""
 	vehicle_occupied = false
 	_set_mobile_hud_active(is_instance_valid(player))
 	if is_instance_valid(vehicle_interaction_button):
@@ -1184,6 +1238,8 @@ func _exit_player_vehicle() -> void:
 	city_vehicle.call("set_reverse", false)
 	city_vehicle.call("set_steering", 0.0)
 	city_vehicle.set_physics_process(false)
+	_vehicle_local_seat_reservations.clear()
+	_vehicle_current_seat_id = ""
 	vehicle_occupied = false
 	_set_mobile_hud_active(true)
 	if is_instance_valid(vehicle_interaction_button):
@@ -1953,6 +2009,7 @@ func _set_mobile_hud_active(active: bool) -> void:
 	if touch_hud.has_method("_clear_touch_state"):
 		touch_hud.call("_clear_touch_state")
 	touch_hud.set("controlled_vehicle", city_vehicle if vehicle_occupied else null)
+	touch_hud.set("vehicle_driver_enabled", vehicle_occupied and _vehicle_current_seat_id == "driver")
 	touch_hud.visible = active
 
 
