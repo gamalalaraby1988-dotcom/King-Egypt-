@@ -415,7 +415,8 @@ func _process(_delta: float) -> void:
 				vehicle_interaction_button.text = "🚪↗"
 				vehicle_interaction_button.tooltip_text = "النزول من الجت سكي" if CityLanguage.get_language() == "ar" else "Exit jet ski"
 			elif vehicle_occupied:
-				vehicle_interaction_button.text = "⏹"
+				vehicle_interaction_button.text = "🛑 فرامل" if CityLanguage.get_language() == "ar" else "🛑 BRAKE"
+				vehicle_interaction_button.add_theme_font_size_override("font_size", 14)
 				vehicle_interaction_button.tooltip_text = "فرامل" if CityLanguage.get_language() == "ar" else "Brake"
 			else:
 				vehicle_interaction_button.text = "🚪↗"
@@ -984,7 +985,8 @@ func _toggle_vehicle_use() -> void:
 	if is_instance_valid(vehicle_camera):
 		vehicle_camera.current = true
 	if is_instance_valid(vehicle_interaction_button):
-		vehicle_interaction_button.text = "⏹"
+		vehicle_interaction_button.text = "🛑 فرامل" if CityLanguage.get_language() == "ar" else "🛑 BRAKE"
+		vehicle_interaction_button.add_theme_font_size_override("font_size", 14)
 		vehicle_interaction_button.tooltip_text = "فرامل" if CityLanguage.get_language() == "ar" else "Brake"
 		vehicle_interaction_button.visible = true
 	if is_instance_valid(vehicle_exit_button):
