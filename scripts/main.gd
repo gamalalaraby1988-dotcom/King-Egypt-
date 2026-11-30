@@ -47,6 +47,9 @@ var _initial_player_spawn_position := Vector3(0.0, 1.0, -42.0)
 var _initial_player_spawn_captured := false
 var _remote_player_views: Dictionary = {}
 var _shared_vehicle_views: Dictionary = {}
+var _online_shared_vehicle_key := ""
+var _online_shared_vehicle_seat := ""
+var _online_vehicle_request_pending := false
 var _city_matchmaking_request: HTTPRequest
 var _pending_city_reservation_id := ""
 const PLAYER_RECOVERY_FALL_LIMIT := -3.0
@@ -103,6 +106,7 @@ func _ready() -> void:
 	AuthoritativeGameServer.authentication_completed.connect(_on_player_server_authenticated)
 	AuthoritativeGameServer.remote_players_received.connect(_on_remote_players_received)
 	AuthoritativeGameServer.shared_vehicles_received.connect(_on_shared_vehicles_received)
+	AuthoritativeGameServer.shared_vehicle_request_result.connect(_on_shared_vehicle_request_result_received)
 	AuthoritativeGameServer.jet_ski_mount_result_received.connect(_on_jet_ski_mount_result_received)
 	AuthoritativeGameServer.jet_ski_unmount_result_received.connect(_on_jet_ski_unmount_result_received)
 	AuthoritativeGameServer.jet_ski_authoritative_state_received.connect(_on_jet_ski_authoritative_state_received)
@@ -379,6 +383,10 @@ func _process(_delta: float) -> void:
 			vehicle_interaction_button.visible = jet_ski_occupied or (near_jet_ski_gate and not vehicle_occupied and not scooter_occupied)
 			vehicle_interaction_button.text = "🚪↗" if jet_ski_occupied else "🏄"
 			vehicle_interaction_button.tooltip_text = "النزول من الجت سكي" if jet_ski_occupied and CityLanguage.get_language() == "ar" else ("Exit jet ski" if jet_ski_occupied else ("ركوب الجت سكي الملكية" if CityLanguage.get_language() == "ar" else "Ride royal jet ski"))
+		if vehicle_occupied:
+			_update_online_vehicle_controls()
+		else:
+			_update_online_vehicle_proximity_controls()
 		if is_instance_valid(vehicle_summon_button):
 			vehicle_summon_button.visible = false
 		if is_instance_valid(vehicle_exit_button):
@@ -588,6 +596,15 @@ func _summon_player_vehicle() -> void:
 	if interior_transition_busy or is_instance_valid(interior_root) or vehicle_occupied:
 		return
 	var selected_vehicle_id := VehicleStoreManager.get_selected_vehicle_id()
+	if selected_vehicle_id.is_empty():
+		push_warning("اختر مركبة أولًا.")
+		return
+	if GameModeManager.is_online_ready():
+		if _online_vehicle_request_pending or vehicle_occupied:
+			return
+		_online_vehicle_request_pending = true
+		AuthoritativeGameServer.request_shared_vehicle_spawn(selected_vehicle_id)
+		return
 	if not VehicleStoreManager.has_vehicle(selected_vehicle_id):
 		push_warning("لا يمكن استدعاء مركبة غير مملوكة.")
 		return
@@ -721,6 +738,8 @@ func try_enter_summoned_vehicle() -> bool:
 		if is_instance_valid(scooter_player) and scooter_player.global_position.distance_to(city_scooter.global_position) <= 5.0:
 			_mount_player_scooter()
 			return scooter_occupied
+	if GameModeManager.is_online_ready():
+		return _request_enter_nearest_online_vehicle()
 	if vehicle_occupied or not _is_local_city_interaction_allowed() or not is_instance_valid(city_vehicle):
 		return false
 	var player := get_node_or_null("Player") as CharacterBody3D
@@ -731,6 +750,12 @@ func try_enter_summoned_vehicle() -> bool:
 	return vehicle_occupied
 
 func _on_contextual_interaction_pressed() -> void:
+	if GameModeManager.is_online_ready():
+		if vehicle_occupied:
+			AuthoritativeGameServer.request_shared_vehicle_leave()
+			return
+		_request_enter_nearest_online_vehicle()
+		return
 	if jet_ski_occupied:
 		_request_jet_ski_unmount()
 		return
@@ -742,11 +767,15 @@ func _on_contextual_interaction_pressed() -> void:
 	_exit_contextual_state()
 
 func _on_contextual_interaction_down() -> void:
-	if vehicle_occupied and is_instance_valid(city_vehicle):
+	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver":
+		AuthoritativeGameServer.send_shared_vehicle_drive_input(0.0, true, 0.0)
+	elif vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", true)
 
 func _on_contextual_interaction_up() -> void:
-	if vehicle_occupied and is_instance_valid(city_vehicle):
+	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver":
+		AuthoritativeGameServer.send_shared_vehicle_drive_input(0.0, false, 0.0)
+	elif vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", false)
 
 func _get_nearest_available_passenger_seat(player: CharacterBody3D) -> String:
@@ -2593,6 +2622,7 @@ func _on_remote_players_received(players: Array) -> void:
 
 func _on_shared_vehicles_received(vehicles: Array) -> void:
 	var active_vehicle_keys: Dictionary = {}
+	var local_peer_id := multiplayer.get_unique_id()
 	for record_variant in vehicles:
 		if not (record_variant is Dictionary):
 			continue
@@ -2622,6 +2652,19 @@ func _on_shared_vehicles_received(vehicles: Array) -> void:
 			_shared_vehicle_views[vehicle_key] = vehicle_view
 		vehicle_view.global_position = position
 		vehicle_view.rotation.y = float(rotation_variant)
+		vehicle_view.set_meta("shared_vehicle_key", vehicle_key)
+		var seats_variant: Variant = record.get("seats", {})
+		var seats: Dictionary = seats_variant if seats_variant is Dictionary else {}
+		vehicle_view.set_meta("shared_vehicle_seats", seats.duplicate(true))
+		var local_seat := ""
+		for seat_variant in seats.keys():
+			if int(seats[seat_variant]) == local_peer_id:
+				local_seat = str(seat_variant)
+				break
+		if not local_seat.is_empty():
+			_apply_online_vehicle_seat(vehicle_view, vehicle_key, local_seat)
+		elif _online_shared_vehicle_key == vehicle_key and vehicle_occupied:
+			_finish_online_vehicle_exit(vehicle_view)
 		active_vehicle_keys[vehicle_key] = true
 	for key_variant in _shared_vehicle_views.keys():
 		var key := str(key_variant)
@@ -2645,6 +2688,159 @@ func _on_player_server_authenticated(success: bool, message: String) -> void:
 		_enter_selected_game_mode()
 	else:
 		GameModeManager.disconnect_online()
+
+func _on_shared_vehicle_request_result_received(success: bool, action: String, vehicle_key: String, message: String) -> void:
+	_on_mode_status_changed(message)
+	if action == "spawn" or action == "seat":
+		_online_vehicle_request_pending = false
+	if not success:
+		return
+	if action == "leave":
+		var view := _shared_vehicle_views.get(vehicle_key) as CharacterBody3D
+		if is_instance_valid(view):
+			_finish_online_vehicle_exit(view)
+
+
+func _apply_online_vehicle_seat(view: CharacterBody3D, vehicle_key: String, seat_id: String) -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if not is_instance_valid(player) or not is_instance_valid(view):
+		return
+	city_vehicle = view
+	_online_shared_vehicle_key = vehicle_key
+	_online_shared_vehicle_seat = seat_id
+	vehicle_occupied = true
+	_vehicle_current_seat_id = seat_id
+	player.set_mobile_move(Vector2.ZERO)
+	player.set_mobile_sprint(false)
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(false)
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.global_position = view.global_position
+	var marker := view.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
+	if is_instance_valid(marker):
+		player.global_transform = marker.global_transform
+	var hud_layer := view.get_node_or_null("VehicleHUDLayer") as CanvasLayer
+	var hud := view.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
+	var is_driver := seat_id == "driver" and int(view.get_meta("owner_peer_id", multiplayer.get_unique_id())) == multiplayer.get_unique_id()
+	view.set_meta("shared_vehicle_local_driver", is_driver)
+	if is_instance_valid(hud_layer):
+		hud_layer.visible = is_driver
+		hud_layer.process_mode = Node.PROCESS_MODE_INHERIT if is_driver else Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(hud):
+		hud.visible = is_driver
+		if not is_driver and hud.has_method("_clear_controls"):
+			hud.call("_clear_controls")
+	view.set_physics_process(false)
+	view.collision_layer = 0
+	view.collision_mask = 0
+	var vehicle_camera := view.get_node_or_null("VehicleCameraPivot/SpringArm3D/VehicleCamera") as Camera3D
+	var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+	if is_instance_valid(vehicle_camera):
+		vehicle_camera.current = is_driver
+	if is_instance_valid(player_camera):
+		player_camera.current = not is_driver
+	_set_mobile_hud_active(false)
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = true
+		vehicle_interaction_button.text = "🚪↗"
+	if is_instance_valid(vehicle_summon_button):
+		vehicle_summon_button.visible = false
+
+
+func _finish_online_vehicle_exit(view: CharacterBody3D) -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if is_instance_valid(player):
+		var side := view.global_transform.basis.x.normalized()
+		player.global_position = view.global_position + side * 2.2 + Vector3.UP * 0.15
+		player.velocity = Vector3.ZERO
+		player.collision_layer = _player_saved_collision_layer
+		player.collision_mask = _player_saved_collision_mask
+		player.set_physics_process(true)
+		var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+		if is_instance_valid(player_camera):
+			player_camera.current = true
+	var vehicle_camera := view.get_node_or_null("VehicleCameraPivot/SpringArm3D/VehicleCamera") as Camera3D
+	if is_instance_valid(vehicle_camera):
+		vehicle_camera.current = false
+	var hud := view.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
+	if is_instance_valid(hud) and hud.has_method("_clear_controls"):
+		hud.call("_clear_controls")
+	var hud_layer := view.get_node_or_null("VehicleHUDLayer") as CanvasLayer
+	if is_instance_valid(hud_layer):
+		hud_layer.visible = false
+	vehicle_occupied = false
+	city_vehicle = null
+	_online_shared_vehicle_key = ""
+	_online_shared_vehicle_seat = ""
+	_vehicle_current_seat_id = ""
+	_set_mobile_hud_active(true)
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = false
+	if is_instance_valid(vehicle_summon_button):
+		vehicle_summon_button.visible = true
+
+
+func _request_enter_nearest_online_vehicle() -> bool:
+	if _online_vehicle_request_pending or vehicle_occupied:
+		return false
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if not is_instance_valid(player):
+		return false
+	var nearest_key := ""
+	var nearest_view: CharacterBody3D
+	var nearest_distance := 5.0
+	var nearest_seat := ""
+	for key_variant in _shared_vehicle_views.keys():
+		var key := str(key_variant)
+		var view := _shared_vehicle_views[key] as CharacterBody3D
+		if not is_instance_valid(view):
+			continue
+		var distance := player.global_position.distance_to(view.global_position)
+		if distance > nearest_distance:
+			continue
+		var seats_variant: Variant = view.get_meta("shared_vehicle_seats", {})
+		var seats: Dictionary = seats_variant if seats_variant is Dictionary else {}
+		var available := ""
+		for candidate in ["front_passenger", "rear_left", "rear_right"]:
+			if not seats.has(candidate):
+				available = candidate
+				break
+		if available.is_empty():
+			continue
+		nearest_key = key
+		nearest_view = view
+		nearest_distance = distance
+		nearest_seat = available
+	if nearest_key.is_empty() or not is_instance_valid(nearest_view):
+		return false
+	_online_vehicle_request_pending = true
+	AuthoritativeGameServer.request_shared_vehicle_seat(nearest_key, nearest_seat)
+	return true
+
+
+func _update_online_vehicle_controls() -> void:
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = true
+		vehicle_interaction_button.text = "🚪↗"
+		vehicle_interaction_button.tooltip_text = "النزول من السيارة" if CityLanguage.get_language() == "ar" else "Exit vehicle"
+
+
+func _update_online_vehicle_proximity_controls() -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	var near_vehicle := false
+	if is_instance_valid(player):
+		for view_variant in _shared_vehicle_views.values():
+			var view := view_variant as CharacterBody3D
+			if is_instance_valid(view) and player.global_position.distance_to(view.global_position) <= 5.0:
+				near_vehicle = true
+				break
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = near_vehicle
+		vehicle_interaction_button.text = "🚗
+↗" if near_vehicle else "🚪↗"
+		vehicle_interaction_button.tooltip_text = "ركوب سيارة صديق" if CityLanguage.get_language() == "ar" else "Enter nearby car"
+
 
 func _clear_shared_vehicle_views() -> void:
 	for view_variant in _shared_vehicle_views.values():
