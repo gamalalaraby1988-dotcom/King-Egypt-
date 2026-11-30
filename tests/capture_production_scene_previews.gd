@@ -204,6 +204,33 @@ func _capture_previews() -> void:
 		quit(1)
 		return
 
+	# Capture the actual imported Royal Bank GLB from both approved gate directions.
+	var bank := current_scene.get_node_or_null(
+		"ApprovedCityLayout/Approved_royal_bank/RoyalBankGLB"
+	) as Node3D
+	if bank == null:
+		push_error("The production royal-bank GLB instance was not found.")
+		quit(1)
+		return
+	var bank_front_ok := await _capture_view(
+		"royal_bank_front_preview.png",
+		Vector3(84.0, 10.5, -62.0),
+		Vector3(84.0, 4.0, -90.0),
+		48.0
+	)
+	if not bank_front_ok:
+		quit(1)
+		return
+	var bank_rear_ok := await _capture_view(
+		"royal_bank_rear_preview.png",
+		Vector3(84.0, 10.5, -118.0),
+		Vector3(84.0, 4.0, -90.0),
+		48.0
+	)
+	if not bank_rear_ok:
+		quit(1)
+		return
+
 	var ad := current_scene.get_node_or_null(
 		"ApprovedCityLayout/Approved_royal_bank/FounderWallMural_royal_bank"
 	) as Node3D
