@@ -392,7 +392,7 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(scooter_toggle_button):
 			scooter_toggle_button.visible = not interior_transition_busy
 			scooter_toggle_button.text = "👣" if scooter_occupied else "🛴"
-			scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if scooter_occupied else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
+			scooter_toggle_button.tooltip_text = ("النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter") if scooter_occupied else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
 		return
 	if vehicle_occupied and (not is_instance_valid(city_vehicle) or not is_instance_valid(get_node_or_null("Player"))):
 		_recover_vehicle_occupancy()
@@ -425,7 +425,7 @@ func _process(_delta: float) -> void:
 			scooter_toggle_button.visible = scooter_occupied
 			if scooter_occupied:
 				scooter_toggle_button.text = "👣"
-				scooter_toggle_button.tooltip_text = "العودة للمشي"
+				scooter_toggle_button.tooltip_text = "النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter"
 		return
 	# زر الباب مخصص للخروج فقط؛ ركوب المركبات يتم من زر التفاعل الموحد داخل MissionManager.
 	if is_instance_valid(vehicle_interaction_button):
@@ -814,7 +814,7 @@ func _exit_contextual_state() -> void:
 		_request_jet_ski_unmount()
 		return
 	if scooter_occupied:
-		_exit_player_scooter()
+		# Scooter dismount is exclusively handled by the foot button.
 		return
 	if vehicle_occupied:
 		_exit_player_vehicle()
