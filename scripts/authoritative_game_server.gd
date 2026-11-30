@@ -1043,7 +1043,8 @@ func request_shared_vehicle_seat_rpc(vehicle_key: Variant, seat_id: Variant) -> 
 	var session: Dictionary = _sessions[peer_id]
 	var key := str(vehicle_key)
 	var seat := str(seat_id)
-	if not bool(session.get("authenticated", false)) or bool(session.get("jet_ski_mounted", false)) or bool(session.get("is_sitting", false)):
+	var already_in_this_vehicle := str(session.get("shared_vehicle_key", "")) == key
+	if not bool(session.get("authenticated", false)) or bool(session.get("jet_ski_mounted", false)) or (bool(session.get("is_sitting", false)) and not already_in_this_vehicle):
 		return
 	if not _shared_vehicles.has(key) or not SharedVehicleContract.SEAT_IDS.has(seat):
 		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "seat", key, "السيارة أو المقعد غير متاح.")
