@@ -28,7 +28,7 @@ const BUILDINGS := [
 	{"id":"water_city","name":"WATER CITY","district":"المنطقة الترفيهية","role":"الأنشطة المائية"},
 	{"id":"daily_arcade","name":"DAILY ARCADE","district":"المنطقة الترفيهية","role":"الفعاليات اليومية والماكينات"},
 
-	{"id":"police_station","name":"POLICE STATION","district":"منطقة الخدمات","role":"الأمن والخدمات الشرطية"},
+	{"id":"police_station","name":"POLICE STATION","district":"منطقة الخدمات","role":"مبنى تطوير فقط دون مهام أو وظائف شرطية"},
 	{"id":"courthouse","name":"COURTHOUSE","district":"منطقة الخدمات","role":"الخدمات القضائية"},
 	{"id":"fire_rescue","name":"FIRE & RESCUE STATION","district":"منطقة الخدمات","role":"الطوارئ والإنقاذ"},
 	{"id":"train_station","name":"TRAIN STATION","district":"منطقة الخدمات","role":"النقل العام"},
