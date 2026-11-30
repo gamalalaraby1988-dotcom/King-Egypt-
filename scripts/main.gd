@@ -376,14 +376,20 @@ func _process(_delta: float) -> void:
 			vehicle_summon_button.visible = false
 		if is_instance_valid(vehicle_exit_button):
 			vehicle_exit_button.visible = false
+		if is_instance_valid(scooter_toggle_button):
+			scooter_toggle_button.visible = false
 		return
 	_guard_player_safety()
-	# المركبات تخص مساحة المدينة؛ أخفِ أدواتها طوال الانتقال أو الوجود داخل مبنى.
+	# المركبات تخص مساحة المدينة؛ أخفِ كل أزرارها أثناء الانتقال أو داخل المبنى.
 	if interior_transition_busy or is_instance_valid(interior_root):
 		if is_instance_valid(vehicle_interaction_button):
 			vehicle_interaction_button.visible = false
 		if is_instance_valid(vehicle_summon_button):
 			vehicle_summon_button.visible = false
+		if is_instance_valid(vehicle_exit_button):
+			vehicle_exit_button.visible = false
+		if is_instance_valid(scooter_toggle_button):
+			scooter_toggle_button.visible = false
 		return
 	if vehicle_occupied and (not is_instance_valid(city_vehicle) or not is_instance_valid(get_node_or_null("Player"))):
 		_recover_vehicle_occupancy()
