@@ -1,0 +1,39 @@
+name: Inspect MATERIALS archive
+
+on:
+  push:
+    branches:
+      - tools/extract-city-obj-assets-2026-12-01
+    paths:
+      - 'assets/MATERIALS.rar'
+      - '.github/workflows/inspect-materials-archive.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: List and extract archive
+        run: |
+          mkdir -p /tmp/materials_extract inspection
+          7z l assets/MATERIALS.rar | tee inspection/archive_listing.txt
+          7z x assets/MATERIALS.rar -o/tmp/materials_extract -y
+          find /tmp/materials_extract -type f -printf '%P\t%s bytes\n' | sort | tee inspection/extracted_files.txt
+          echo
+          echo "File type summary:"
+          find /tmp/materials_extract -type f -print0 | xargs -0 -r file | tee inspection/file_types.txt
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: MATERIALS-INSPECTION-REPORT
+          path: inspection/
+          if-no-files-found: error
