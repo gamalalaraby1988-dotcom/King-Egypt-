@@ -23,6 +23,7 @@ func _ready() -> void:
 	_build_royal_square_mosaic_mural()
 	_build_royal_square_landscaping()
 	_build_waterfront_landscaping()
+	_build_city_side_boundaries()
 	_build_beach_handball_court()
 	_build_decorative_fenced_pitches()
 	_build_royal_ship_boarding_bridge()
@@ -2216,3 +2217,74 @@ void fragment() {
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	return material
+
+
+func _build_city_side_boundaries() -> void:
+	# Low-profile side markers occupy only the existing west/east ground strips.
+	# The northern and southern gaps deliberately preserve the circular roads,
+	# radial connectors, southern royal arc, buildings, and waterfront access.
+	var stone := Color(0.58, 0.49, 0.37)
+	var warm_gold := Color(0.88, 0.66, 0.29)
+	var side_x := [-260.0, 260.0]
+	var safe_ranges := [
+		Vector2(-420.0, -260.0),
+		Vector2(390.0, 520.0)
+	]
+	for side_index in range(side_x.size()):
+		var x: float = side_x[side_index]
+		var side_label := "West" if side_index == 0 else "East"
+		for range_index in range(safe_ranges.size()):
+			var span: Vector2 = safe_ranges[range_index]
+			var z := span.x
+			var section_index := 0
+			while z <= span.y:
+				_box(
+					self,
+					"%sLowBoundaryStone_%d" % [side_label, section_index],
+					Vector3(2.8, 0.72, 0.72),
+					Vector3(x, 0.36, z),
+					stone
+				)
+				var light := _box(
+					self,
+					"%sBoundaryGoldMarker_%d" % [side_label, section_index],
+					Vector3(0.18, 0.045, 0.78),
+					Vector3(x, 0.745, z),
+					warm_gold
+				)
+				light.material_override = _mat(warm_gold, 0.68)
+				section_index += 1
+				z += 12.0
+
+	# Sparse palms sit inward from the low stone markers, away from road edges.
+	for side_index in range(side_x.size()):
+		var sign_x := -1.0 if side_index == 0 else 1.0
+		for palm_z in [-380.0, -300.0, 430.0, 500.0]:
+			var palm := Node3D.new()
+			palm.name = ("West" if sign_x < 0.0 else "East") + "RoyalSidePalm"
+			palm.position = Vector3(sign_x * 244.0, 0.0, palm_z)
+			palm.add_to_group("city_world_geometry")
+			add_child(palm)
+			var trunk := MeshInstance3D.new()
+			trunk.name = "PalmTrunk"
+			var trunk_mesh := CylinderMesh.new()
+			trunk_mesh.top_radius = 0.22
+			trunk_mesh.bottom_radius = 0.34
+			trunk_mesh.height = 5.2
+			trunk.mesh = trunk_mesh
+			trunk.position.y = 2.6
+			trunk.material_override = _mat(Color(0.39, 0.27, 0.16))
+			trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			palm.add_child(trunk)
+			for leaf_index in range(6):
+				var angle := TAU * float(leaf_index) / 6.0
+				var leaf := MeshInstance3D.new()
+				leaf.name = "PalmFrond"
+				var leaf_mesh := BoxMesh.new()
+				leaf_mesh.size = Vector3(0.28, 0.12, 3.4)
+				leaf.mesh = leaf_mesh
+				leaf.position = Vector3(cos(angle) * 1.25, 5.0, sin(angle) * 1.25)
+				leaf.rotation = Vector3(-0.42, -angle, 0.0)
+				leaf.material_override = _mat(Color(0.16, 0.34, 0.22))
+				leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				palm.add_child(leaf)
