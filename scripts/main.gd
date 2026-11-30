@@ -852,29 +852,37 @@ func _mount_player_scooter() -> void:
 func _exit_player_scooter(remove_scooter: bool = false) -> void:
 	if not scooter_occupied or not is_instance_valid(city_scooter):
 		return
-	var player := city_scooter.get_node_or_null("Player") as CharacterBody3D
+	var scooter_to_remove := city_scooter
+	var player := scooter_to_remove.get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
-		return
-	var exit_position := city_scooter.global_position + city_scooter.global_transform.basis.x.normalized() * 1.35 + Vector3.UP * 0.1
-	player.call("set_mounted_scooter", null)
-	player.reparent(self, true)
-	player.global_position = exit_position
-	player.velocity = Vector3.ZERO
-	player.collision_layer = _scooter_saved_collision_layer
-	player.collision_mask = _scooter_saved_collision_mask
-	player.set_physics_process(true)
-	city_scooter.call("clear_controls")
-	city_scooter.set_physics_process(false)
+		player = get_node_or_null("Player") as CharacterBody3D
+	if is_instance_valid(player):
+		player.call("set_mounted_scooter", null)
+		if player.get_parent() == scooter_to_remove:
+			player.reparent(self, true)
+		player.global_position = scooter_to_remove.global_position + scooter_to_remove.global_transform.basis.x.normalized() * 1.35 + Vector3.UP * 0.1
+		player.velocity = Vector3.ZERO
+		player.collision_layer = _scooter_saved_collision_layer
+		player.collision_mask = _scooter_saved_collision_mask
+		player.set_physics_process(true)
+	scooter_to_remove.call("clear_controls")
+	scooter_to_remove.set_physics_process(false)
 	scooter_occupied = false
 	if remove_scooter:
-		city_scooter.queue_free()
+		# Hide and detach immediately; queue_free alone leaves the node visible until frame end.
+		scooter_to_remove.visible = false
+		scooter_to_remove.collision_layer = 0
+		scooter_to_remove.collision_mask = 0
+		if scooter_to_remove.get_parent() != null:
+			scooter_to_remove.get_parent().remove_child(scooter_to_remove)
+		scooter_to_remove.queue_free()
 		city_scooter = null
 	if is_instance_valid(vehicle_interaction_button):
 		vehicle_interaction_button.visible = false
 	if is_instance_valid(scooter_toggle_button):
 		scooter_toggle_button.visible = true
-		scooter_toggle_button.text = "👣" if is_instance_valid(city_scooter) else "🛴"
-		scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
+		scooter_toggle_button.text = "🛴" if remove_scooter or not is_instance_valid(city_scooter) else "👣"
+		scooter_toggle_button.tooltip_text = ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter") if remove_scooter or not is_instance_valid(city_scooter) else ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk")
 	if is_instance_valid(vehicle_summon_button):
 		vehicle_summon_button.visible = true
 
