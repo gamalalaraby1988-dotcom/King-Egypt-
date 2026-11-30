@@ -170,6 +170,8 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 
 	if id == "royal_bank":
 		_install_royal_bank_model(root)
+	elif id == "police_station":
+		_install_police_station_model(root)
 
 
 func _install_royal_bank_model(root: Node3D) -> void:
@@ -192,6 +194,27 @@ func _install_royal_bank_model(root: Node3D) -> void:
 	bank_model.add_to_group("city_world_geometry")
 	bank_model.set_meta("approved_asset_path", "res://assets/models/grand-city-bank.glb")
 	root.add_child(bank_model)
+
+
+func _install_police_station_model(root: Node3D) -> void:
+	# Replace the temporary police-station shell visuals with the uploaded GLB.
+	# Keep the approved footprint, collision shell, entrances, activity anchors,
+	# development registration, and distant LOD proxy unchanged.
+	_hide_royal_bank_procedural_visuals(root)
+	var police_scene := load("res://assets/models/town-police-station.glb") as PackedScene
+	if police_scene == null:
+		push_warning("تعذر تحميل مجسم الشرطة: town-police-station.glb")
+		return
+	var police_model := police_scene.instantiate() as Node3D
+	if police_model == null:
+		push_warning("ملف مجسم الشرطة لا ينتج Node3D صالحاً.")
+		return
+	police_model.name = "PoliceStationGLB"
+	police_model.scale = Vector3.ONE * 0.18
+	police_model.position = Vector3.ZERO
+	police_model.add_to_group("city_world_geometry")
+	police_model.set_meta("approved_asset_path", "res://assets/models/town-police-station.glb")
+	root.add_child(police_model)
 
 
 func _hide_royal_bank_procedural_visuals(node: Node, inside_lod: bool = false) -> void:
