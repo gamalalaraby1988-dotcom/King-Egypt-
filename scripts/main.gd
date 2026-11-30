@@ -383,7 +383,9 @@ func _process(_delta: float) -> void:
 			vehicle_interaction_button.visible = jet_ski_occupied or (near_jet_ski_gate and not vehicle_occupied and not scooter_occupied)
 			vehicle_interaction_button.text = "🚪↗" if jet_ski_occupied else "🏄"
 			vehicle_interaction_button.tooltip_text = "النزول من الجت سكي" if jet_ski_occupied and CityLanguage.get_language() == "ar" else ("Exit jet ski" if jet_ski_occupied else ("ركوب الجت سكي الملكية" if CityLanguage.get_language() == "ar" else "Ride royal jet ski"))
-		if vehicle_occupied:
+		if jet_ski_occupied or near_jet_ski_gate:
+			pass
+		elif vehicle_occupied:
 			_update_online_vehicle_controls()
 		else:
 			_update_online_vehicle_proximity_controls()
@@ -591,7 +593,7 @@ func _create_player_vehicle() -> void:
 	layer.add_child(vehicle_interaction_button)
 
 func _summon_player_vehicle() -> void:
-	if not _is_local_city_interaction_allowed():
+	if not GameModeManager.is_online_ready() and not _is_local_city_interaction_allowed():
 		return
 	if interior_transition_busy or is_instance_valid(interior_root) or vehicle_occupied:
 		return
