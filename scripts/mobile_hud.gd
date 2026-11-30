@@ -6,6 +6,7 @@ extends Control
 
 var player: CharacterBody3D
 var controlled_vehicle: CharacterBody3D = null
+var vehicle_driver_enabled := true
 var joystick_center := Vector2.ZERO
 var joystick_vector := Vector2.ZERO
 var joystick_finger := -1
@@ -36,6 +37,10 @@ func _process(_delta: float) -> void:
 		player.set_mobile_sprint(false)
 		return
 	if is_instance_valid(controlled_vehicle):
+		if not vehicle_driver_enabled:
+			player.set_mobile_move(joystick_vector)
+			player.set_mobile_sprint(false)
+			return
 		player.set_mobile_move(Vector2.ZERO)
 		player.set_mobile_sprint(false)
 		controlled_vehicle.call("set_drive", absf(joystick_vector.y) > 0.16)
