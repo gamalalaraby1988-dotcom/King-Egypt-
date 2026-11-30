@@ -20,7 +20,7 @@ func _physics_process(delta: float) -> void:
 	if input_vector.length() > 1.0:
 		input_vector = input_vector.normalized()
 
-	var forward_input := clampf(-input_vector.y, -1.0, 1.0)
+	var forward_input := clampf(-input_vector.y, 0.0, 1.0)
 	var steering_input := clampf(input_vector.x, -1.0, 1.0)
 	var target_speed := 7.5 if mobile_sprint and forward_input > 0.0 else 5.0
 	var signed_speed := forward_input * target_speed
