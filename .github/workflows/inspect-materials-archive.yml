@@ -31,9 +31,11 @@ jobs:
           echo
           echo "File type summary:"
           find /tmp/materials_extract -type f -print0 | xargs -0 -r file | tee inspection/file_types.txt
-      - name: Upload inspection report
+      - name: Upload extracted materials and report
         uses: actions/upload-artifact@v4
         with:
-          name: MATERIALS-INSPECTION-REPORT
-          path: inspection/
+          name: MATERIALS-EXTRACTED-FILES
+          path: |
+            inspection/
+            /tmp/materials_extract/
           if-no-files-found: error
