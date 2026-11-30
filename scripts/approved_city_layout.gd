@@ -343,11 +343,11 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	var pilaster_y := height * 0.5
 	var pilaster_height := pilaster_mesh.size.y
 	for side in [-1.0, 1.0]:
-		var x := side * (w * 0.5 - 0.95)
+		var x: float = float(side) * (w * 0.5 - 0.95)
 		pilaster_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, pilaster_y, d * 0.5 + 0.205)))
 		pilaster_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, pilaster_y, -d * 0.5 - 0.205)))
 		var side_basis := Basis(Vector3.UP, PI * 0.5)
-		var z := side * (d * 0.5 - 0.95)
+		var z: float = float(side) * (d * 0.5 - 0.95)
 		pilaster_transforms.append(Transform3D(side_basis, Vector3(w * 0.5 + 0.205, pilaster_y, z)))
 		pilaster_transforms.append(Transform3D(side_basis, Vector3(-w * 0.5 - 0.205, pilaster_y, z)))
 	var pilaster_multi := MultiMesh.new()
