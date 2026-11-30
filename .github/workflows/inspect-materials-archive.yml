@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   inspect:
@@ -31,6 +31,45 @@ jobs:
           echo
           echo "File type summary:"
           find /tmp/materials_extract -type f -print0 | xargs -0 -r file | tee inspection/file_types.txt
+      - name: Prepare curated city texture candidates
+        run: |
+          src=/tmp/materials_extract/MATERIALS
+          dst=assets/materials/city_candidates
+          mkdir -p "$dst"
+          cp "$src/Asphalt_A01_100cm.jpg" "$dst/"
+          cp "$src/Concrete_Flooring_H01_2m.jpg" "$dst/"
+          cp "$src/Concrete_Flooring_I01_2m.jpg" "$dst/"
+          cp "$src/Grass_C_200cm.jpg" "$dst/"
+          cp "$src/NEWFACADE.jpg" "$dst/"
+          cp "$src/Soil_B01_200cm.jpg" "$dst/"
+          cp "$src/Tiles_G_200cm.jpg" "$dst/"
+          cp "$src/facade_5.jpg" "$dst/"
+          cp "$src/AM113_072_Washingtonia_filifera.jpg" "$dst/"
+          cat > "$dst/README.md" <<'EOF'
+# City texture candidates
+
+Curated from the original assets/MATERIALS.rar. The archive is preserved unchanged.
+
+- Asphalt_A01_100cm.jpg: road/asphalt surface candidate.
+- Concrete_Flooring_H01_2m.jpg and Concrete_Flooring_I01_2m.jpg: concrete floor/pavement candidates.
+- Tiles_G_200cm.jpg: tiled paving candidate.
+- Grass_C_200cm.jpg and Soil_B01_200cm.jpg: landscaping ground candidates.
+- NEWFACADE.jpg and facade_5.jpg: building facade texture candidates.
+- AM113_072_Washingtonia_filifera.jpg: trunk/bark texture candidate only.
+
+Duplicate copies were omitted. The PNG with a similar Washingtonia filename depicts a broad leaf, not a Washingtonia palm frond, so it was not selected. These are texture candidates only: no 3D models, scene assignments, materials, or gameplay files were changed. Review in Godot before assigning them to production assets.
+EOF
+      - name: Commit curated candidates on isolated branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/materials/city_candidates
+          if git diff --cached --quiet; then
+            echo "No candidate changes to commit."
+          else
+            git commit -m "Add curated city texture candidates from MATERIALS"
+            git push
+          fi
       - name: Upload extracted materials and report
         uses: actions/upload-artifact@v4
         with:
