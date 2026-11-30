@@ -1726,7 +1726,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var paving_mesh := BoxMesh.new()
 			paving_mesh.size = Vector3(1.72, 0.025, maxf(0.1, delta.length() - 0.12))
 			paving.mesh = paving_mesh
-			paving.position = side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.073, 0.0)
+			paving.position = Vector3(side * (width * 0.5 - 1.0), 0.073, 0.0)
 			paving.rotation.y = segment_rotation
 			paving.material_override = _interlock_material()
 			paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1737,7 +1737,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var line_mesh := BoxMesh.new()
 			line_mesh.size = Vector3(0.10, 0.035, maxf(0.1, delta.length() - 0.24))
 			sidewalk_line.mesh = line_mesh
-			sidewalk_line.position = side_axis * (side * 2.0) + Vector3(0.0, 0.22, 0.0)
+			sidewalk_line.position = Vector3(side * 2.0, 0.22, 0.0)
 			sidewalk_line.rotation.y = segment_rotation
 			# Restrained champagne-gold seam visually separates pedestrian paving from the vehicle lane.
 			sidewalk_line.material_override = _mat(Color(0.82, 0.68, 0.42), 0.38)
@@ -1749,7 +1749,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			var curb_mesh := BoxMesh.new()
 			curb_mesh.size = Vector3(0.18, 0.18, maxf(0.1, delta.length() - 0.12))
 			curb.mesh = curb_mesh
-			curb.position = side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
+			curb.position = Vector3(side * (width * 0.5 - 0.09), 0.16, 0.0)
 			curb.rotation.y = segment_rotation
 			curb.material_override = _mat(Color(0.68, 0.62, 0.52), 0.08)
 			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
