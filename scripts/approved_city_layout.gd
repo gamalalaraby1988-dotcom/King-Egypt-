@@ -122,6 +122,7 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 		_box(root, "FrontColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, d * 0.5 + 0.25), accent)
 	_add_building_facade_details(root, footprint, height, accent)
 	_add_egyptian_roofline(root, footprint, height, accent)
+	_add_building_identity_details(root, id, footprint, height, accent)
 	_box(root, "EntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, d * 0.5 + 0.68), SAND)
 	_box(root, "FrontRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), d * 0.5 + 0.12), accent)
 	var sign := Label3D.new()
@@ -154,6 +155,41 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	_add_building_lod_proxy(root, footprint, height, accent)
 
 
+
+
+func _add_building_identity_details(root: Node3D, id: String, footprint: Vector2, height: float, accent: Color) -> void:
+	# Small, low-cost facade signatures distinguish existing districts without
+	# changing any building footprint, entrance, collision, or street position.
+	var w := footprint.x
+	var d := footprint.y
+	if id == "royal_bank" or id == "courthouse" or id == "police_station":
+		# Formal civic buildings: slim vertical gold pilasters and a restrained seal.
+		for side in [-1.0, 1.0]:
+			_box(root, "CivicGoldPilaster", Vector3(0.18, height * 0.68, 0.16), Vector3(side * w * 0.39, height * 0.53, d * 0.5 + 0.24), GOLD)
+		var seal := _box(root, "CivicFacadeSeal", Vector3(1.05, 0.72, 0.12), Vector3(0.0, height - 1.45, d * 0.5 + 0.27), GOLD)
+		seal.material_override = _mat(GOLD, 0.62)
+	elif id == "supermarket" or id == "market" or id == "commercial_services":
+		# Retail shade canopy: a dark fascia with a thin gold lower edge.
+		_box(root, "RetailCanopy", Vector3(w * 0.72, 0.24, 0.82), Vector3(0.0, 3.35, d * 0.5 + 0.46), DARK)
+		_box(root, "RetailCanopyGoldEdge", Vector3(w * 0.72, 0.07, 0.84), Vector3(0.0, 3.20, d * 0.5 + 0.46), GOLD)
+	elif id == "cinema" or id == "royal_theater":
+		# Entertainment frontage: compact marquee kept above the clear doorway.
+		_box(root, "EntertainmentMarquee", Vector3(w * 0.68, 0.82, 0.24), Vector3(0.0, 4.35, d * 0.5 + 0.27), DARK)
+		_box(root, "EntertainmentMarqueeGoldTrim", Vector3(w * 0.72, 0.10, 0.30), Vector3(0.0, 3.91, d * 0.5 + 0.28), GOLD)
+	elif id.begins_with("apartment_palace"):
+		# Residential identity: a pair of subtle gold balcony rails, within the facade line.
+		for side in [-1.0, 1.0]:
+			_box(root, "ApartmentBalconyRail", Vector3(w * 0.30, 0.10, 0.16), Vector3(side * w * 0.27, 5.2, d * 0.5 + 0.18), GOLD)
+	elif id == "desert_lodge":
+		# Desert lodge: sandstone shade pergola, with open sides and no added footprint.
+		_box(root, "DesertLodgeShadeBeam", Vector3(w * 0.78, 0.20, 1.15), Vector3(0.0, height + 0.78, 0.0), SAND)
+		for side in [-1.0, 1.0]:
+			_box(root, "DesertLodgeShadePost", Vector3(0.18, 2.6, 0.18), Vector3(side * w * 0.34, 1.3, d * 0.5 - 0.55), SAND)
+	elif id == "mountain_temple":
+		# Temple identity: paired compact obelisk-like entrance markers.
+		for side in [-1.0, 1.0]:
+			_box(root, "TempleObeliskBase", Vector3(0.72, 0.28, 0.72), Vector3(side * w * 0.38, 0.14, d * 0.5 + 0.58), SAND)
+			_box(root, "TempleObelisk", Vector3(0.34, 2.15, 0.34), Vector3(side * w * 0.38, 1.35, d * 0.5 + 0.58), GOLD)
 
 
 func _add_egyptian_roofline(root: Node3D, footprint: Vector2, height: float, accent: Color) -> void:
