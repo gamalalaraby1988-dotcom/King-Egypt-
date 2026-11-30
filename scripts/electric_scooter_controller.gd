@@ -82,4 +82,6 @@ func _try_step_up(delta: float) -> void:
 		return
 	if landing.get_normal(0).angle_to(Vector3.UP) > deg_to_rad(50.0):
 		return
-	global_position.y += max_step_height
+	var step_height := clampf(max_step_height + landing.get_travel().y, 0.0, max_step_height)
+	if step_height > 0.01:
+		global_position.y += step_height
