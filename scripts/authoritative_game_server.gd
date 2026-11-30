@@ -516,10 +516,11 @@ func _complete_player_authentication(peer_id: int, user_id: String, reservation_
 	body_node.collision_layer = 2
 	body_node.collision_mask = 1
 	body_node.position = SPAWN_POSITION
-	body_node.floor_snap_length = 0.25
+	body_node.floor_snap_length = 0.35
 	var collision := CollisionShape3D.new()
+	collision.position.y = 0.9
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.42
+	capsule.radius = 0.38
 	capsule.height = 1.8
 	collision.shape = capsule
 	body_node.add_child(collision)
