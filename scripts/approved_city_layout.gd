@@ -31,6 +31,7 @@ func _ready() -> void:
 	_build_access_roads_and_parking()
 	_build_public_gardens()
 	_build_pedestrian_green_pockets()
+	_finalize_access_road_curbs()
 	# The old climbable mountain and animal trail are retired; the elevated panorama route is built by main.gd.
 	_build_city_lighting_and_wayfinding()
 	_build_npc_population()
@@ -1744,31 +1745,6 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			sidewalk_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sidewalk_line.add_to_group("city_world_geometry")
 			parent.add_child(sidewalk_line)
-			var curb := MeshInstance3D.new()
-			curb.name = label + ("_RaisedStoneCurb_R" if side > 0.0 else "_RaisedStoneCurb_L")
-			var curb_mesh := BoxMesh.new()
-			curb_mesh.size = Vector3(0.18, 0.18, maxf(0.1, delta.length() - 0.12))
-			curb.mesh = curb_mesh
-			curb.position = side_axis * (side * (width * 0.5 - 0.09)) + Vector3(0.0, 0.16, 0.0)
-			curb.rotation.y = segment_rotation
-			curb.material_override = _mat(Color(0.68, 0.62, 0.52), 0.08)
-			curb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			curb.add_to_group("city_world_geometry")
-			parent.add_child(curb)
-			# Match the raised curb's physical step to its visible 18 cm stone profile.
-			var curb_body := StaticBody3D.new()
-			curb_body.name = curb.name + "Collision"
-			# This body is a child of the already-rotated segment, so keep its
-			# offset in segment-local coordinates (unlike the visual sibling above).
-			curb_body.position = Vector3(side * (width * 0.5 - 0.09), 0.16, 0.0)
-			curb_body.rotation.y = 0.0
-			curb_body.add_to_group("city_world_geometry")
-			var curb_collision := CollisionShape3D.new()
-			var curb_shape := BoxShape3D.new()
-			curb_shape.size = curb_mesh.size
-			curb_collision.shape = curb_shape
-			curb_body.add_child(curb_collision)
-			segment.add_child(curb_body)
 	# Every access path is physically walkable, not only a visible strip.
 	var body := StaticBody3D.new()
 	body.name = label + "WalkCollision"
@@ -1781,6 +1757,115 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	collision.shape = shape
 	body.add_child(collision)
 	parent.add_child(body)
+
+
+func _clip_curb_interval(interval: Vector2, origin: Vector3, axis: Vector3, center: Vector3, basis: Vector3, half_extent: float) -> Vector2:
+	var projection_origin := (origin - center).dot(basis)
+	var projection_rate := axis.dot(basis)
+	if absf(projection_rate) < 0.00001:
+		return interval if absf(projection_origin) <= half_extent else Vector2(1.0, 0.0)
+	var bound_a := (-half_extent - projection_origin) / projection_rate
+	var bound_b := (half_extent - projection_origin) / projection_rate
+	var clipped_start := maxf(interval.x, minf(bound_a, bound_b))
+	var clipped_end := minf(interval.y, maxf(bound_a, bound_b))
+	if clipped_start > clipped_end:
+		return Vector2(1.0, 0.0)
+	return Vector2(clipped_start, clipped_end)
+
+
+func _finalize_access_road_curbs() -> void:
+	# Build curb runs only after every road exists, so T-junctions and crossings
+	# can open the full curb and collision together instead of sealing side roads.
+	var roads: Array[Node] = []
+	for node in get_tree().get_nodes_in_group("city_access_road_segments"):
+		if node is Node3D and node.get_parent() == self and float(node.get_meta("access_road_width_m", 0.0)) >= 6.0:
+			roads.append(node)
+	var curb_material := _mat(Color(0.68, 0.62, 0.52), 0.08)
+	for road in roads:
+		var start: Vector3 = road.get_meta("access_road_start")
+		var finish: Vector3 = road.get_meta("access_road_finish")
+		var delta := finish - start
+		var road_length := delta.length()
+		if road_length <= 0.2:
+			continue
+		var direction := delta / road_length
+		var side_axis := Vector3(direction.z, 0.0, -direction.x)
+		var width := float(road.get_meta("access_road_width_m"))
+		var center := (start + finish) * 0.5
+		var yaw := atan2(delta.x, delta.z)
+		for side in [-1.0, 1.0]:
+			var curb_offset := side * (width * 0.5 - 0.09)
+			var curb_origin := start + side_axis * curb_offset
+			var cuts: Array[Vector2] = []
+			for other in roads:
+				if other == road:
+					continue
+				var other_start: Vector3 = other.get_meta("access_road_start")
+				var other_finish: Vector3 = other.get_meta("access_road_finish")
+				var other_delta := other_finish - other_start
+				var other_length := other_delta.length()
+				if other_length <= 0.2:
+					continue
+				var other_direction := other_delta / other_length
+				var other_side := Vector3(other_direction.z, 0.0, -other_direction.x)
+				var other_center := (other_start + other_finish) * 0.5
+				var interval := Vector2(0.06, road_length - 0.06)
+				interval = _clip_curb_interval(interval, curb_origin, direction, other_center, other_direction, other_length * 0.5)
+				if interval.x <= interval.y:
+					interval = _clip_curb_interval(interval, curb_origin, direction, other_center, other_side, float(other.get_meta("access_road_width_m")) * 0.5)
+				if interval.x <= interval.y:
+					# A small stone-free margin keeps the opening visibly clear at both ends.
+					interval.x = maxf(0.06, interval.x - 0.12)
+					interval.y = minf(road_length - 0.06, interval.y + 0.12)
+					if interval.x < interval.y:
+						cuts.append(interval)
+			var cursor := 0.06
+			var piece_index := 0
+			while not cuts.is_empty():
+				var earliest_index := 0
+				for cut_index in range(1, cuts.size()):
+					if cuts[cut_index].x < cuts[earliest_index].x:
+						earliest_index = cut_index
+				var cut := cuts[earliest_index]
+				cuts.remove_at(earliest_index)
+				if cut.y <= cursor:
+					continue
+				if cut.x > cursor + 0.02:
+					_add_access_road_curb_piece(road, side, piece_index, cursor, cut.x, start, direction, side_axis, curb_offset, yaw, curb_material)
+					piece_index += 1
+				cursor = maxf(cursor, cut.y)
+			if cursor < road_length - 0.06:
+				_add_access_road_curb_piece(road, side, piece_index, cursor, road_length - 0.06, start, direction, side_axis, curb_offset, yaw, curb_material)
+
+
+func _add_access_road_curb_piece(road: Node3D, side: float, piece_index: int, from_distance: float, to_distance: float, start: Vector3, direction: Vector3, side_axis: Vector3, curb_offset: float, yaw: float, material: Material) -> void:
+	var piece_length := to_distance - from_distance
+	if piece_length <= 0.02:
+		return
+	var side_name := "R" if side > 0.0 else "L"
+	var piece_name := str(road.get_meta("access_road_id")) + "_Curb_" + side_name + "_" + str(piece_index)
+	var piece := MeshInstance3D.new()
+	piece.name = piece_name
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.18, 0.18, piece_length)
+	piece.mesh = mesh
+	piece.position = start + direction * ((from_distance + to_distance) * 0.5) + side_axis * curb_offset + Vector3(0.0, 0.16, 0.0)
+	piece.rotation.y = yaw
+	piece.material_override = material
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.add_to_group("city_world_geometry")
+	add_child(piece)
+	var body := StaticBody3D.new()
+	body.name = piece_name + "Collision"
+	body.position = piece.position
+	body.rotation.y = yaw
+	body.add_to_group("city_world_geometry")
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = mesh.size
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
 
 func _build_mountain_route() -> void:
 	# The mountain zone is placed at the far eastern edge, beyond the service-building row.
