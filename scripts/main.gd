@@ -871,8 +871,8 @@ func _exit_player_scooter(remove_scooter: bool = false) -> void:
 	if is_instance_valid(player):
 		player.call("set_mounted_scooter", null)
 		if player.get_parent() == scooter_to_remove:
+			# Keep the rider's exact world transform when dismounting; do not offset to the side.
 			player.reparent(self, true)
-		player.global_position = scooter_to_remove.global_position + scooter_to_remove.global_transform.basis.x.normalized() * 1.35 + Vector3.UP * 0.1
 		player.velocity = Vector3.ZERO
 		player.collision_layer = _scooter_saved_collision_layer
 		player.collision_mask = _scooter_saved_collision_mask
