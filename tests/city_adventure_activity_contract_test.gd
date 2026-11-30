@@ -24,7 +24,7 @@ func _run_city_adventure_contract() -> void:
 		push_error("Adventure entry interaction must remain at the existing adventure_center building.")
 		quit(1)
 		return
-	if not city_layout_source.contains('["adventure_center","مركز المغامرات",Vector3(-150, 0, 75)') or not city_layout_source.contains("half_d - wall_depth * 0.5"):
+	if not city_layout_source.contains('["adventure_center","ADVENTURE CENTER",Vector3(-150, 0, 75)') or not city_layout_source.contains("front_activity_anchor.position = Vector3(0.0, 0.0, half_d + 1.4)") or not city_layout_source.contains("front_activity_anchor.name = \"FrontActivityEntranceAnchor\""):
 		push_error("Adventure hub anchor must line up with the entrance of the existing adventure center.")
 		quit(1)
 		return
