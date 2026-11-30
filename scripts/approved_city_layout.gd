@@ -135,8 +135,9 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	sign.position = Vector3(0, height + 1.0, d * 0.5 + 0.25)
 	sign.font_size = 42
 	sign.pixel_size = 0.009
-	sign.modulate = Color(1.0, 0.9, 0.64)
-	sign.outline_size = 8
+	sign.modulate = Color(1.0, 0.93, 0.72)
+	sign.outline_size = 10
+	sign.outline_modulate = Color(0.035, 0.025, 0.018, 0.96)
 	root.add_child(sign)
 	if id == "royal_palace":
 		var interaction_script := load("res://scripts/building_interaction.gd") as Script
@@ -2214,17 +2215,18 @@ func _build_city_lighting_and_wayfinding() -> void:
 		sign.name = str(spec[0])
 		sign.position = spec[1]
 		add_child(sign)
-		_box(sign, "SignBoard", Vector3(4.6, 1.0, 0.18), Vector3(0, 2.8, 0), DARK)
-		var sign_trim := _box(sign, "SignTopTrim", Vector3(4.8, 0.12, 0.22), Vector3(0, 3.35, 0), GOLD)
+		_box(sign, "SignBoard", Vector3(7.4, 1.0, 0.18), Vector3(0, 2.8, 0), DARK)
+		var sign_trim := _box(sign, "SignTopTrim", Vector3(7.6, 0.12, 0.22), Vector3(0, 3.35, 0), GOLD)
 		sign_trim.material_override = sign_gold_material
 		var label := Label3D.new()
 		label.name = "DistrictLabel"
 		label.text = str(spec[2])
 		label.position = Vector3(0, 2.8, -0.13)
-		label.font_size = 30
-		label.pixel_size = 0.012
-		label.modulate = Color(1.0, 0.9, 0.64)
-		label.outline_size = 6
+		label.font_size = 28
+		label.pixel_size = 0.010
+		label.modulate = Color(1.0, 0.93, 0.72)
+		label.outline_size = 8
+		label.outline_modulate = Color(0.025, 0.018, 0.012, 0.98)
 		sign.add_child(label)
 
 
