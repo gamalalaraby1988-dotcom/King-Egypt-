@@ -17,7 +17,7 @@ func _initialize() -> void:
 		failures.append("The police station must instantiate the uploaded approved GLB.")
 	if not development_source.contains('ring.name = "DevelopmentGroundCircle"'):
 		failures.append("Development interactions must use the flat ground-circle marker.")
-	if not development_source.contains("const SEGMENTS := 64") or not development_source.contains("const INNER_RADIUS := 0.91"):
+	if not development_source.contains("const SEGMENTS := 64") or not development_source.contains("const INNER_RADIUS := 1.95"):
 		failures.append("The ground circle must retain its segmented annulus with a transparent center.")
 	if not development_source.contains("marker_front_distance := footprint.y * 0.5 + 2.0"):
 		failures.append("Development circles must be positioned in front of each building entrance.")
@@ -26,7 +26,7 @@ func _initialize() -> void:
 	var circle_start := development_source.find("func _create_ground_marker")
 	var circle_end := development_source.find("func open_for_building", circle_start)
 	var circle_source := development_source.substr(circle_start, circle_end - circle_start) if circle_start >= 0 and circle_end > circle_start else ""
-	if not circle_source.contains("surface.begin(Mesh.PRIMITIVE_TRIANGLES)") or not circle_source.contains("const OUTER_RADIUS := 1.0"):
+	if not circle_source.contains("surface.begin(Mesh.PRIMITIVE_TRIANGLES)") or not circle_source.contains("const OUTER_RADIUS := 2.2"):
 		failures.append("The development marker must be a flat triangular annulus with the approved outer radius.")
 	if not circle_source.contains("ring.position.y = 0.018") or not circle_source.contains("material.emission_energy_multiplier = 1.15"):
 		failures.append("The ground circle must retain its subtle lift and gold emissive finish.")
