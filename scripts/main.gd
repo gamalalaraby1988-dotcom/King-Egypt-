@@ -1482,8 +1482,8 @@ func _create_royal_palace_interior(root: Node3D) -> void:
 	_create_box(root, "PalaceFrontLeft", Vector3(12, 6.5, 0.4), Vector3(-11, 3.25, 15), Color(0.78, 0.70, 0.56), true)
 	_create_box(root, "PalaceFrontRight", Vector3(12, 6.5, 0.4), Vector3(11, 3.25, 15), Color(0.78, 0.70, 0.56), true)
 	_create_box(root, "PalaceEntranceLintel", Vector3(10, 1.0, 0.45), Vector3(0, 5.9, 15), Color(0.86, 0.67, 0.30), true)
-	_create_box(root, "PalaceLobbyFloor", Vector3(13, 0.18, 9), Vector3(0, 0.22, 0), Color(0.83, 0.75, 0.61), true)
-	_create_box(root, "PalaceLobbyGoldInlay", Vector3(9, 0.07, 6), Vector3(0, 0.35, 0), Color(0.86, 0.67, 0.30))
+	_create_box(root, "PalaceLobbyFloor", Vector3(13, 0.18, 9), Vector3(0, 0.09, 0), Color(0.83, 0.75, 0.61))
+	_create_box(root, "PalaceLobbyGoldInlay", Vector3(9, 0.07, 6), Vector3(0, 0.215, 0), Color(0.86, 0.67, 0.30))
 	var lobby_title := Label3D.new()
 	lobby_title.name = "PalaceLobbyTitle"
 	lobby_title.text = "الردهة الملكية"
@@ -1557,7 +1557,7 @@ func _create_palace_room_shell(root: Node3D, room_id: String, center: Vector3, d
 	var depth := 8.0
 	var height := 5.2
 	var wall_color := Color(0.76,0.68,0.54)
-	_create_box(root, room_id + "Floor", Vector3(width,0.3,depth), center, room_color.lightened(0.32), true)
+	_create_box(root, room_id + "Floor", Vector3(width,0.3,depth), center + Vector3(0,0.025,0), room_color.lightened(0.32), true)
 	_create_box(root, room_id + "LeftWall", Vector3(0.3,height,depth), center + Vector3(-width*0.5,height*0.5,0), wall_color, true)
 	_create_box(root, room_id + "RightWall", Vector3(0.3,height,depth), center + Vector3(width*0.5,height*0.5,0), wall_color, true)
 	var door_width := 2.8
