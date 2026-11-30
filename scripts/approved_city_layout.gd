@@ -1207,8 +1207,13 @@ func _build_royal_square_landscaping() -> void:
 	for x in [-19.0, 19.0]:
 		_box(self, "RoyalSquarePlanter", Vector3(2.2, 0.45, 2.2), Vector3(x, 0.23, -42), SAND)
 	# Low golden edge markers frame the gathering space without blocking entrances.
+	var marker_gold := _mat(Color(0.88, 0.65, 0.30), 0.66)
+	marker_gold.emission_enabled = true
+	marker_gold.emission = Color(0.38, 0.19, 0.055)
+	marker_gold.emission_energy_multiplier = 0.22
 	for x in [-20.0, -10.0, 10.0, 20.0]:
-		_box(self, "RoyalSquareEdgeMarker", Vector3(0.35, 0.65, 0.35), Vector3(x, 0.34, -27.5), GOLD)
+		var marker := _box(self, "RoyalSquareEdgeMarker", Vector3(0.35, 0.65, 0.35), Vector3(x, 0.34, -27.5), GOLD)
+		marker.material_override = marker_gold
 
 func _build_waterfront_landscaping() -> void:
 	for x in range(-60, 61, 20):
@@ -2289,7 +2294,11 @@ func _build_royal_square_mosaic_mural() -> void:
 	tiles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mural.add_child(tiles)
 
-	# Slim inlaid edges sit flush with the wall and visually finish the mosaic.
+	# Slim, softly emissive inlays sit flush with the wall and finish all four mosaic edges.
+	var mosaic_gold := _mat(gold, 0.62)
+	mosaic_gold.emission_enabled = true
+	mosaic_gold.emission = Color(0.46, 0.23, 0.055)
+	mosaic_gold.emission_energy_multiplier = 0.28
 	for side in [-1.0, 1.0]:
 		var edge := MeshInstance3D.new()
 		edge.name = "MosaicGoldSideInlay"
@@ -2297,7 +2306,18 @@ func _build_royal_square_mosaic_mural() -> void:
 		edge_mesh.size = Vector3(0.055, 3.22, 0.045)
 		edge.mesh = edge_mesh
 		edge.position = Vector3(side * 2.84, 0.0, 0.0)
-		edge.material_override = _mat(gold, 0.58)
+		edge.material_override = mosaic_gold
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mural.add_child(edge)
+	for side in [-1.0, 1.0]:
+		var edge := MeshInstance3D.new()
+		edge.name = "MosaicGoldHorizontalInlay"
+		var edge_mesh := BoxMesh.new()
+		edge_mesh.size = Vector3(5.72, 0.055, 0.045)
+		edge.mesh = edge_mesh
+		edge.position = Vector3(0.0, side * 1.61, 0.0)
+		edge.material_override = mosaic_gold
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mural.add_child(edge)
 
 func _interlock_material() -> ShaderMaterial:
