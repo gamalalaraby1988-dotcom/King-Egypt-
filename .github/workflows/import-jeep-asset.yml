@@ -24,11 +24,15 @@ jobs:
           run-id: 46536167616
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: /tmp/city-assets
-      - name: Add Jeep Compass model without modifying other assets
+      - name: Extract packaged GLB files
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE="$(find /tmp/city-assets -type f -name 'JEEP_COMPASS_2021_GODOT_01.glb' -print -quit)"
+          ARCHIVE="$(find /tmp/city-assets -type f -name 'CITY_BUILDINGS_TREES_EXTRACTED.zip' -print -quit)"
+          test -n "$ARCHIVE"
+          mkdir -p /tmp/city-extracted
+          unzip -q "$ARCHIVE" -d /tmp/city-extracted
+          SOURCE="$(find /tmp/city-extracted -type f -name 'JEEP_COMPASS_2021_GODOT_01.glb' -print -quit)"
           test -n "$SOURCE"
           mkdir -p assets/models
           cp "$SOURCE" assets/models/jeep-compass-2021.glb
