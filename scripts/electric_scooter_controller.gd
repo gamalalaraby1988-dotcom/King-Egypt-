@@ -25,9 +25,10 @@ func _physics_process(delta: float) -> void:
 	var target_speed := 7.5 if mobile_sprint and forward_input > 0.0 else 5.0
 	var signed_speed := forward_input * target_speed
 
-	if absf(forward_input) > 0.08 and absf(steering_input) > 0.08:
-		var reverse_steer := -1.0 if forward_input < 0.0 else 1.0
-		rotation.y -= steering_input * steering_speed * reverse_steer * delta
+	# Continuous steering: holding left/right keeps rotating the heading,
+	# allowing a complete 360-degree turn while the scooter moves forward.
+	if forward_input > 0.08 and absf(steering_input) > 0.08:
+		rotate_y(-steering_input * steering_speed * delta)
 
 	var forward := -global_transform.basis.z
 	var desired := forward * signed_speed
