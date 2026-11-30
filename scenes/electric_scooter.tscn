@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/electric_scooter_controller.gd" id="1_controller"]
 
@@ -24,6 +24,10 @@ bottom_radius = 0.24
 height = 0.12
 radial_segments = 20
 
+[sub_resource type="CylinderShape3D" id="WheelCollision"]
+radius = 0.24
+height = 0.12
+
 [node name="ElectricScooter" type="CharacterBody3D"]
 collision_layer = 4
 collision_mask = 1
@@ -44,6 +48,16 @@ position = Vector3(0, 0.405, 0)
 mesh = SubResource("DeckMesh")
 scale = Vector3(1.015, 0.12, 1.015)
 material_override = SubResource("GoldTrim")
+
+[node name="RearWheelCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.24, 0.57)
+rotation = Vector3(0, 0, 1.5708)
+shape = SubResource("WheelCollision")
+
+[node name="FrontWheelCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.24, -0.57)
+rotation = Vector3(0, 0, 1.5708)
+shape = SubResource("WheelCollision")
 
 [node name="RearWheel" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.24, 0.57)
