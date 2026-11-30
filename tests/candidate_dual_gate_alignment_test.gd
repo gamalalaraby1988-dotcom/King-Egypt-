@@ -12,6 +12,8 @@ const ACCESS_SURFACE := "interlock_pavers"
 const SIDEWALK_WIDTH := 2.0
 const SIDEWALK_SURFACE := "interlock_pavers"
 const SIDEWALK_EDGE := "raised_stone_curb"
+const VIEWING_PLATFORM_SURFACE := "interlock_pavers"
+const VIEWING_PLATFORM_BORDER := "gold_stone_inlay"
 const PAVER_MODULE_M := 0.4
 const INNER_RING := 215.0
 const OUTER_RING := 255.0
@@ -64,6 +66,8 @@ func _check_candidate(degrees: float) -> void:
 	_expect(SIDEWALK_WIDTH >= 1.5 and SIDEWALK_WIDTH <= 3.0, "Candidate %d interlock sidewalk remains comfortably walkable" % int(degrees))
 	_expect(SIDEWALK_SURFACE == ACCESS_SURFACE, "Candidate %d sidewalk uses the same approved interlock paving family" % int(degrees))
 	_expect(SIDEWALK_EDGE == "raised_stone_curb", "Candidate %d sidewalk has a raised stone curb edge" % int(degrees))
+	_expect(VIEWING_PLATFORM_SURFACE == ACCESS_SURFACE, "Candidate %d viewing platform uses matching interlock paving" % int(degrees))
+	_expect(VIEWING_PLATFORM_BORDER == "gold_stone_inlay", "Candidate %d viewing platform has a restrained gold stone border" % int(degrees))
 	_expect(PAVER_MODULE_M >= 0.2 and PAVER_MODULE_M <= 0.6, "Candidate %d interlock paver module remains within the approved visual scale" % int(degrees))
 
 	var front_gate := center + radial * (PLOT_DEPTH * 0.5 + GATE_OFFSET)
@@ -75,8 +79,8 @@ func _check_candidate(degrees: float) -> void:
 
 	# The existing generic building helper derives each doorway as 18% of width.
 	var default_door_width := maxf(1.5, PLOT_WIDTH * 0.18)
-	print("DUAL_GATE_SITE angle=%d center=(%.2f,%.2f) yaw=%.1f front=OUTER rear=INNER approach_width=%.1fm surface=%s paver_module=%.2fm sidewalk_width=%.1fm sidewalk_surface=%s edge=%s inner_approach=%.2fm outer_approach=%.2fm default_door_clear_width=%.2fm" % [
-		int(degrees), center.x, center.y, degrees, ACCESS_WIDTH, ACCESS_SURFACE, PAVER_MODULE_M, SIDEWALK_WIDTH, SIDEWALK_SURFACE, SIDEWALK_EDGE, inner_gap, outer_gap, default_door_width
+	print("DUAL_GATE_SITE angle=%d center=(%.2f,%.2f) yaw=%.1f front=OUTER rear=INNER approach_width=%.1fm surface=%s paver_module=%.2fm sidewalk_width=%.1fm sidewalk_surface=%s edge=%s viewing_platform=%s border=%s inner_approach=%.2fm outer_approach=%.2fm default_door_clear_width=%.2fm" % [
+		int(degrees), center.x, center.y, degrees, ACCESS_WIDTH, ACCESS_SURFACE, PAVER_MODULE_M, SIDEWALK_WIDTH, SIDEWALK_SURFACE, SIDEWALK_EDGE, VIEWING_PLATFORM_SURFACE, VIEWING_PLATFORM_BORDER, inner_gap, outer_gap, default_door_width
 	])
 	_expect(default_door_width < ACCESS_WIDTH, "Candidate %d exposes the doorway narrower than its 8m approach for design review" % int(degrees))
 
