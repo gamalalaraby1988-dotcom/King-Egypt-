@@ -168,6 +168,40 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 			root.add_child(entrance)
 	_add_building_lod_proxy(root, footprint, height, accent)
 
+	if id == "royal_bank":
+		_install_royal_bank_model(root)
+
+
+func _install_royal_bank_model(root: Node3D) -> void:
+	# Replace only the temporary bank visuals. Keep the approved collision shell,
+	# entrances, interaction anchors, and distant LOD proxy intact.
+	_hide_royal_bank_procedural_visuals(root)
+	var bank_scene := load("res://assets/models/grand-city-bank.glb") as PackedScene
+	if bank_scene == null:
+		push_warning("تعذر تحميل مجسم البنك الملكي: grand-city-bank.glb")
+		return
+	var bank_model := bank_scene.instantiate() as Node3D
+	if bank_model == null:
+		push_warning("ملف مجسم البنك لا ينتج Node3D صالحاً.")
+		return
+	bank_model.name = "RoyalBankGLB"
+	bank_model.scale = Vector3.ONE * 0.18
+	# Center the measured 91.4 x 47.3 x 89 source bounds in the approved
+	# 18 x 16 m plot and align its lowest point with the city ground.
+	bank_model.position = Vector3(-0.144, 1.044, 4.77)
+	bank_model.add_to_group("city_world_geometry")
+	bank_model.set_meta("approved_asset_path", "res://assets/models/grand-city-bank.glb")
+	root.add_child(bank_model)
+
+
+func _hide_royal_bank_procedural_visuals(node: Node, inside_lod: bool = false) -> void:
+	var keep_lod := inside_lod or node.name == "BuildingLODProxy"
+	if node is GeometryInstance3D and not keep_lod:
+		(node as GeometryInstance3D).visible = false
+	for child in node.get_children():
+		_hide_royal_bank_procedural_visuals(child, keep_lod)
+
+
 
 
 
