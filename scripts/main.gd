@@ -1756,6 +1756,33 @@ func _create_ground() -> void:
 	_create_box(self, "Ground_Center_Mid", Vector3(220, 1, 242), Vector3(0, -0.55, 199), ground_color, true)
 	# Keep this slab aligned with the adjoining center slabs to prevent sky gaps in the aerial layout.
 	_create_box(self, "Ground_North_Beach", Vector3(540, 1, 180), Vector3(0, -0.55, -430), ground_color, true)
+	_apply_desert_ground_finish()
+
+
+func _apply_desert_ground_finish() -> void:
+	# One shared procedural material adds restrained sandy variation without extra meshes.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_disabled;
+void fragment() {
+	vec2 p = UV * vec2(180.0, 180.0);
+	float broad = sin(p.x * 0.071 + sin(p.y * 0.043)) * sin(p.y * 0.059);
+	float fine = sin(p.x * 0.71 + p.y * 0.37) * sin(p.y * 0.63 - p.x * 0.29);
+	float grain = broad * 0.018 + fine * 0.006;
+	vec3 base = vec3(0.36, 0. thirty, 0.205);
+	ALBEDO = clamp(base + vec3(grain, grain * 0.82, grain * 0.52), vec3(0.0), vec3(1.0));
+	ROUGHNESS = 1.0;
+}
+"""
+	# Keep the palette earthy and subdued; the material is shared by all existing ground slabs.
+	shader.code = shader.code.replace("0. thirty", "0.30")
+	var terrain_material := ShaderMaterial.new()
+	terrain_material.shader = shader
+	for ground_name in ["Ground_West", "Ground_East", "Ground_Center_North", "Ground_Center_South", "Ground_Center_Mid", "Ground_North_Beach"]:
+		var ground := get_node_or_null(ground_name) as MeshInstance3D
+		if ground != null:
+			ground.material_override = terrain_material
 
 func _create_city() -> void:
 	# المباني المرئية تُنشأ من قائمة المدينة المعتمدة في ApprovedCityLayout.
