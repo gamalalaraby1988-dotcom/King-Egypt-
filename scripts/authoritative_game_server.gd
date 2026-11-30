@@ -1005,7 +1005,30 @@ func request_shared_vehicle_spawn_rpc(vehicle_id: Variant) -> void:
 	if absf(spawn_position.x) > 155.0 or spawn_position.z < -340.0 or spawn_position.z > 180.0 or spawn_position.y < -1.0 or spawn_position.y > 20.0:
 		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", "", "موقع استدعاء السيارة خارج حدود المدينة الآمنة.")
 		return
+	var vehicle_node := SHARED_VEHICLE_SCENE.instantiate() as CharacterBody3D
+	if not is_instance_valid(vehicle_node):
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", "", "تعذر إنشاء المركبة على الخادم.")
+		return
+	var world_root := get_tree().current_scene
+	if not is_instance_valid(world_root):
+		vehicle_node.free()
+		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", "", "عالم المدينة غير جاهز على الخادم.")
+		return
+	vehicle_node.name = "SharedVehicle_%d" % peer_id
+	world_root.add_child(vehicle_node)
+	vehicle_node.global_position = spawn_position
+	vehicle_node.rotation.y = body.rotation.y
+	var vehicle_hud := vehicle_node.get_node_or_null("VehicleHUDLayer")
+	if is_instance_valid(vehicle_hud):
+		vehicle_hud.visible = false
+		vehicle_hud.process_mode = Node.PROCESS_MODE_DISABLED
+	var vehicle_camera := vehicle_node.get_node_or_null("VehicleCameraPivot")
+	if is_instance_valid(vehicle_camera):
+		vehicle_camera.process_mode = Node.PROCESS_MODE_DISABLED
+	vehicle_node.set("drive_pressed", false)
+	vehicle_node.set("brake_pressed", true)
 	var vehicle_record := {
+		"node": vehicle_node,
 		"vehicle_key": vehicle_key,
 		"vehicle_id": safe_id,
 		"owner_peer_id": peer_id,
@@ -1015,6 +1038,10 @@ func request_shared_vehicle_spawn_rpc(vehicle_id: Variant) -> void:
 		"rotation_y": body.rotation.y,
 		"velocity": Vector3.ZERO,
 		"seats": {"driver": peer_id},
+		"drive_last_sequence": -1,
+		"drive_last_input_usec": 0,
+		"drive_window_start_usec": Time.get_ticks_usec(),
+		"drive_window_count": 0,
 		"created_at_usec": Time.get_ticks_usec()
 	}
 	_shared_vehicles[vehicle_key] = vehicle_record
