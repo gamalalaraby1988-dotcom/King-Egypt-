@@ -766,7 +766,6 @@ func _update_interaction_hud() -> void:
 	var player_is_busy: bool = is_instance_valid(player) and (bool(player.get("sitting")) or bool(player.get("animal_riding")))
 	var city_root := get_tree().current_scene
 	var nearby_vehicle: Node3D = city_root.get("city_vehicle") as Node3D if is_instance_valid(city_root) else null
-	var nearby_scooter: Node3D = city_root.get("city_scooter") as Node3D if is_instance_valid(city_root) else null
 	var vehicle_in_range := not GameModeManager.is_online_ready() and not player_is_busy and is_instance_valid(nearby_vehicle) and is_instance_valid(player) and player.global_position.distance_to(nearby_vehicle.global_position) <= 5.0
 	# The scooter has its own dedicated summon/dismount control; do not advertise it as a hand-button interaction.
 	var has_interaction: bool = (is_instance_valid(nearest_interactable) or vehicle_in_range) and not player_is_busy
