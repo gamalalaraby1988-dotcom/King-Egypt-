@@ -2646,8 +2646,17 @@ func _on_player_server_authenticated(success: bool, message: String) -> void:
 	else:
 		GameModeManager.disconnect_online()
 
+func _clear_shared_vehicle_views() -> void:
+	for view_variant in _shared_vehicle_views.values():
+		var view := view_variant as Node3D
+		if is_instance_valid(view):
+			view.queue_free()
+	_shared_vehicle_views.clear()
+
+
 func _on_mode_disconnected() -> void:
 	_clear_remote_player_views()
+	_clear_shared_vehicle_views()
 	if jet_ski_occupied:
 		_exit_player_jet_ski()
 	_release_pending_city_reservation()
