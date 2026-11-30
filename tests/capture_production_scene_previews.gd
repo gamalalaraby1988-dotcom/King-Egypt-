@@ -118,6 +118,18 @@ func _capture_previews() -> void:
 		quit(1)
 		return
 
+	# Capture a closer oblique aerial of the actual central city so building facades,
+	# the three circular roads, and the royal center can be inspected at useful scale.
+	var close_city_aerial_ok := await _capture_view(
+		"central_city_close_aerial_preview.png",
+		Vector3(0.0, 560.0, 100.0),
+		Vector3(0.0, 0.0, -55.0),
+		55.0
+	)
+	if not close_city_aerial_ok:
+		quit(1)
+		return
+
 	var southern_district_ok := await _capture_view(
 		"southern_desert_district_aerial_preview.png",
 		Vector3(0.0, 170.0, 610.0),
