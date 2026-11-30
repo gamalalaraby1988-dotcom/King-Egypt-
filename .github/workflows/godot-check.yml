@@ -115,6 +115,22 @@ jobs:
           fi
           grep -q 'CANDIDATE_ACCESS_SCREEN_RESULT diagnostic_only=true' "$LOG"
 
+      - name: Screen candidate 3D collision shapes (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-3d-collisions.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_3d_collision_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate 3D collision-shape diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_3D_COLLISION_RESULT diagnostic_only=true' "$LOG"
+
       - name: Run employment centre dual-gate activity test
         shell: bash
         run: |
