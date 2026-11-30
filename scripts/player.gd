@@ -333,12 +333,12 @@ func _update_avatar_animation(state: String, speed: float) -> void:
 func set_mobile_move(value: Vector2) -> void:
 	mobile_move = value
 	if is_instance_valid(mounted_scooter):
-		mounted_scooter.call("set_throttle", value.y < -0.16)
-		mounted_scooter.call("set_brake", value.y > 0.16)
-		mounted_scooter.call("set_steering", value.x)
+		mounted_scooter.call("set_mobile_move", value)
 
 func set_mobile_sprint(value: bool) -> void:
 	mobile_sprint = false if is_instance_valid(mounted_scooter) else value
+	if is_instance_valid(mounted_scooter):
+		mounted_scooter.call("set_mobile_sprint", value)
 
 func set_mounted_scooter(scooter: CharacterBody3D) -> void:
 	mounted_scooter = scooter
