@@ -569,7 +569,7 @@ func _build_open_fuel_station() -> void:
 func _build_nile_waterfront() -> void:
 	# The former enclosed marina basin is replaced by open sea. main.gd removes
 	# the matching terrain footprint so there is no hidden walkable floor.
-	var water := _box(self, "RoyalOpenSea", Vector3(440.0, 0.18, 280.0), Vector3(0.0, -0.12, -660.0), Color(0.025, 0.24, 0.34))
+	var water := _box(self, "RoyalOpenSea", Vector3(540.0, 0.18, 280.0), Vector3(0.0, -0.12, -660.0), Color(0.025, 0.24, 0.34))
 	var water_material := _mat(Color(0.035, 0.34, 0.48), 0.22)
 	water_material.roughness = 0.12
 	water_material.metallic = 0.28
@@ -597,9 +597,9 @@ func _build_nile_waterfront() -> void:
 	# A restrained pale shoreline accent makes the water/beach boundary readable.
 	var shore_material := _mat(Color(0.72, 0.66, 0.51))
 	shore_material.roughness = 0.94
-	_box(self, "RoyalBeachShoreline", Vector3(440.0, 0.06, 0.42), Vector3(0.0, 0.015, -520.0), Color(0.72, 0.66, 0.51)).material_override = shore_material
+	_box(self, "RoyalBeachShoreline", Vector3(540.0, 0.06, 0.42), Vector3(0.0, 0.015, -520.0), Color(0.72, 0.66, 0.51)).material_override = shore_material
 	# A continuous promenade forms the northern edge of the open-water beach.
-	_box(self, "WaterfrontPromenade", Vector3(440.0, 0.28, 3.0), Vector3(0.0, 0.02, -505.0), SAND)
+	_box(self, "WaterfrontPromenade", Vector3(540.0, 0.28, 3.0), Vector3(0.0, 0.02, -505.0), SAND)
 	for x in [-180.0, -120.0, -60.0, 60.0, 120.0, 180.0]:
 		_box(self, "PromenadeLamp", Vector3(0.18, 3.0, 0.18), Vector3(x, 1.5, -508.0), GOLD)
 		_box(self, "PromenadeLampHead", Vector3(0.8, 0.18, 0.8), Vector3(x, 3.0, -508.0), GOLD)
