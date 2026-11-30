@@ -1324,6 +1324,11 @@ func enter_building_interior(building: Node3D, actor: Node3D) -> void:
 		interior_transition_busy = false
 		interior_player = null
 		_hide_interior_loading()
+		if is_instance_valid(body):
+			if is_instance_valid(vehicle_summon_button):
+				vehicle_summon_button.visible = true
+			if is_instance_valid(scooter_toggle_button):
+				scooter_toggle_button.visible = true
 		return
 	_set_city_world_hidden(true)
 	_create_building_interior(str(building.get("building_title")))
