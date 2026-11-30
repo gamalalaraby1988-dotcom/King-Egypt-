@@ -1169,9 +1169,18 @@ func request_shared_vehicle_leave_rpc() -> void:
 			seats.erase(occupied_seat_variant)
 	vehicle["seats"] = seats
 	_shared_vehicles[key] = vehicle
+	var body := session.get("body") as CharacterBody3D
+	var vehicle_node := vehicle.get("node") as CharacterBody3D
+	if is_instance_valid(body) and is_instance_valid(vehicle_node):
+		var side := vehicle_node.global_transform.basis.x.normalized()
+		body.global_position = vehicle_node.global_position + side * 2.2 + Vector3.UP * 0.15
+		body.velocity = Vector3.ZERO
+		body.reset_physics_interpolation()
 	session["shared_vehicle_key"] = ""
 	session["shared_vehicle_seat"] = ""
 	session["is_sitting"] = false
+	session["direction"] = Vector3.ZERO
+	session["sprint"] = false
 	session["last_input_usec"] = Time.get_ticks_usec()
 	_sessions[peer_id] = session
 	rpc_id(peer_id, "receive_shared_vehicle_request_result", true, "leave", key, "تم تحرير المقعد.")
