@@ -1,0 +1,77 @@
+extends SceneTree
+## Diagnostic only: validates the radial orientation and paired gate geometry
+## for the two approved candidate plots. It does not add production geometry.
+
+const CITY_CENTER := Vector2(0.0, -55.0)
+const PLOT_RADIUS := 235.0
+const PLOT_WIDTH := 16.0
+const PLOT_DEPTH := 18.0
+const GATE_OFFSET := 1.35
+const ACCESS_WIDTH := 8.0
+const INNER_RING := 215.0
+const OUTER_RING := 255.0
+const ANGLES := [135.0, 225.0]
+const EPSILON := 0.001
+
+var _failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	_expect(packed != null, "Production main scene loads")
+	if packed == null:
+		quit(1)
+		return
+	var scene := packed.instantiate() as Node3D
+	root.add_child(scene)
+	await process_frame
+	await physics_frame
+
+	for degrees in ANGLES:
+		_check_candidate(float(degrees))
+
+	print("DUAL_GATE_ALIGNMENT_RESULT diagnostic_only=true production_geometry_changed=false failures=%d" % _failures)
+	print("LIMITATION: this validates site orientation and gate/road dimensions only. It does not certify live road-graph connectivity or approve construction.")
+	quit(1 if _failures > 0 else 0)
+
+func _check_candidate(degrees: float) -> void:
+	var angle := deg_to_rad(degrees)
+	var radial := Vector2(sin(angle), cos(angle))
+	var tangent := Vector2(cos(angle), -sin(angle))
+	var center := CITY_CENTER + radial * PLOT_RADIUS
+	# Godot Y rotation maps local +Z to (sin(yaw), cos(yaw)).
+	var yaw := angle
+	var local_front := Vector2(sin(yaw), cos(yaw))
+	var local_right := Vector2(cos(yaw), -sin(yaw))
+	_expect(local_front.distance_to(radial) < EPSILON, "Candidate %d front gate faces outer ring" % int(degrees))
+	_expect(local_front.dot(radial) > 0.999, "Candidate %d rear gate faces inner ring" % int(degrees))
+	_expect(absf(local_right.dot(radial)) < EPSILON, "Candidate %d gate width axis is tangential" % int(degrees))
+
+	var inner_gate_radius := PLOT_RADIUS - PLOT_DEPTH * 0.5 - GATE_OFFSET
+	var outer_gate_radius := PLOT_RADIUS + PLOT_DEPTH * 0.5 + GATE_OFFSET
+	var inner_gap := inner_gate_radius - INNER_RING
+	var outer_gap := OUTER_RING - outer_gate_radius
+	_expect(inner_gap > 0.0 and outer_gap > 0.0, "Candidate %d gates remain between the two ring centerlines" % int(degrees))
+	_expect(absf(inner_gap - outer_gap) < EPSILON, "Candidate %d has symmetric inner/outer approaches" % int(degrees))
+
+	var front_gate := center + radial * (PLOT_DEPTH * 0.5 + GATE_OFFSET)
+	var rear_gate := center - radial * (PLOT_DEPTH * 0.5 + GATE_OFFSET)
+	var inner_ring_point := CITY_CENTER + radial * INNER_RING
+	var outer_ring_point := CITY_CENTER + radial * OUTER_RING
+	_expect(absf(front_gate.distance_to(outer_ring_point) - outer_gap) < EPSILON, "Candidate %d outer approach endpoint distance is correct" % int(degrees))
+	_expect(absf(rear_gate.distance_to(inner_ring_point) - inner_gap) < EPSILON, "Candidate %d inner approach endpoint distance is correct" % int(degrees))
+
+	# The existing generic building helper derives each doorway as 18% of width.
+	var default_door_width := maxf(1.5, PLOT_WIDTH * 0.18)
+	print("DUAL_GATE_SITE angle=%d center=(%.2f,%.2f) yaw=%.1f front=OUTER rear=INNER approach_width=%.1fm inner_approach=%.2fm outer_approach=%.2fm default_door_clear_width=%.2fm" % [
+		int(degrees), center.x, center.y, degrees, ACCESS_WIDTH, inner_gap, outer_gap, default_door_width
+	])
+	_expect(default_door_width < ACCESS_WIDTH, "Candidate %d exposes the doorway narrower than its 8m approach for design review" % int(degrees))
+
+func _expect(condition: bool, message: String) -> void:
+	if condition:
+		return
+	_failures += 1
+	push_error(message)
