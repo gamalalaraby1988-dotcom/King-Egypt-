@@ -220,6 +220,22 @@ func _build_royal_panorama_plaza(center: Vector3) -> void:
 	deck.add_to_group("city_world_geometry")
 	add_child(deck)
 
+	# Thin procedural interlock surface: one draw call, no individual tile nodes.
+	# It sits on the existing deck and reuses its collision, keeping Android cost low.
+	var paver_overlay := MeshInstance3D.new()
+	paver_overlay.name = "RoyalPanoramaInterlockPaving"
+	var paver_mesh := CylinderMesh.new()
+	paver_mesh.top_radius = 30.55
+	paver_mesh.bottom_radius = 30.55
+	paver_mesh.height = 0.025
+	paver_mesh.radial_segments = 64
+	paver_overlay.mesh = paver_mesh
+	paver_overlay.position = center + Vector3(0.0, 0.285, 0.0)
+	paver_overlay.material_override = _royal_interlock_material()
+	paver_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	paver_overlay.add_to_group("city_world_geometry")
+	add_child(paver_overlay)
+
 	var body := StaticBody3D.new()
 	body.name = "RoyalPanoramaPlazaCollision"
 	body.position = deck.position
@@ -304,3 +320,29 @@ func _build_royal_panorama_plaza(center: Vector3) -> void:
 		pillar.material_override = _material(GOLD, 0.76, 0.3)
 		pillar.add_to_group("city_world_geometry")
 		add_child(pillar)
+
+func _royal_interlock_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+uniform vec3 paver_a : source_color = vec3(0.48, 0.40, 0.30);
+uniform vec3 paver_b : source_color = vec3(0.56, 0.47, 0.35);
+uniform vec3 joint_color : source_color = vec3(0.20, 0.17, 0.13);
+void fragment() {
+	vec2 tiled_uv = UV * vec2(38.0, 38.0);
+	float row = floor(tiled_uv.y);
+	float stagger = mod(row, 2.0) * 0.5;
+	vec2 cell_uv = fract(vec2(tiled_uv.x + stagger, tiled_uv.y));
+	float edge = min(min(cell_uv.x, 1.0 - cell_uv.x), min(cell_uv.y, 1.0 - cell_uv.y));
+	float joint = 1.0 - smoothstep(0.025, 0.055, edge);
+	float variation = mod(floor(tiled_uv.x + stagger) + row, 2.0);
+	vec3 stone = mix(paver_a, paver_b, variation * 0.28);
+	ALBEDO = mix(stone, joint_color, joint * 0.82);
+	ROUGHNESS = 0.88;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
