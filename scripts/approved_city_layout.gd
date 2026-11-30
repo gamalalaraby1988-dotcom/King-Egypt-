@@ -226,7 +226,7 @@ func _add_egyptian_roofline(root: Node3D, footprint: Vector2, height: float, acc
 	var roof_y := height + 0.34
 	var trim_depth := 0.42
 	var trim_height := 0.22
-	var trim_mat := accent
+	var trim_mat := GOLD
 	_box(root, "UpperFrontGoldCornice", Vector3(w + 0.72, trim_height, trim_depth), Vector3(0.0, roof_y, d * 0.5), trim_mat)
 	_box(root, "UpperRearGoldCornice", Vector3(w + 0.72, trim_height, trim_depth), Vector3(0.0, roof_y, -d * 0.5), trim_mat)
 	_box(root, "UpperLeftGoldCornice", Vector3(trim_depth, trim_height, d + 0.35), Vector3(-w * 0.5, roof_y, 0.0), trim_mat)
@@ -401,32 +401,32 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 func _build_districts() -> void:
 	# Each position is kept within the current prototype city bounds.
 	var entries := [
-		["royal_palace","القصر الملكي",Vector3(0, 0, -117),Vector2(28,22),18.0],
-		["royal_bank","البنك الملكي",Vector3(84, 0, -90),Vector2(18,16),14.0],
-		["supermarket","السوبر ماركت",Vector3(-55, 0, -35),Vector2(14,12),10.0],
-		["market","السوق التجاري",Vector3(0, 0, 5),Vector2(16,12),10.0],
-		["employment_center","مركز التوظيف",Vector3(55, 0, -35),Vector2(16,12),11.0],
-		["main_restaurant","المطعم الرئيسي",Vector3(112, 0, -5),Vector2(16,12),11.0],
-		["royal_cafe","المقهى الملكي",Vector3(-112, 0, 5),Vector2(14,12),10.0],
-		["commercial_services","مركز الخدمات التجارية",Vector3(112, 0, 35),Vector2(16,12),11.0],
-		["apartment_palace_1","قصر الشقق الأول",Vector3(-112, 0, 55),Vector2(18,18),18.0],
-		["apartment_palace_2","قصر الشقق الثاني",Vector3(-85, 0, 35),Vector2(18,18),18.0],
-		["apartment_palace_3","قصر الشقق الثالث",Vector3(0, 0, 88),Vector2(18,18),18.0],
-		["apartment_palace_4","قصر الشقق الرابع",Vector3(85, 0, 35),Vector2(18,18),18.0],
-		["cinema","السينما",Vector3(112, 0, -145),Vector2(16,12),11.0],
-		["royal_theater","المسرح الملكي",Vector3(-112, 0, -145),Vector2(16,12),12.0],
-		["stadium","الملعب الرياضي",Vector3(-55, 0, -125),Vector2(18,14),12.0],
-		["sports_club","النادي الرياضي",Vector3(55, 0, -125),Vector2(14,12),10.0],
-		["water_city","المدينة المائية",Vector3(-105, 0, -85),Vector2(16,14),10.0],
-		["daily_arcade","مركز DAILY ARCADE",Vector3(105, 0, -85),Vector2(16,12),12.0],
-		["police_station","مركز الشرطة",Vector3(-150, 0, -7.50),Vector2(14,12),10.0],
-		["courthouse","المحكمة",Vector3(150, 0, -7.50),Vector2(14,12),11.0],
-		["fire_rescue","مركز الإطفاء والإنقاذ",Vector3(-132, 0, 10.0),Vector2(14,12),10.0],
-		["train_station","محطة القطار",Vector3(132, 0, 10.0),Vector2(16,12),10.0],
-				["royal_yacht_club","النادي الشاطئي الملكي",Vector3(150, 0, 75),Vector2(16,12),10.0],
-		["adventure_center","مركز المغامرات",Vector3(-150, 0, 75),Vector2(14,12),10.0],
-		["desert_lodge","نزل المخيم الصحراوي الملكي",Vector3(-125, 0, 95),Vector2(14,12),10.0],
-		["mountain_temple","المعبد الملكي أعلى الجبل",Vector3(125, 0, 95),Vector2(16,14),13.0]
+		["royal_palace","ROYAL PALACE",Vector3(0, 0, -117),Vector2(28,22),18.0],
+		["royal_bank","ROYAL BANK",Vector3(84, 0, -90),Vector2(18,16),14.0],
+		["supermarket","SUPERMARKET",Vector3(-55, 0, -35),Vector2(14,12),10.0],
+		["market","COMMERCIAL MARKET",Vector3(0, 0, 5),Vector2(16,12),10.0],
+		["employment_center","EMPLOYMENT CENTER",Vector3(55, 0, -35),Vector2(16,12),11.0],
+		["main_restaurant","MAIN RESTAURANT",Vector3(112, 0, -5),Vector2(16,12),11.0],
+		["royal_cafe","ROYAL CAFE",Vector3(-112, 0, 5),Vector2(14,12),10.0],
+		["commercial_services","COMMERCIAL SERVICES",Vector3(112, 0, 35),Vector2(16,12),11.0],
+		["apartment_palace_1","APARTMENT PALACE I",Vector3(-112, 0, 55),Vector2(18,18),18.0],
+		["apartment_palace_2","APARTMENT PALACE II",Vector3(-85, 0, 35),Vector2(18,18),18.0],
+		["apartment_palace_3","APARTMENT PALACE III",Vector3(0, 0, 88),Vector2(18,18),18.0],
+		["apartment_palace_4","APARTMENT PALACE IV",Vector3(85, 0, 35),Vector2(18,18),18.0],
+		["cinema","CINEMA",Vector3(112, 0, -145),Vector2(16,12),11.0],
+		["royal_theater","ROYAL THEATER",Vector3(-112, 0, -145),Vector2(16,12),12.0],
+		["stadium","SPORTS STADIUM",Vector3(-55, 0, -125),Vector2(18,14),12.0],
+		["sports_club","SPORTS CLUB",Vector3(55, 0, -125),Vector2(14,12),10.0],
+		["water_city","WATER CITY",Vector3(-105, 0, -85),Vector2(16,14),10.0],
+		["daily_arcade","DAILY ARCADE",Vector3(105, 0, -85),Vector2(16,12),12.0],
+		["police_station","POLICE STATION",Vector3(-150, 0, -7.50),Vector2(14,12),10.0],
+		["courthouse","COURTHOUSE",Vector3(150, 0, -7.50),Vector2(14,12),11.0],
+		["fire_rescue","FIRE & RESCUE",Vector3(-132, 0, 10.0),Vector2(14,12),10.0],
+		["train_station","TRAIN STATION",Vector3(132, 0, 10.0),Vector2(16,12),10.0],
+				["royal_yacht_club","ROYAL BEACH CLUB",Vector3(150, 0, 75),Vector2(16,12),10.0],
+		["adventure_center","ADVENTURE CENTER",Vector3(-150, 0, 75),Vector2(14,12),10.0],
+		["desert_lodge","ROYAL DESERT LODGE",Vector3(-125, 0, 95),Vector2(14,12),10.0],
+		["mountain_temple","ROYAL MOUNTAIN TEMPLE",Vector3(125, 0, 95),Vector2(16,14),13.0]
 	]
 	for i in range(entries.size()):
 		var e: Array = entries[i]
