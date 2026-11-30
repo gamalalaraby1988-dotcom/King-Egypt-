@@ -1737,7 +1737,8 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 			sidewalk_line.mesh = line_mesh
 			sidewalk_line.position = segment_position + side_axis * (side * 2.0) + Vector3(0.0, 0.22, 0.0)
 			sidewalk_line.rotation.y = segment_rotation
-			sidewalk_line.material_override = _mat(Color(0.76, 0.65, 0.48), 0.12)
+			# Restrained champagne-gold seam visually separates pedestrian paving from the vehicle lane.
+			sidewalk_line.material_override = _mat(Color(0.82, 0.68, 0.42), 0.38)
 			sidewalk_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sidewalk_line.add_to_group("city_world_geometry")
 			parent.add_child(sidewalk_line)
