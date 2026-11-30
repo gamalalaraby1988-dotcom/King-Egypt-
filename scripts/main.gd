@@ -440,7 +440,7 @@ func _process(_delta: float) -> void:
 		# السكوتر متاح داخل المباني وخارجها.
 		scooter_toggle_button.visible = true
 		scooter_toggle_button.text = "👣" if is_instance_valid(city_scooter) else "🛴"
-		scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
+		scooter_toggle_button.tooltip_text = ("النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
 
 
 func return_player_to_start_position() -> bool:
@@ -891,7 +891,7 @@ func _exit_player_scooter(remove_scooter: bool = false) -> void:
 	if is_instance_valid(scooter_toggle_button):
 		scooter_toggle_button.visible = true
 		scooter_toggle_button.text = "🛴" if remove_scooter or not is_instance_valid(city_scooter) else "👣"
-		scooter_toggle_button.tooltip_text = ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter") if remove_scooter or not is_instance_valid(city_scooter) else ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk")
+		scooter_toggle_button.tooltip_text = ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter") if remove_scooter or not is_instance_valid(city_scooter) else ("النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter")
 	if is_instance_valid(vehicle_summon_button):
 		vehicle_summon_button.visible = true
 
