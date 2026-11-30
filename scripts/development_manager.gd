@@ -126,8 +126,8 @@ func _create_ground_marker(parent: Node3D) -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_material(material)
 	const SEGMENTS := 64
-	const OUTER_RADIUS := 1.0
-	const INNER_RADIUS := 0.91
+	const OUTER_RADIUS := 2.2
+	const INNER_RADIUS := 1.95
 	for i in range(SEGMENTS):
 		var a0 := TAU * float(i) / float(SEGMENTS)
 		var a1 := TAU * float(i + 1) / float(SEGMENTS)
