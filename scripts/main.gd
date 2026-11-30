@@ -637,6 +637,7 @@ func _summon_player_vehicle() -> void:
 
 	# سجل معرف المركبة المختارة مع الاستدعاء؛ لا يُسمح باختيار مركبة غير مملوكة.
 	city_vehicle.set_meta("vehicle_id", selected_vehicle_id)
+	city_vehicle.call("set_vehicle_model", selected_vehicle_id)
 	# تظهر المركبة بجانب اللاعب عند الاستدعاء، ويمكن إحضارها مجددًا إذا تُركت بعيدًا.
 	var side := player.global_transform.basis.x.normalized()
 	var summon_position := player.global_position + side * 3.5
