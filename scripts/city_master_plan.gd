@@ -26,7 +26,7 @@ const BUILDINGS := [
 	{"id":"stadium","name":"SPORTS STADIUM","district":"المنطقة الترفيهية","role":"الأنشطة والمنافسات الرياضية"},
 	{"id":"sports_club","name":"SPORTS CLUB","district":"المنطقة الترفيهية","role":"الرياضة واللياقة"},
 	{"id":"water_city","name":"WATER CITY","district":"المنطقة الترفيهية","role":"الأنشطة المائية"},
-	{"id":"daily_arcade","name":"مركز DAILY ARCADE","district":"المنطقة الترفيهية","role":"الفعاليات اليومية والماكينات"},
+	{"id":"daily_arcade","name":"DAILY ARCADE","district":"المنطقة الترفيهية","role":"الفعاليات اليومية والماكينات"},
 
 	{"id":"police_station","name":"POLICE STATION","district":"منطقة الخدمات","role":"الأمن والخدمات الشرطية"},
 	{"id":"courthouse","name":"COURTHOUSE","district":"منطقة الخدمات","role":"الخدمات القضائية"},
