@@ -102,6 +102,9 @@ var _city_directory_enabled := false
 var _city_directory_registered := false
 var _city_directory_next_heartbeat_usec := 0
 var _city_directory_requests: Array[HTTPRequest] = []
+var _vehicle_ownership_url := ""
+var _vehicle_ownership_hmac_key := PackedByteArray()
+var _vehicle_ownership_requests: Dictionary = {}
 const ARCADE_ZONE_IDS := [
 	"european_vip_casino",
 	"civilization_ship",
@@ -173,6 +176,7 @@ func _ready() -> void:
 		if not secret_b64.is_empty():
 			_proof_hmac_secret = Marshalls.base64_to_raw(secret_b64)
 		_configure_city_session_directory()
+		_configure_vehicle_ownership_lookup()
 		_configure_jet_ski_results_ingestion()
 		_load_jet_ski_results_outbox()
 		call_deferred("start_dedicated_server")
@@ -215,6 +219,97 @@ func start_dedicated_server() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	print("KING OF EGYPT CITY authoritative WSS server listening on TCP port %d." % port)
+
+
+func _configure_vehicle_ownership_lookup() -> void:
+	var base_url := str(ProjectSettings.get_setting("founder/auth/api_base_url", "")).strip_edges().trim_suffix("/")
+	_vehicle_ownership_url = OS.get_environment("KING_CITY_VEHICLE_OWNERSHIP_URL").strip_edges()
+	if _vehicle_ownership_url.is_empty() and base_url.begins_with("https://"):
+		_vehicle_ownership_url = base_url + "/functions/v1/vehicle-ownership"
+	_vehicle_ownership_hmac_key = Marshalls.base64_to_raw(OS.get_environment("KING_CITY_VEHICLE_SERVER_HMAC_SECRET_B64").strip_edges())
+	var valid := _vehicle_ownership_url.begins_with("https://")
+	valid = valid and _city_directory_server_id.length() >= 3
+	valid = valid and _vehicle_ownership_hmac_key.size() >= 32
+	if not valid:
+		push_warning("Online vehicle ownership lookup is disabled; authenticated players will have no vehicle permissions.")
+		return
+	print("Signed vehicle ownership lookup configured for city server %s." % _city_directory_server_id)
+
+
+func _request_authoritative_vehicle_ownership(peer_id: int, user_id: String) -> void:
+	if not _is_dedicated_server or _vehicle_ownership_url.is_empty() or _vehicle_ownership_hmac_key.size() < 32 or _city_directory_server_id.is_empty():
+		return
+	if not _sessions.has(peer_id) or str(_sessions[peer_id].get("user_id", "")) != user_id:
+		return
+	var previous := _vehicle_ownership_requests.get(peer_id) as HTTPRequest
+	if is_instance_valid(previous):
+		previous.queue_free()
+	_vehicle_ownership_requests.erase(peer_id)
+	var nonce := _city_directory_uuid()
+	if nonce.is_empty():
+		return
+	var raw_body := JSON.stringify({"server_id": _city_directory_server_id, "user_id": user_id})
+	var timestamp := str(int(Time.get_unix_time_from_system()))
+	var signer := HMACContext.new()
+	if signer.start(HashingContext.HASH_SHA256, _vehicle_ownership_hmac_key) != OK:
+		return
+	if signer.update((timestamp + "\n" + nonce + "\n" + raw_body).to_utf8_buffer()) != OK:
+		return
+	var signature := signer.finish().hex_encode()
+	var request := HTTPRequest.new()
+	request.timeout = 10.0
+	add_child(request)
+	_vehicle_ownership_requests[peer_id] = request
+	request.request_completed.connect(_on_vehicle_ownership_lookup_completed.bind(request, peer_id, user_id))
+	var headers := PackedStringArray([
+		"Content-Type: application/json",
+		"apikey: " + str(ProjectSettings.get_setting("founder/auth/publishable_key", "")),
+		"x-king-city-timestamp: " + timestamp,
+		"x-king-city-nonce: " + nonce,
+		"x-king-city-signature: " + signature
+	])
+	var error := request.request(_vehicle_ownership_url, headers, HTTPClient.METHOD_POST, raw_body)
+	if error != OK:
+		_vehicle_ownership_requests.erase(peer_id)
+		request.queue_free()
+		push_warning("Vehicle ownership lookup could not start; vehicle permissions remain disabled.")
+
+
+func _on_vehicle_ownership_lookup_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, request: HTTPRequest, peer_id: int, user_id: String) -> void:
+	if _vehicle_ownership_requests.get(peer_id) == request:
+		_vehicle_ownership_requests.erase(peer_id)
+	if is_instance_valid(request):
+		request.queue_free()
+	if not _sessions.has(peer_id):
+		return
+	var session: Dictionary = _sessions[peer_id]
+	if not bool(session.get("authenticated", false)) or str(session.get("user_id", "")) != user_id:
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		push_warning("Vehicle ownership lookup failed (HTTP %d, transport %d); vehicle permissions remain disabled." % [response_code, result])
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary):
+		push_warning("Vehicle ownership lookup returned invalid JSON; vehicle permissions remain disabled.")
+		return
+	var record: Dictionary = parsed
+	var vehicles_variant: Variant = record.get("vehicles", null)
+	if record.get("authoritative", false) != true or str(record.get("user_id", "")) != user_id or not (vehicles_variant is Array):
+		push_warning("Vehicle ownership lookup response failed its identity/authority contract.")
+		return
+	var safe_vehicles: Array[String] = []
+	var vehicle_id_regex := RegEx.new()
+	vehicle_id_regex.compile("^[a-z0-9][a-z0-9_]{0,63}$")
+	for vehicle_variant in vehicles_variant:
+		if not (vehicle_variant is String) or vehicle_id_regex.search(str(vehicle_variant)) == null:
+			push_warning("Vehicle ownership lookup contained an invalid vehicle identifier.")
+			return
+		if not safe_vehicles.has(str(vehicle_variant)):
+			safe_vehicles.append(str(vehicle_variant))
+	session["owned_vehicle_ids"] = safe_vehicles
+	session["vehicle_ownership_ready"] = true
+	_sessions[peer_id] = session
+	print("Loaded %d authoritative vehicle ownership record(s) for peer %d." % [safe_vehicles.size(), peer_id])
 
 
 func _configure_jet_ski_results_ingestion() -> void:
@@ -534,6 +629,9 @@ func _complete_player_authentication(peer_id: int, user_id: String, reservation_
 	_sessions[peer_id]["reservation_id"] = reservation_id
 	_sessions[peer_id]["body"] = body_node
 	_sessions[peer_id]["last_auth_usec"] = Time.get_ticks_usec()
+	_sessions[peer_id]["vehicle_ownership_ready"] = false
+	_sessions[peer_id]["owned_vehicle_ids"] = []
+	_request_authoritative_vehicle_ownership(peer_id, user_id)
 	_request_walk_progress(peer_id, "lookup")
 	rpc_id(peer_id, "receive_authentication_result", true, "تم التحقق من الحساب وتأكيد حجز جلسة المدينة.")
 	if _city_directory_enabled:
@@ -596,6 +694,8 @@ func _on_peer_connected(peer_id: int) -> void:
 		return
 	_sessions[peer_id] = {
 		"authenticated": false,
+		"vehicle_ownership_ready": false,
+		"owned_vehicle_ids": [],
 		"user_id": "",
 		"reservation_id": "",
 		"instance_id": "city-main",
@@ -646,6 +746,10 @@ func _on_peer_connected(peer_id: int) -> void:
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	var ownership_request := _vehicle_ownership_requests.get(peer_id) as HTTPRequest
+	if is_instance_valid(ownership_request):
+		ownership_request.queue_free()
+	_vehicle_ownership_requests.erase(peer_id)
 	var walk_request := _walk_progress_requests.get(peer_id) as HTTPRequest
 	if is_instance_valid(walk_request):
 		walk_request.queue_free()
