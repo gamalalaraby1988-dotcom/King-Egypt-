@@ -1012,6 +1012,7 @@ func request_shared_vehicle_spawn_rpc(vehicle_id: Variant) -> void:
 	if not is_instance_valid(vehicle_node):
 		rpc_id(peer_id, "receive_shared_vehicle_request_result", false, "spawn", "", "تعذر إنشاء المركبة على الخادم.")
 		return
+	vehicle_node.call("set_vehicle_model", safe_id)
 	var world_root := get_tree().current_scene
 	if not is_instance_valid(world_root):
 		vehicle_node.free()
