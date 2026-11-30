@@ -12,6 +12,7 @@ var brake_rect := Rect2()
 var steering_rect := Rect2()
 var reverse_start := Vector2.ZERO
 var reverse_active := false
+var external_brake_pressed := false
 var _ui_scale := 1.0
 var _network_send_accumulator := 0.0
 
@@ -43,10 +44,10 @@ func _process(_delta: float) -> void:
 			if _network_send_accumulator >= 0.05:
 				_network_send_accumulator = 0.0
 				var throttle := -1.0 if reverse_active else (1.0 if drive_touch != -1 else 0.0)
-				AuthoritativeGameServer.send_shared_vehicle_drive_input(throttle, brake_touch != -1, steering_value)
+				AuthoritativeGameServer.send_shared_vehicle_drive_input(throttle, brake_touch != -1 or external_brake_pressed, steering_value)
 			return
 		vehicle.call("set_drive", drive_touch != -1)
-		vehicle.call("set_brake", brake_touch != -1)
+		vehicle.call("set_brake", brake_touch != -1 or external_brake_pressed)
 		vehicle.call("set_reverse", reverse_active)
 		vehicle.call("set_steering", steering_value)
 
@@ -121,11 +122,16 @@ func _press(index: int, pos: Vector2) -> void:
 		steering_value = clampf((pos.x - center) / 65.0, -1.0, 1.0)
 	queue_redraw()
 
+func set_external_brake(pressed: bool) -> void:
+	external_brake_pressed = pressed
+
+
 func _clear_controls() -> void:
 	drive_touch = -1
 	brake_touch = -1
 	steering_touch = -1
 	reverse_active = false
+	external_brake_pressed = false
 	steering_value = 0.0
 	if is_instance_valid(vehicle):
 		if GameModeManager.is_online_ready() and bool(vehicle.get_meta("shared_vehicle_local_driver", false)):
