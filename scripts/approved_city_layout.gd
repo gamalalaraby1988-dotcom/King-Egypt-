@@ -1413,7 +1413,8 @@ func _build_access_roads_and_parking() -> void:
 			_box(parking, "ParkingBayLine", Vector3(0.12, 0.025, 4.8), Vector3(-3.6 + float(slot) * 3.6, 0.06, 0), IVORY)
 	# Dedicated access spurs connect the perimeter roads to service destinations.
 	# Fuel station: the west spur opens directly into the outdoor forecourt.
-	_path_segment(self, "FuelStationAccessSpur", Vector3(-190.00, 0.12, 57.00), Vector3(-171.00, 0.12, 57.00),  8.0, DARK)
+	# The station-side endpoint meets the forecourt edge; main.gd merges the outer end into R2.
+	_path_segment(self, "FuelStationAccessSpur", Vector3(-156.00, 0.12, 57.00), Vector3(-190.00, 0.12, 57.00),  8.0, DARK)
 	# Move the west parking court away from the fuel forecourt; preserve the east parking court.
 	# Desert lodge and adventure district pedestrian access.
 	_path_segment(self, "WestAdventureAccess_01", Vector3(-190.00, 0.12, 87.00), Vector3(-168.00, 0.12, 87.00),  8.0, SAND)
