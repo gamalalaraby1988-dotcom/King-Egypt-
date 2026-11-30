@@ -70,7 +70,8 @@ func _apply_cycle() -> void:
 	_directional_light.look_at(-sun_direction, light_up)
 	_directional_light.light_color = Color(1.0, 0.48, 0.30, 1.0).lerp(Color(1.0, 0.84, 0.68, 1.0), visual_daylight)
 	_directional_light.light_energy = lerpf(0.035, 1.15, visual_daylight) + twilight * 0.12
-	_apply_city_night_lighting(visual_daylight)
+	# Use the real sun level for subtle sunset accents, while keeping the scene bright.
+	_apply_city_night_lighting(daylight)
 
 func _cache_city_lighting_nodes() -> void:
 	_city_night_lights.clear()
@@ -88,7 +89,7 @@ func _cache_city_lighting_nodes() -> void:
 
 
 func _apply_city_night_lighting(daylight: float) -> void:
-	var night_amount := 1.0 - smoothstep(0.15, 0.62, daylight)
+	var night_amount := (1.0 - smoothstep(0.15, 0.62, daylight)) * 0.28
 	if absf(night_amount - _last_night_amount) < 0.025:
 		return
 	_last_night_amount = night_amount
