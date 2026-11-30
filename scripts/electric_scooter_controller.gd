@@ -13,27 +13,27 @@ var mobile_move: Vector2 = Vector2.ZERO
 var mobile_sprint := false
 
 func _physics_process(delta: float) -> void:
-	# Match the player's camera-relative joystick movement while mounted.
+	# The scooter keeps its heading: forward/backward changes signed speed,
+	# while left/right applies a gradual steering turn instead of rotating
+	# the scooter to face the joystick vector.
 	var input_vector := mobile_move
 	if input_vector.length() > 1.0:
 		input_vector = input_vector.normalized()
-	var rider := get_node_or_null("Player") as CharacterBody3D
-	var camera_pivot := rider.get_node_or_null("CameraPivot") as Node3D if is_instance_valid(rider) else null
-	var basis := camera_pivot.global_transform.basis if is_instance_valid(camera_pivot) else global_transform.basis
-	var forward := -basis.z
-	var right := basis.x
-	forward.y = 0.0
-	right.y = 0.0
-	forward = forward.normalized()
-	right = right.normalized()
-	var direction := (right * input_vector.x + forward * -input_vector.y).normalized()
-	var target_speed := 7.5 if mobile_sprint else 5.0
-	var desired := direction * target_speed
+
+	var forward_input := clampf(-input_vector.y, -1.0, 1.0)
+	var steering_input := clampf(input_vector.x, -1.0, 1.0)
+	var target_speed := 7.5 if mobile_sprint and forward_input > 0.0 else 5.0
+	var signed_speed := forward_input * target_speed
+
+	if absf(forward_input) > 0.08 and absf(steering_input) > 0.08:
+		var reverse_steer := -1.0 if forward_input < 0.0 else 1.0
+		rotation.y -= steering_input * steering_speed * reverse_steer * delta
+
+	var forward := -global_transform.basis.z
+	var desired := forward * signed_speed
 	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
-	if direction.length() > 0.1:
-		var target_angle := atan2(direction.x, direction.z)
-		rotation.y = lerp_angle(rotation.y, target_angle, 10.0 * delta)
+
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
