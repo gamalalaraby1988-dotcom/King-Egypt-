@@ -775,6 +775,7 @@ jobs:
           fi
 
       - name: Set up Deno for player sync Edge Function tests
+        if: always()
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
