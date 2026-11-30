@@ -75,7 +75,27 @@ def export_jeep():
             continue
         target = OUT / "vehicles" / f"JEEP_COMPASS_2021_{index:02d}.glb"
         scene.export(str(target), file_type="glb")
-        manifest.append(f"vehicles/{target.name}\tsource={obj_path.relative_to(extracted)}\tmeshes={mesh_count}")
+
+        # Create a separate Godot-ready copy in meters; preserve the source-scale GLB above.
+        godot_scene = trimesh.load(str(obj_path), force="scene", process=False)
+        if not isinstance(godot_scene, trimesh.Scene):
+            godot_scene = trimesh.Scene(godot_scene)
+        source_bounds = godot_scene.bounds
+        source_extent = source_bounds[1] - source_bounds[0]
+        scale_factor = 0.001 if float(source_extent.max()) > 100.0 else 1.0
+        if scale_factor != 1.0:
+            godot_scene.apply_scale(scale_factor)
+        godot_target = OUT / "vehicles" / f"JEEP_COMPASS_2021_GODOT_{index:02d}.glb"
+        godot_scene.export(str(godot_target), file_type="glb")
+        godot_bounds = godot_scene.bounds
+        godot_extent = godot_bounds[1] - godot_bounds[0]
+        manifest.append(
+            f"vehicles/{target.name}\tsource={obj_path.relative_to(extracted)}\tmeshes={mesh_count}\tsource_scale=preserved"
+        )
+        manifest.append(
+            f"vehicles/{godot_target.name}\tGodot-ready copy\tscale_factor={scale_factor}\t"
+            f"dimensions_m={godot_extent[0]:.3f}x{godot_extent[1]:.3f}x{godot_extent[2]:.3f}"
+        )
         exported += 1
     if exported == 0:
         raise SystemExit("No usable mesh geometry was exported from the Jeep OBJ archive.")
