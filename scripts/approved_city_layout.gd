@@ -162,7 +162,33 @@ func _add_building_identity_details(root: Node3D, id: String, footprint: Vector2
 	# changing any building footprint, entrance, collision, or street position.
 	var w := footprint.x
 	var d := footprint.y
-	if id == "royal_bank" or id == "courthouse" or id == "police_station":
+	if id == "royal_palace":
+		# Palace-only facade refinement: slim gold pilasters flank the existing mural and doorway.
+		var palace_gold := _mat(Color(0.88, 0.65, 0.29), 0.72)
+		palace_gold.emission_enabled = true
+		palace_gold.emission = Color(0.42, 0.22, 0.065)
+		palace_gold.emission_energy_multiplier = 0.30
+		for side in [-1.0, 1.0]:
+			var pilaster := _box(root, "RoyalPalaceFacadePilaster", Vector3(0.22, 12.4, 0.20), Vector3(side * 8.65, 8.7, d * 0.5 + 0.29), GOLD)
+			pilaster.material_override = palace_gold
+			var capital := _box(root, "RoyalPalacePilasterCapital", Vector3(0.72, 0.24, 0.34), Vector3(side * 8.65, 15.0, d * 0.5 + 0.29), GOLD)
+			capital.material_override = palace_gold
+			var base := _box(root, "RoyalPalacePilasterBase", Vector3(0.72, 0.24, 0.34), Vector3(side * 8.65, 2.4, d * 0.5 + 0.29), GOLD)
+			base.material_override = palace_gold
+		for side in [-1.0, 1.0]:
+			var lintel := _box(root, "RoyalPalaceUpperFacadeBand", Vector3(5.0, 0.16, 0.24), Vector3(side * 5.55, 15.45, d * 0.5 + 0.25), GOLD)
+			lintel.material_override = palace_gold
+		var crest := Label3D.new()
+		crest.name = "RoyalPalaceGoldCrest"
+		crest.text = "𓂀  𓋹  𓂀"
+		crest.position = Vector3(0.0, 16.25, d * 0.5 + 0.34)
+		crest.font_size = 38
+		crest.pixel_size = 0.006
+		crest.modulate = Color(1.0, 0.78, 0.38)
+		crest.outline_size = 4
+		crest.add_to_group("city_world_geometry")
+		root.add_child(crest)
+	elif id == "royal_bank" or id == "courthouse" or id == "police_station":
 		# Formal civic buildings: slim vertical gold pilasters and a restrained seal.
 		for side in [-1.0, 1.0]:
 			_box(root, "CivicGoldPilaster", Vector3(0.18, height * 0.68, 0.16), Vector3(side * w * 0.39, height * 0.53, d * 0.5 + 0.24), GOLD)
@@ -830,6 +856,16 @@ func _build_royal_gate_and_square() -> void:
 	# The approved GLB is the single source of truth for the royal gate visual.
 	_box(self, "RoyalSquare", Vector3(46, 0.22, 30), Vector3(0, 0.03, -42), SAND)
 	_add_static_box_collision(self, "RoyalSquareWalkable", Vector3(46, 0.22, 30), Vector3(0, 0.03, -42))
+	# Thin inlaid gold border refines the existing plaza without raising obstacles.
+	var plaza_gold := _mat(Color(0.82, 0.60, 0.27), 0.62)
+	plaza_gold.emission_enabled = true
+	plaza_gold.emission = Color(0.38, 0.19, 0.055)
+	plaza_gold.emission_energy_multiplier = 0.24
+	for side in [-1.0, 1.0]:
+		var long_inlay := _box(self, "RoyalSquareGoldPerimeter", Vector3(0.10, 0.025, 29.4), Vector3(side * 22.55, 0.155, -42.0), GOLD)
+		long_inlay.material_override = plaza_gold
+		var short_inlay := _box(self, "RoyalSquareGoldPerimeter", Vector3(45.0, 0.025, 0.10), Vector3(0.0, 0.155, -42.0 + side * 14.65), GOLD)
+		short_inlay.material_override = plaza_gold
 
 	var gate_scene := load("res://assets/models/royal_gate.glb") as PackedScene
 	assert(gate_scene != null, "Approved royal gate GLB could not be loaded.")
