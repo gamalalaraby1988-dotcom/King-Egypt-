@@ -806,6 +806,7 @@ jobs:
           fi
 
       - name: Run shared vehicle ownership Edge Function tests
+        if: always()
         run: deno test supabase/tests/vehicle-ownership-edge.test.ts
 
       - name: Validate 3D asset review registry
