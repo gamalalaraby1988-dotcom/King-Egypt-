@@ -2741,6 +2741,9 @@ func _apply_online_vehicle_seat(view: CharacterBody3D, vehicle_key: String, seat
 	var marker := view.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
 	if is_instance_valid(marker):
 		player.global_transform = marker.global_transform
+	var avatar_visual := player.get_node_or_null("AvatarVisual")
+	if is_instance_valid(avatar_visual) and avatar_visual.has_method("set_motion_state"):
+		avatar_visual.call("set_motion_state", "sit", 0.0)
 	var hud_layer := view.get_node_or_null("VehicleHUDLayer") as CanvasLayer
 	var hud := view.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
 	var is_driver := seat_id == "driver" and int(view.get_meta("owner_peer_id", multiplayer.get_unique_id())) == multiplayer.get_unique_id()
@@ -2775,6 +2778,9 @@ func _finish_online_vehicle_exit(view: CharacterBody3D) -> void:
 		var side := view.global_transform.basis.x.normalized()
 		player.global_position = view.global_position + side * 2.2 + Vector3.UP * 0.15
 		player.velocity = Vector3.ZERO
+		var avatar_visual := player.get_node_or_null("AvatarVisual")
+		if is_instance_valid(avatar_visual) and avatar_visual.has_method("set_motion_state"):
+			avatar_visual.call("set_motion_state", "idle", 0.0)
 		player.collision_layer = _player_saved_collision_layer
 		player.collision_mask = _player_saved_collision_mask
 		player.set_physics_process(true)
@@ -2834,22 +2840,24 @@ func _request_enter_nearest_online_vehicle() -> bool:
 		var view := _shared_vehicle_views[key] as CharacterBody3D
 		if not is_instance_valid(view):
 			continue
-		var distance := player.global_position.distance_to(view.global_position)
-		if distance > nearest_distance:
+		var vehicle_distance := player.global_position.distance_to(view.global_position)
+		if vehicle_distance > 5.0:
 			continue
 		var seats_variant: Variant = view.get_meta("shared_vehicle_seats", {})
 		var seats: Dictionary = seats_variant if seats_variant is Dictionary else {}
-		var available := ""
 		for candidate in ["front_passenger", "rear_left", "rear_right"]:
-			if not seats.has(candidate):
-				available = candidate
-				break
-		if available.is_empty():
-			continue
-		nearest_key = key
-		nearest_view = view
-		nearest_distance = distance
-		nearest_seat = available
+			if seats.has(candidate):
+				continue
+			var marker := view.get_node_or_null("SeatMarkers/" + candidate) as Marker3D
+			if not is_instance_valid(marker):
+				continue
+			var seat_distance := player.global_position.distance_to(marker.global_position)
+			if seat_distance >= nearest_distance:
+				continue
+			nearest_key = key
+			nearest_view = view
+			nearest_distance = seat_distance
+			nearest_seat = candidate
 	if nearest_key.is_empty() or not is_instance_valid(nearest_view):
 		return false
 	_online_vehicle_request_pending = true
