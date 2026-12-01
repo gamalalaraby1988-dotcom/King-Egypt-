@@ -70,8 +70,10 @@ jobs:
           with open('jeep-island-index.json','w') as f: json.dump(rows,f,indent=2)
 
           # Render five diagnostic views with every geometry island assigned a distinct solid color.
-          import math
+          import math, os
           from mathutils import Vector
+          start_id=int(os.environ.get('ISLAND_START','12'))
+          end_id=int(os.environ.get('ISLAND_END','35'))
           mesh=obj.data
           for mat in list(bpy.data.materials):
               bpy.data.materials.remove(mat)
@@ -153,7 +155,7 @@ jobs:
           highlight.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(1.0,.12,.015,1.0)
           neutral_slot=len(mesh.materials); mesh.materials.append(neutral)
           highlight_slot=len(mesh.materials); mesh.materials.append(highlight)
-          for target_id in range(12,min(36,len(islands))):
+          for target_id in range(start_id,min(end_id+1,len(islands))):
               for p in mesh.polygons:
                   p.material_index=highlight_slot if poly_to_idx.get(p.index,-1)==target_id else neutral_slot
               for side,offset in [('left',Vector((-span*2.8,0,span*.55))),('right',Vector((span*2.8,0,span*.55)))]:
@@ -164,10 +166,10 @@ jobs:
                   scene.render.filepath='/tmp/island-%02d-%s.png'%(target_id,side)
                   bpy.ops.render.render(write_still=True)
           # Build a numbered highlight sheet: each tile isolates one island in two side views.
-          focus=Image.new('RGB',(1640,max(1,min(36,len(islands))-12)*440),(238,238,238))
+          focus=Image.new('RGB',(1640,max(1,min(end_id+1,len(islands))-start_id)*440),(238,238,238))
           fd=ImageDraw.Draw(focus)
-          for target_id in range(12,min(36,len(islands))):
-              y=(target_id-12)*440
+          for target_id in range(start_id,min(end_id+1,len(islands))):
+              y=(target_id-start_id)*440
               fd.text((12,y+4),'ISLAND %02d  |  %d faces'%(target_id,len(islands[target_id])),fill=(15,15,15),font=font)
               for col,side in enumerate(('left','right')):
                   pic=Image.open('/tmp/island-%02d-%s.png'%(target_id,side)).convert('RGB')
@@ -192,6 +194,9 @@ jobs:
           print('ISLAND_VIEWS_READY',len(islands),'islands', 'bounds',list(dims))
           print('ISLAND_ATLAS_READY',len(islands),'islands')
           PY
+          RANGE=$(grep -oE '[0-9]+-[0-9]+' tools/jeep-island-atlas.trigger | head -n1)
+          export ISLAND_START="${RANGE%-*}"
+          export ISLAND_END="${RANGE#*-}"
           blender -b --python /tmp/atlas.py
       - uses: actions/upload-artifact@v4
         with:
