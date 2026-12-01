@@ -1,0 +1,38 @@
+name: Extract Stone Bench OBJ Archive
+
+on:
+  push:
+    branches:
+      - tools/extract-stone-bench-archive
+    paths:
+      - .github/workflows/extract-stone-bench.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Install archive tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Extract Stone Bench archive
+        run: |
+          mkdir -p /tmp/stone-bench-extracted
+          7z x assets/models/Stone_Bench4OBJ.rar -o/tmp/stone-bench-extracted -y
+          find /tmp/stone-bench-extracted -type f -printf '%P\t%s bytes\n' | sort | tee /tmp/stone-bench-file-list.txt
+          test "$(find /tmp/stone-bench-extracted -type f | wc -l)" -gt 0
+      - name: Upload extracted source files
+        uses: actions/upload-artifact@v4
+        with:
+          name: stone-bench-extracted
+          path: |
+            /tmp/stone-bench-extracted/
+            /tmp/stone-bench-file-list.txt
+          if-no-files-found: error
+          retention-days: 7
