@@ -102,6 +102,8 @@ jobs:
           bpy.context.scene.render.resolution_percentage = 100
           bpy.context.scene.render.image_settings.file_format = "PNG"
           bpy.context.scene.render.film_transparent = False
+          if bpy.context.scene.world is None:
+              bpy.context.scene.world = bpy.data.worlds.new("PreviewWorld")
           bpy.context.scene.world.color = (0.055, 0.065, 0.085)
           def aim(obj, point):
               obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
