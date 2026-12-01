@@ -1,0 +1,53 @@
+name: Import Stone Bench GLB
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/import-stone-bench.yml
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  import-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved city branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download verified conversion artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: stone-bench-glb-deliverable
+          repository: gamalalaraby1988-dotcom/King-Egypt-
+          run-id: 46571089253
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: /tmp/bench-artifact
+
+      - name: Extract and add GLB
+        shell: bash
+        run: |
+          set -euo pipefail
+          INNER_ZIP="$(find /tmp/bench-artifact -type f -name 'stone-bench-deliverable.zip' -print -quit)"
+          test -n "$INNER_ZIP"
+          mkdir -p /tmp/bench-unpacked
+          unzip -q "$INNER_ZIP" -d /tmp/bench-unpacked
+          GLB="$(find /tmp/bench-unpacked -type f -name 'stone-bench.glb' -print -quit)"
+          test -n "$GLB"
+          mkdir -p assets/models
+          install -m 644 "$GLB" assets/models/stone-bench.glb
+          git add assets/models/stone-bench.glb
+          if git diff --cached --quiet; then
+            echo "Stone Bench GLB is already present and unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add converted Stone Bench4 GLB asset [skip ci]"
+          git push origin HEAD:feature/expanded-city-master-plan
