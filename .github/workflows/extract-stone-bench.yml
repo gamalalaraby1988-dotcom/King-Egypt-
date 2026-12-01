@@ -1,0 +1,30 @@
+name: Extract Stone Bench archive
+on:
+  push:
+    branches:
+      - tools/extract-stone-bench
+    paths:
+      - .github/workflows/extract-stone-bench.yml
+  workflow_dispatch:
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download archive from repository
+        run: |
+          curl -L --fail "https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/Stone_Bench4OBJ.rar" -o Stone_Bench4OBJ.rar
+      - name: Extract RAR and preserve source textures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          mkdir extracted
+          7z x Stone_Bench4OBJ.rar -oextracted -y
+          find extracted -type f -maxdepth 4 -print
+          cd extracted
+          zip -r ../stone-bench-extracted.zip .
+      - name: Upload extracted files
+        uses: actions/upload-artifact@v4
+        with:
+          name: stone-bench-extracted
+          path: stone-bench-extracted.zip
+          if-no-files-found: error
