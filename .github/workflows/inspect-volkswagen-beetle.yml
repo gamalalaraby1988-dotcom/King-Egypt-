@@ -23,7 +23,10 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get install -y curl xz-utils
+          BLENDER_VERSION=4.2.15
+          curl -L --fail --retry 3 "https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          sudo tar -xJf /tmp/blender.tar.xz -C /opt
 
       - name: Inspect FBX and render preview
         shell: bash
@@ -69,7 +72,7 @@ jobs:
           center = Vector([(mins[i]+maxs[i])/2 for i in range(3)])
           # Prepare a neutral studio render for visual inspection
           scene = bpy.context.scene
-          scene.render.engine = 'BLENDER_EEVEE_NEXT' if hasattr(scene, "eevee") is False else 'BLENDER_EEVEE'
+          scene.render.engine = 'BLENDER_EEVEE_NEXT'
           scene.render.resolution_x = 1200
           scene.render.resolution_y = 800
           scene.render.resolution_percentage = 100
@@ -137,7 +140,7 @@ jobs:
           (out/"volkswagen-beetle-1963-inspection.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
           print("\n".join(lines))
           PY
-          PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-} blender -b --python-exit-code 1 --python /tmp/inspect_beetle.py
+          /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/inspect_beetle.py
 
       - name: Upload inspection report and rendered preview
         uses: actions/upload-artifact@v4
