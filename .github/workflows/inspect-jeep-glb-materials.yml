@@ -371,6 +371,114 @@ jobs:
           print('BODY_COLOR_MASK_PROOF_RENDERED')
           PY
           timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/color-proof.py
+      - name: Render face-based color proof (diagnostic only)
+        run: |
+          set -euo pipefail
+          cat > /tmp/face-proof.py <<'PY'
+          import bpy, os, json, math
+          import numpy as np
+          from PIL import Image
+          from mathutils import Vector
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
+          obj=bpy.data.objects.get("Jeep_Renegade_2016")
+          if obj is None: raise RuntimeError("Jeep mesh missing")
+          for other in bpy.context.scene.objects:
+              if other != obj:
+                  other.hide_render=True; other.hide_set(True)
+          tex=None
+          for mat in bpy.data.materials:
+              if mat.use_nodes:
+                  for node in mat.node_tree.nodes:
+                      if node.type=="TEX_IMAGE" and node.image:
+                          tex=node.image; break
+              if tex: break
+          if tex is None: raise RuntimeError("Embedded texture missing")
+          tex.filepath_raw="/tmp/face-proof-texture.png"; tex.file_format="PNG"; tex.save()
+          pixels=np.asarray(Image.open("/tmp/face-proof-texture.png").convert("RGB"),dtype=np.float32)/255.0
+          h,w=pixels.shape[:2]
+          uv=obj.data.uv_layers.active
+          if uv is None: raise RuntimeError("UV map missing")
+          original_count=len(obj.data.materials)
+          def make_tinted_material(name,tint):
+              m=bpy.data.materials.new(name); m.use_nodes=True
+              m.diffuse_color=(*tint,1.0)
+              nt=m.node_tree; nt.nodes.clear()
+              out=nt.nodes.new("ShaderNodeOutputMaterial")
+              bs=nt.nodes.new("ShaderNodeBsdfPrincipled")
+              image=nt.nodes.new("ShaderNodeTexImage"); image.image=tex
+              mult=nt.nodes.new("ShaderNodeMixRGB"); mult.blend_type='MULTIPLY'
+              mult.inputs[0].default_value=1.0
+              mult.inputs[2].default_value=(*tint,1.0)
+              nt.links.new(image.outputs["Color"],mult.inputs[1])
+              nt.links.new(mult.outputs["Color"],bs.inputs["Base Color"])
+              nt.links.new(bs.outputs["BSDF"],out.inputs["Surface"])
+              return m
+          # Classify complete mesh faces, not shared texture pixels. A face is
+          # paint only when its UV samples are predominantly neutral/bright.
+          # Wheels are excluded in model space before assigning a color material.
+          face_uv=[]; body_faces=0; excluded_wheels=0
+          for poly in obj.data.polygons:
+              slot=obj.material_slots[poly.material_index].name if poly.material_index<len(obj.material_slots) else ""
+              if slot!="car_jeep_ren": continue
+              coords=[uv.data[i].uv[:] for i in poly.loop_indices]
+              samples=[]
+              for u,v in coords:
+                  px=int(round((float(u)%1.0)*(w-1)))
+                  py=int(round((1.0-(float(v)%1.0))*(h-1)))
+                  samples.append(pixels[py,px])
+              rgb=np.mean(samples,axis=0)
+              mx=float(rgb.max()); mn=float(rgb.min())
+              sat=(mx-mn)/mx if mx>1e-6 else 0.0
+              lum=float(0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2])
+              x,y,z=poly.center
+              # Wheel/tire regions on both sides of the vehicle.
+              wheel=(abs(x)>0.58 and y<0.76 and 0.82<abs(z)<1.82)
+              if wheel:
+                  excluded_wheels+=1; continue
+              if sat<0.34 and 0.43<lum<0.985:
+                  face_uv.append(poly.index); body_faces+=1
+          print("FACE_BASED_BODY_FACES",body_faces,"WHEEL_FACES_EXCLUDED",excluded_wheels)
+          if body_faces<100: raise RuntimeError("Body face selection too small; refusing proof")
+          colors={"red":(0.82,0.025,0.018),"black":(0.035,0.040,0.048),"gold":(0.82,0.48,0.095)}
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.eevee.taa_render_samples=32
+          scene.render.resolution_x=1200; scene.render.resolution_y=850
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          target=Vector(obj.location+obj.dimensions/2)
+          views=[('front-left',(-6,4.2,6)),('side-left',(-7,3,0)),('rear-right',(6,4.2,-6))]
+          # Studio lighting for material proof renders.
+          for loc,power,size in [((4,7,5),1700,6),((-5,5,1),1300,5),((0,4,-6),900,4)]:
+              bpy.ops.object.light_add(type='AREA',location=loc)
+              light=bpy.context.object; light.data.energy=power; light.data.shape='DISK'; light.data.size=size
+              light.rotation_euler=(target-light.location).to_track_quat('-Z','Y').to_euler()
+          bpy.ops.object.camera_add(location=target+Vector(views[0][1]))
+          cam=bpy.context.object; cam.data.type='ORTHO'; cam.data.ortho_scale=6.8
+          cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+          scene.camera=cam
+          for name,tint in colors.items():
+              m=make_tinted_material("DIAGNOSTIC_BODY_"+name,tint)
+              obj.data.materials.append(m)
+              idx=len(obj.data.materials)-1
+              for face_idx in face_uv: obj.data.polygons[face_idx].material_index=idx
+              for label,offset in views:
+                  cam.location=target+Vector(offset)
+                  cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+                  scene.render.filepath=os.path.join(os.environ['GITHUB_WORKSPACE'],f'jeep-face-{name}-{label}.png')
+                  bpy.ops.render.render(write_still=True)
+              # Restore source material assignment before next tint.
+              for face_idx in face_uv: obj.data.polygons[face_idx].material_index=0
+              obj.data.materials.pop(index=idx)
+          print("FACE_BASED_PROOF_RENDERED",len(face_uv))
+          PY
+          timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/face-proof.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jeep-face-based-color-proof
+          path: jeep-face-*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: jeep-body-color-mask-proof
