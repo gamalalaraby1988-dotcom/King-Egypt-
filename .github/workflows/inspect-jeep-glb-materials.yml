@@ -32,12 +32,14 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/preview.py <<'PY'
-          import sys, os
-          sys.path.append("/usr/lib/python3/dist-packages")
-          import bpy, math
+          import bpy, os
           from mathutils import Vector
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
+          # Remove the unrelated default Cube included in the imported GLB.
+          for item in list(bpy.context.scene.objects):
+              if item.type == "MESH" and item.name != "Jeep_Renegade_2016":
+                  bpy.data.objects.remove(item, do_unlink=True)
           obj = bpy.data.objects.get("Jeep_Renegade_2016")
           if obj is None or obj.type != "MESH":
               raise RuntimeError("Jeep mesh not found")
@@ -56,7 +58,6 @@ jobs:
           for poly in obj.data.polygons:
               island_faces.setdefault(find(poly.vertices[0]),[]).append(poly.index)
           ranked=sorted(island_faces.items(),key=lambda kv:len(kv[1]),reverse=True)
-          # Preview only: highlight the three largest disconnected mesh islands.
           selected=set()
           for root,faces in ranked[:3]:
               selected.update(faces)
@@ -68,7 +69,6 @@ jobs:
           for poly in obj.data.polygons:
               if poly.index in selected:
                   poly.material_index=red_index
-          # Workbench material preview keeps this render independent of GPU/Eevee.
           scene=bpy.context.scene
           scene.render.engine='BLENDER_WORKBENCH'
           scene.display.shading.light='STUDIO'
@@ -82,25 +82,36 @@ jobs:
           scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           center=obj.location + obj.dimensions/2
-          def aim(camera,target):
-              camera.rotation_euler=(Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler()
-          bpy.ops.object.camera_add(location=(6,4.2,6))
-          cam=bpy.context.object
-          cam.data.type='ORTHO'
-          cam.data.ortho_scale=7.0
-          aim(cam,center)
-          scene.camera=cam
-          out=os.path.join(os.environ["GITHUB_WORKSPACE"], "jeep-red-body-candidate.png")
-          scene.render.filepath=out
-          bpy.ops.render.render(write_still=True)
-          print("PREVIEW_RENDERED",scene.render.filepath, "exists", os.path.exists(out))
+          target=Vector(center)
+          def aim(camera):
+              camera.rotation_euler=(target-camera.location).to_track_quat('-Z','Y').to_euler()
+          views=[
+            ("front-right",(6,4.2,6)),
+            ("front-left",(-6,4.2,6)),
+            ("rear-right",(6,4.2,-6)),
+            ("rear-left",(-6,4.2,-6)),
+          ]
+          for label,offset in views:
+              bpy.ops.object.camera_add(location=target+Vector(offset))
+              cam=bpy.context.object
+              cam.data.type='ORTHO'
+              cam.data.ortho_scale=6.8
+              aim(cam)
+              scene.camera=cam
+              out=os.path.join(os.environ["GITHUB_WORKSPACE"],f"jeep-red-candidate-{label}.png")
+              scene.render.filepath=out
+              bpy.ops.render.render(write_still=True)
+              bpy.data.objects.remove(cam,do_unlink=True)
+              if not os.path.exists(out):
+                  raise RuntimeError("Preview output missing: "+out)
+              print("PREVIEW_RENDERED",label,out)
           PY
           timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/preview.py
       - name: Upload red candidate preview
         uses: actions/upload-artifact@v4
         with:
           name: jeep-red-body-candidate
-          path: jeep-red-body-candidate.png
+          path: jeep-red-candidate-*.png
           if-no-files-found: error
       - name: Inspect mesh, material slots, UVs and texture links
         run: |
