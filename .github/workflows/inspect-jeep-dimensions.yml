@@ -121,6 +121,48 @@ jobs:
               if image_name:
                   suffix = pathlib.Path(image_name).suffix.lower()
                   (out / ("source-reference" + suffix)).write_bytes(z.read(image_name))
+              # Inspect OBJ material assignments and UV coordinates directly.
+              obj_name = next((n for n in names if n.lower().endswith(".obj")), None)
+              obj_text = z.read(obj_name).decode("utf-8", errors="replace") if obj_name else ""
+              uv_count = sum(1 for line in obj_text.splitlines() if line.lstrip().startswith("vt "))
+              material_faces = {}
+              faces_with_uv = 0
+              faces_without_uv = 0
+              active_material = "(default)"
+              for line in obj_text.splitlines():
+                  s = line.strip()
+                  if s.startswith("usemtl "):
+                      active_material = s.split(maxsplit=1)[1]
+                  elif s.startswith("f "):
+                      tokens = s.split()[1:]
+                      has_uv = all(len(tok.split("/")) > 1 and tok.split("/")[1] for tok in tokens)
+                      if has_uv:
+                          faces_with_uv += 1
+                      else:
+                          faces_without_uv += 1
+                      material_faces[active_material] = material_faces.get(active_material, 0) + 1
+              texture_links = [line.strip().split(maxsplit=1)[1] for line in mtl.splitlines() if line.strip().lower().startswith("map_kd ")]
+              archive_names = set(names)
+              resolved_textures = []
+              for tex in texture_links:
+                  candidates = [tex, str(pathlib.PurePosixPath(mtl_name).parent / tex)]
+                  resolved_textures.append((tex, next((c for c in candidates if c in archive_names), None)))
+              uv_report = [
+                  "# Jeep Renegade 2016 — material and UV inspection",
+                  "",
+                  f"- OBJ file: {obj_name or 'not found'}",
+                  f"- Texture-coordinate records (vt): {uv_count:,}",
+                  f"- Faces with UV indices on every corner: {faces_with_uv:,}",
+                  f"- Faces missing one or more UV indices: {faces_without_uv:,}",
+                  "- Face counts by assigned material:",
+                  *[f"  - {name}: {count:,}" for name, count in sorted(material_faces.items())],
+                  "",
+                  "## Diffuse texture links (map_Kd)",
+                  *([f"- {tex} → {'FOUND: ' + found if found else 'NOT FOUND in ZIP'}" for tex, found in resolved_textures] or ["- No map_Kd links found."]),
+                  "",
+                  "UV presence confirms coordinates are assigned, but does not by itself prove that the mapping is visually correct. A rendered textured preview is still needed."
+              ]
+              (out / "uv-material-inspection.md").write_text("\\n".join(uv_report) + "\\n", encoding="utf-8")
               report = [
                   "# Jeep Renegade 2016 — material and reference inspection",
                   "",
