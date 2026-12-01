@@ -108,13 +108,53 @@ jobs:
                   raise RuntimeError("Preview output missing: "+out)
               print("ZONE_PREVIEW_RENDERED",label,out)
           print("ZONE_GRID",nx,ny,nz,"BOUNDS",mins,maxs)
+          # Second diagnostic: color each disconnected mesh island independently.
+          # This is a visual identification aid only; it does not alter the source GLB.
+          parent=list(range(len(obj.data.vertices)))
+          def find_root(x):
+              while parent[x] != x:
+                  parent[x]=parent[parent[x]]
+                  x=parent[x]
+              return x
+          def join(a,b):
+              ra,rb=find_root(a),find_root(b)
+              if ra != rb: parent[rb]=ra
+          for edge in obj.data.edges: join(edge.vertices[0],edge.vertices[1])
+          island_faces={}
+          for poly in obj.data.polygons:
+              island_faces.setdefault(find_root(poly.vertices[0]),[]).append(poly)
+          islands=sorted(island_faces.items(),key=lambda kv:len(kv[1]),reverse=True)
+          island_mats=[]
+          for idx,(root,faces) in enumerate(islands):
+              hue=(idx*0.61803398875)%1.0
+              rgb=colorsys.hsv_to_rgb(hue,0.82,0.95)
+              mat=bpy.data.materials.new("ISLAND_%03d_FACES_%d"%(idx,len(faces)))
+              mat.diffuse_color=(*rgb,1.0)
+              obj.data.materials.append(mat)
+              island_mats.append(mat)
+          island_base=len(obj.data.materials)-len(island_mats)
+          for idx,(root,faces) in enumerate(islands):
+              for poly in faces: poly.material_index=island_base+idx
+          for label,offset in views:
+              bpy.ops.object.camera_add(location=target+Vector(offset))
+              cam=bpy.context.object
+              cam.data.type='ORTHO'; cam.data.ortho_scale=6.8; aim(cam)
+              scene.camera=cam
+              out=os.path.join(os.environ["GITHUB_WORKSPACE"],f"jeep-islands-{label}.png")
+              scene.render.filepath=out
+              bpy.ops.render.render(write_still=True)
+              bpy.data.objects.remove(cam,do_unlink=True)
+              if not os.path.exists(out): raise RuntimeError("Island preview output missing: "+out)
+          print("ISLAND_COUNT",len(islands),"TOP_COUNTS",[len(x[1]) for x in islands[:20]])
           PY
           timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/preview.py
       - name: Upload geometry-zone diagnostic preview
         uses: actions/upload-artifact@v4
         with:
-          name: jeep-geometry-zones
-          path: jeep-zone-*.png
+          name: jeep-geometry-zones-and-islands
+          path: |
+            jeep-zone-*.png
+            jeep-islands-*.png
           if-no-files-found: error
       - name: Inspect mesh, material slots, UVs and texture links
         run: |
