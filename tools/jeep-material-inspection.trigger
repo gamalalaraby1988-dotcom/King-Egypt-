@@ -3,3 +3,5 @@ Rerun material inspection after fixing Blender system Python path. Do not modify
 uv-map-export
 
 geometry-islands
+
+red-candidate-preview
