@@ -202,19 +202,21 @@ jobs:
           print(json.dumps(out, indent=2))
           PY
           /opt/blender/blender -b --python /tmp/inspect.py
-          PYTHONPATH=/usr/lib/python3/dist-packages python3 - <<'PY'
-          import json
-          from PIL import Image, ImageDraw
-          tex = Image.open("/tmp/jeep-texture.png").convert("RGB")
-          w, h = tex.size
+          python3 - <<'PY'
+          import json, base64
+          from pathlib import Path
+          tex = Path("/tmp/jeep-texture.png").read_bytes()
+          encoded = base64.b64encode(tex).decode("ascii")
           polys = json.load(open("/tmp/jeep-uv-polys.json"))
-          draw = ImageDraw.Draw(tex, "RGBA")
+          w, h = 1676, 2081
+          parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">',
+                   f'<image href="data:image/png;base64,{encoded}" width="{w}" height="{h}"/>']
           for p in polys:
-              pts = [(int(u*w), int((1-v)*h)) for u,v in p["uv"]]
-              color = (255,70,40,190) if p["material"] == "car_jeep_ren" else (30,120,255,230)
-              if len(pts) >= 3:
-                  draw.line(pts + [pts[0]], fill=color, width=2)
-          tex.save("jeep-uv-map.png")
+              pts = " ".join(f"{u*w:.2f},{(1-v)*h:.2f}" for u,v in p["uv"])
+              color = "#ff4628" if p["material"] == "car_jeep_ren" else "#1e78ff"
+              parts.append(f'<polygon points="{pts}" fill="none" stroke="{color}" stroke-opacity="0.72" stroke-width="2"/>')
+          parts.append("</svg>")
+          Path("jeep-uv-map.svg").write_text("\n".join(parts))
           print("Saved UV overlay", w, h, "polygons", len(polys))
           PY
       - uses: actions/upload-artifact@v4
@@ -222,5 +224,5 @@ jobs:
           name: jeep-material-report
           path: |
             jeep-material-report.json
-            jeep-uv-map.png
+            jeep-uv-map.svg
           if-no-files-found: error
