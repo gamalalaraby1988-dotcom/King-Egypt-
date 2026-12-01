@@ -16,6 +16,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy python3-pil
+      - name: Download approved GLB
+        run: |
+          set -euo pipefail
+          curl -L --fail --silent --show-error \
+            'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' \
+            -o /tmp/jeep-renegade-2016.glb
       - name: Render red body-island candidate preview
         run: |
           set -euo pipefail
@@ -89,12 +95,6 @@ jobs:
           name: jeep-red-body-candidate
           path: jeep-red-body-candidate.png
           if-no-files-found: error
-      - name: Download approved GLB
-        run: |
-          set -euo pipefail
-          curl -L --fail --silent --show-error \
-            'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' \
-            -o /tmp/jeep-renegade-2016.glb
       - name: Inspect mesh, material slots, UVs and texture links
         run: |
           set -euo pipefail
