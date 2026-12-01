@@ -9,6 +9,7 @@ const VEHICLES := {
 	"hyundai_elantra": {"name": "Hyundai Elantra", "country": "كوريا الجنوبية", "currency": "money", "price": 0},
 	"byd_qin_plus": {"name": "BYD Qin Plus", "country": "الصين", "currency": "money", "price": 0},
 	"jeep_compass_2021": {"name": "Jeep Compass 2021", "country": "الولايات المتحدة", "currency": "money", "price": -1}, # السعر غير معتمد بعد؛ تظل مقفلة.
+	"jeep_renegade_2016": {"name": "JEEP HORUS 3", "country": "الولايات المتحدة", "currency": "money", "price": -1}, # يظهر في متجر السيارات؛ يظل الشراء مقفلًا حتى اعتماد السعر.
 	"mercedes_e_class": {"name": "Mercedes-Benz E-Class", "country": "ألمانيا", "currency": "money", "price": -1},
 	"cadillac_ct5": {"name": "Cadillac CT5", "country": "الولايات المتحدة", "currency": "money", "price": -1},
 	"rolls_royce_phantom": {"name": "Rolls-Royce Phantom", "country": "بريطانيا", "currency": "gems", "price": -1},
