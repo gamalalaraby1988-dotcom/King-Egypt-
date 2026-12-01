@@ -76,6 +76,61 @@ jobs:
               bsdf.inputs["Coat Roughness"].default_value = 0.20
           paint.diffuse_color = (0.72, 0.72, 0.72, 1.0)
 
+          # Improve source materials independently of the four body-paint colors.
+          # Wheel/light behavior still requires validation in the target game.
+          def principled(mat_name):
+              mat = bpy.data.materials.get(mat_name)
+              if mat is None:
+                  return None, None
+              mat.use_nodes = True
+              node = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+              return mat, node
+
+          glass, glass_bsdf = principled("Glass")
+          if glass_bsdf is not None:
+              glass_bsdf.inputs["Base Color"].default_value = (0.48, 0.66, 0.76, 1.0)
+              glass_bsdf.inputs["Alpha"].default_value = 0.22
+              glass_bsdf.inputs["Roughness"].default_value = 0.08
+              glass_bsdf.inputs["Metallic"].default_value = 0.0
+              glass_bsdf.inputs["IOR"].default_value = 1.45
+              if "Transmission Weight" in glass_bsdf.inputs:
+                  glass_bsdf.inputs["Transmission Weight"].default_value = 0.85
+              if hasattr(glass, "surface_render_method"):
+                  glass.surface_render_method = "DITHERED"
+
+          rubber, rubber_bsdf = principled("black_plastic")
+          if rubber_bsdf is not None:
+              rubber_bsdf.inputs["Base Color"].default_value = (0.012, 0.014, 0.018, 1.0)
+              rubber_bsdf.inputs["Metallic"].default_value = 0.0
+              rubber_bsdf.inputs["Roughness"].default_value = 0.88
+
+          wheel_detail, wheel_bsdf = principled("VRayMtl11")
+          if wheel_bsdf is not None:
+              wheel_bsdf.inputs["Base Color"].default_value = (0.025, 0.028, 0.032, 1.0)
+              wheel_bsdf.inputs["Metallic"].default_value = 0.0
+              wheel_bsdf.inputs["Roughness"].default_value = 0.82
+
+          chrome, chrome_bsdf = principled("Chorom")
+          if chrome_bsdf is not None:
+              chrome_bsdf.inputs["Base Color"].default_value = (0.62, 0.68, 0.74, 1.0)
+              chrome_bsdf.inputs["Metallic"].default_value = 0.88
+              chrome_bsdf.inputs["Roughness"].default_value = 0.20
+
+          for lamp_name, lamp_color in [
+              ("Lamp01", (1.0, 0.82, 0.58, 1.0)),
+              ("Lamp02", (1.0, 0.16, 0.035, 1.0)),
+              ("Lamp03", (1.0, 0.78, 0.42, 1.0)),
+          ]:
+              lamp, lamp_bsdf = principled(lamp_name)
+              if lamp_bsdf is None:
+                  continue
+              lamp_bsdf.inputs["Base Color"].default_value = lamp_color
+              lamp_bsdf.inputs["Roughness"].default_value = 0.18
+              if "Emission Color" in lamp_bsdf.inputs:
+                  lamp_bsdf.inputs["Emission Color"].default_value = lamp_color
+              if "Emission Strength" in lamp_bsdf.inputs:
+                  lamp_bsdf.inputs["Emission Strength"].default_value = 1.4
+
           corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           min_v = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
           max_v = Vector((max(v.x for v in corners), max(v.y for v in corners), max(v.z for v in corners)))
