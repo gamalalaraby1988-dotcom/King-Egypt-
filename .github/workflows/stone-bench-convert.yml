@@ -1,0 +1,37 @@
+name: Build Stone Bench GLB
+on:
+  push:
+    branches:
+      - tools/stone-bench-glb-build
+    paths:
+      - .github/workflows/stone-bench-convert.yml
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download archive
+        run: curl -L --fail "https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/Stone_Bench4OBJ.rar" -o bench.rar
+      - name: Extract and prepare textures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender
+          mkdir extracted
+          7z x bench.rar -oextracted -y
+          cp extracted/Stone_Bench4/textures/germany010.jpg extracted/Stone_Bench4/obj/
+          cp extracted/Stone_Bench4/textures/germany010b.jpg extracted/Stone_Bench4/obj/
+      - name: Export GLB
+        run: |
+          blender -b -noaudio --python-expr "import bpy; bpy.ops.wm.obj_import(filepath='extracted/Stone_Bench4/obj/objBench.obj'); bpy.ops.export_scene.gltf(filepath='stone-bench.glb', export_format='GLB', export_materials='EXPORT')"
+          test -s stone-bench.glb
+      - name: Package deliverable
+        run: |
+          mkdir deliverable
+          cp -r extracted/Stone_Bench4 deliverable/source
+          cp stone-bench.glb deliverable/
+          cd deliverable && zip -r ../stone-bench-deliverable.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stone-bench-deliverable
+          path: stone-bench-deliverable.zip
+          if-no-files-found: error
