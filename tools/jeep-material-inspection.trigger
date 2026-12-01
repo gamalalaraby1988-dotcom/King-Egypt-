@@ -15,3 +15,5 @@ absolute-workspace-preview-output
 fix-preview-script-indentation
 
 remove-stray-cube-and-render-four-angles
+
+uv-texture-body-mask-test-2026-12-01
