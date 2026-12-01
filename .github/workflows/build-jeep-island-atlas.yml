@@ -15,14 +15,14 @@ jobs:
       - name: Install Blender and image tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender python3-pil
+          sudo apt-get install -y blender python3-pil python3-numpy
       - name: Download approved GLB
         run: |
           curl -L --fail --silent --show-error 'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' -o /tmp/jeep.glb
       - name: Build labeled UV island atlas
         run: |
           cat > /tmp/atlas.py <<'PY'
-          import bpy, json, math
+          import bpy, json
           from PIL import Image, ImageDraw, ImageFont
           from collections import defaultdict
           bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -48,17 +48,15 @@ jobs:
           try: font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',22)
           except: font=ImageFont.load_default()
           rows=[]
+          import colorsys
           for idx,faces in enumerate(islands):
               hue=(idx*0.61803398875)%1.0
-              import colorsys
               col=tuple(int(c*220+25) for c in colorsys.hsv_to_rgb(hue,.72,.92))
               pts_all=[]
               for p in faces:
                   pts=[(int(uv.data[li].uv.x*(W-1)),int((1-uv.data[li].uv.y)*(H-1))) for li in p.loop_indices]
-                  # Repeat UV tiles are outside this primary atlas; keep visible in table.
                   if all(0<=x<W and 0<=y<H for x,y in pts):
-                      d.polygon(pts,fill=col,outline=(25,25,25))
-                      pts_all.extend(pts)
+                      d.polygon(pts,fill=col,outline=(25,25,25)); pts_all.extend(pts)
               if pts_all:
                   cx=sum(p[0] for p in pts_all)//len(pts_all); cy=sum(p[1] for p in pts_all)//len(pts_all)
                   d.ellipse((cx-18,cy-18,cx+18,cy+18),fill=(255,255,255),outline=(0,0,0),width=3)
