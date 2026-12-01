@@ -315,6 +315,7 @@ jobs:
               recolor=np.stack([np.clip(c*shade,0,1) for c in tint],axis=2)
               out=im.copy(); out[mask]=recolor[mask]
               Image.fromarray((out*255).astype('uint8')).save('/tmp/jeep-'+name+'.png')
+          PY
           cat > /tmp/color-proof.py <<'PY'
           import bpy, os
           from mathutils import Vector
