@@ -166,7 +166,8 @@ jobs:
               "- Blender FBX import: PASS if this workflow completes.",
               "- GLB export: PASS if artifact is produced.",
               "- Godot import and Android performance: NOT YET TESTED.",
-              "- This is a separate test artifact; it is not merged into the city project."
+              "- This is a separate test artifact; it is not merged into the city project.",
+              "- Preview images are rendered from the optimized GLB scene."
           ]
           (out / "volkswagen-beetle-1963-mobile-report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
           print("\n".join(report))
