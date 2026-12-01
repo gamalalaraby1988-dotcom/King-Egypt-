@@ -274,6 +274,80 @@ jobs:
           Path("jeep-uv-map.svg").write_text("\n".join(parts))
           print("Saved UV overlay", w, h, "polygons", len(polys))
           PY
+      - name: Render body-only color-mask proof (diagnostic only)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from PIL import Image
+          import numpy as np
+          im=np.asarray(Image.open('/tmp/jeep-texture.png').convert('RGB')).astype(np.float32)/255.0
+          mx=im.max(axis=2); mn=im.min(axis=2)
+          sat=np.where(mx>1e-6,(mx-mn)/mx,0)
+          lum=0.2126*im[:,:,0]+0.7152*im[:,:,1]+0.0722*im[:,:,2]
+          # Candidate painted-body mask: bright, nearly neutral pixels.
+          mask=(sat<0.30)&(lum>0.48)&(lum<0.995)
+          for name,tint in {
+              'red':(0.72,0.035,0.025),
+              'black':(0.055,0.060,0.070),
+              'gold':(0.78,0.48,0.12),
+          }.items():
+              shade=0.42+0.58*lum
+              recolor=np.stack([np.clip(c*shade,0,1) for c in tint],axis=2)
+              out=im.copy()
+              out[mask]=recolor[mask]
+              Image.fromarray((out*255).astype('uint8')).save('/tmp/jeep-'+name+'.png')
+          print('COLOR_MASK_PIXELS',int(mask.sum()),'OF',mask.size)
+          PY
+          cat > /tmp/color-proof.py <<'PY'
+          import bpy, os
+          from mathutils import Vector
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
+          obj=bpy.data.objects.get("Jeep_Renegade_2016")
+          if obj is None: raise RuntimeError("Jeep mesh missing")
+          for other in bpy.context.scene.objects:
+              if other != obj:
+                  other.hide_render=True; other.hide_set(True)
+          scene=bpy.context.scene
+          for mat in bpy.data.materials:
+              if not mat.use_nodes: continue
+              for node in mat.node_tree.nodes:
+                  if node.type=="TEX_IMAGE" and node.image:
+                      node.image=bpy.data.images.load('/tmp/jeep-red.png',check_existing=False)
+          scene.render.engine='BLENDER_WORKBENCH'
+          scene.display.shading.light='STUDIO'
+          scene.display.shading.color_type='TEXTURE'
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
+          scene.display.shading.cavity_type='BOTH'
+          scene.render.resolution_x=1200; scene.render.resolution_y=850
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          target=Vector(obj.location+obj.dimensions/2)
+          views=[('front-left',(-6,4.2,6)),('side-left',(-7,3,0)),('rear-right',(6,4.2,-6))]
+          def render_color(name):
+              for mat in bpy.data.materials:
+                  if not mat.use_nodes: continue
+                  for node in mat.node_tree.nodes:
+                      if node.type=="TEX_IMAGE" and node.image:
+                          node.image=bpy.data.images.load('/tmp/jeep-'+name+'.png',check_existing=False)
+              for label,offset in views:
+                  bpy.ops.object.camera_add(location=target+Vector(offset))
+                  cam=bpy.context.object; cam.data.type='ORTHO'; cam.data.ortho_scale=6.8
+                  cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+                  scene.camera=cam
+                  scene.render.filepath=os.path.join(os.environ['GITHUB_WORKSPACE'],f'jeep-color-{name}-{label}.png')
+                  bpy.ops.render.render(write_still=True)
+                  bpy.data.objects.remove(cam,do_unlink=True)
+          for color in ('red','black','gold'): render_color(color)
+          print('BODY_COLOR_MASK_PROOF_RENDERED')
+          PY
+          timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/color-proof.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jeep-body-color-mask-proof
+          path: jeep-color-*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: jeep-material-report
