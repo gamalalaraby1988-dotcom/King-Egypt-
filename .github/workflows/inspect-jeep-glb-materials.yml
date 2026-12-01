@@ -1,0 +1,56 @@
+name: Inspect Jeep GLB materials
+on:
+  push:
+    paths:
+      - 'tools/jeep-material-inspection.trigger'
+      - '.github/workflows/inspect-jeep-glb-materials.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Download approved GLB
+        run: |
+          curl -L --fail --silent --show-error \
+            'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' \
+            -o /tmp/jeep-renegade-2016.glb
+      - name: Inspect mesh, material slots, UVs and texture links
+        run: |
+          cat > /tmp/inspect.py <<'PY'
+          import bpy, json
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
+          out = []
+          for obj in bpy.context.scene.objects:
+              if obj.type != "MESH":
+                  continue
+              counts = {}
+              for poly in obj.data.polygons:
+                  key = obj.material_slots[poly.material_index].name if poly.material_index < len(obj.material_slots) else "<no-slot>"
+                  counts[key] = counts.get(key, 0) + 1
+              mats = []
+              for slot in obj.material_slots:
+                  mat = slot.material
+                  tex = []
+                  if mat and mat.use_nodes:
+                      for node in mat.node_tree.nodes:
+                          if node.type == "TEX_IMAGE" and node.image:
+                              tex.append({"image": node.image.name, "size": [node.image.size[0], node.image.size[1]]})
+                  mats.append({"slot": slot.name, "material": mat.name if mat else None, "images": tex})
+              out.append({"object": obj.name, "vertices": len(obj.data.vertices), "polygons": len(obj.data.polygons), "uv_layers": [uv.name for uv in obj.data.uv_layers], "material_face_counts": counts, "materials": mats})
+          with open("jeep-material-report.json","w") as f:
+              json.dump(out, f, indent=2)
+          print(json.dumps(out, indent=2))
+          PY
+          blender -b --python /tmp/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jeep-material-report
+          path: jeep-material-report.json
