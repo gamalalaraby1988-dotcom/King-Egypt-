@@ -12,10 +12,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and Python dependencies
+      - name: Download standalone Blender
         run: |
-          # Use the runner's preloaded apt indexes; avoid a full repository refresh.
-          sudo timeout 240 apt-get install -y --no-install-recommends blender python3-numpy python3-pil libegl1 libgl1 xvfb
+          set -euo pipefail
+          curl -L --fail --silent --show-error --retry 3 \
+            'https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz' \
+            -o /tmp/blender.tar.xz
+          mkdir -p /opt/blender
+          tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+          /opt/blender/blender --version
+          command -v xvfb-run
       - name: Download approved GLB
         run: |
           set -euo pipefail
@@ -88,7 +94,7 @@ jobs:
           bpy.ops.render.render(write_still=True)
           print("PREVIEW_RENDERED",scene.render.filepath)
           PY
-          timeout 180 xvfb-run -a blender -b --python /tmp/preview.py
+          timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/preview.py
       - name: Upload red candidate preview
         uses: actions/upload-artifact@v4
         with:
@@ -195,7 +201,7 @@ jobs:
           print("JEEP_MATERIAL_REPORT")
           print(json.dumps(out, indent=2))
           PY
-          blender -b --python /tmp/inspect.py
+          /opt/blender/blender -b --python /tmp/inspect.py
           PYTHONPATH=/usr/lib/python3/dist-packages python3 - <<'PY'
           import json
           from PIL import Image, ImageDraw
