@@ -15,7 +15,7 @@ jobs:
       - name: Install Blender and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get install -y blender python3-numpy python3-pil
       - name: Download approved GLB
         run: |
           set -euo pipefail
@@ -53,14 +53,59 @@ jobs:
               out.append({"object": obj.name, "vertices": len(obj.data.vertices), "polygons": len(obj.data.polygons), "uv_layers": [uv.name for uv in obj.data.uv_layers], "material_face_counts": counts, "materials": mats})
           if not out:
               raise RuntimeError("No mesh objects were imported from the GLB")
+          # Export the embedded texture and UV polygons for visual mapping.
+          texture = None
+          for mat in bpy.data.materials:
+              if mat.use_nodes:
+                  for node in mat.node_tree.nodes:
+                      if node.type == "TEX_IMAGE" and node.image and node.image.size[0] > 0:
+                          texture = node.image
+                          break
+              if texture:
+                  break
+          if texture is None:
+              raise RuntimeError("No embedded Jeep texture found")
+          texture.filepath_raw = "/tmp/jeep-texture.png"
+          texture.file_format = "PNG"
+          texture.save()
+          uv_polys = []
+          for obj in bpy.context.scene.objects:
+              if obj.type != "MESH" or obj.name != "Jeep_Renegade_2016":
+                  continue
+              uv = obj.data.uv_layers.active
+              if uv is None:
+                  raise RuntimeError("Jeep mesh has no active UV layer")
+              for poly in obj.data.polygons:
+                  slot = obj.material_slots[poly.material_index].name if poly.material_index < len(obj.material_slots) else "<no-slot>"
+                  coords = [[round(uv.data[i].uv.x, 6), round(uv.data[i].uv.y, 6)] for i in poly.loop_indices]
+                  uv_polys.append({"material": slot, "uv": coords})
+          with open("/tmp/jeep-uv-polys.json","w") as f:
+              json.dump(uv_polys, f)
           with open("jeep-material-report.json","w") as f:
               json.dump(out, f, indent=2)
           print("JEEP_MATERIAL_REPORT")
           print(json.dumps(out, indent=2))
           PY
           blender -b --python /tmp/inspect.py
+          PYTHONPATH=/usr/lib/python3/dist-packages python3 - <<'PY'
+          import json
+          from PIL import Image, ImageDraw
+          tex = Image.open("/tmp/jeep-texture.png").convert("RGB")
+          w, h = tex.size
+          polys = json.load(open("/tmp/jeep-uv-polys.json"))
+          draw = ImageDraw.Draw(tex, "RGBA")
+          for p in polys:
+              pts = [(int(u*w), int((1-v)*h)) for u,v in p["uv"]]
+              color = (255,70,40,190) if p["material"] == "car_jeep_ren" else (30,120,255,230)
+              if len(pts) >= 3:
+                  draw.line(pts + [pts[0]], fill=color, width=2)
+          tex.save("jeep-uv-map.png")
+          print("Saved UV overlay", w, h, "polygons", len(polys))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: jeep-material-report
-          path: jeep-material-report.json
+          path: |
+            jeep-material-report.json
+            jeep-uv-map.png
           if-no-files-found: error
