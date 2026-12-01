@@ -72,20 +72,32 @@ jobs:
           ]
           (out/"dimensions.md").write_text("\n".join(report)+"\n", encoding="utf-8")
 
-          # Render actual OBJ triangles, not a substitute illustration.
+          # Render the extracted OBJ mesh from three useful orthographic angles.
           sample = f
           if len(sample) > 18000:
               sample = sample[np.linspace(0, len(sample)-1, 18000, dtype=int)]
-          mesh_faces = v[sample]
-          fig = plt.figure(figsize=(12, 8))
-          ax = fig.add_subplot(111, projection="3d")
-          collection = Poly3DCollection(mesh_faces, linewidths=0.03, alpha=1.0)
-          ax.add_collection3d(collection)
-          ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_zlim(lo[2], hi[2])
-          ax.set_box_aspect(np.maximum(dims, 1e-6))
-          ax.view_init(elev=22, azim=-55)
-          ax.set_title("Jeep Renegade 2016 — OBJ geometry preview")
-          ax.set_axis_off()
+          # Re-map OBJ Y (height) to plot Z (vertical), and OBJ Z (length) to plot Y.
+          vp = np.column_stack((v[:, 0], v[:, 2], v[:, 1]))
+          tri = vp[sample]
+          normals = np.cross(tri[:, 1]-tri[:, 0], tri[:, 2]-tri[:, 0])
+          norms = np.linalg.norm(normals, axis=1)
+          normals = normals / np.maximum(norms[:, None], 1e-9)
+          light = np.array([0.35, -0.45, 0.82]); light /= np.linalg.norm(light)
+          shade = 0.28 + 0.72*np.clip(normals @ light, 0, 1)
+          facecolors = [(float(s), float(s), float(s), 1.0) for s in shade]
+          p_lo = vp.min(axis=0); p_hi = vp.max(axis=0); p_dims = p_hi-p_lo
+          fig = plt.figure(figsize=(15, 6))
+          views = [(12, -90, "Side view"), (12, 0, "Front view"), (88, -90, "Top view")]
+          for idx, (elev, azim, label) in enumerate(views, 1):
+              ax = fig.add_subplot(1, 3, idx, projection="3d")
+              collection = Poly3DCollection(tri, facecolors=facecolors, edgecolors="none")
+              ax.add_collection3d(collection)
+              ax.set_xlim(p_lo[0], p_hi[0]); ax.set_ylim(p_lo[1], p_hi[1]); ax.set_zlim(p_lo[2], p_hi[2])
+              ax.set_box_aspect(np.maximum(p_dims, 1e-6))
+              ax.view_init(elev=elev, azim=azim)
+              ax.set_title(label)
+              ax.set_axis_off()
+          fig.suptitle("Jeep Renegade 2016 — extracted OBJ geometry")
           plt.tight_layout()
           fig.savefig(out/"jeep-renegade-2016-preview.png", dpi=160, bbox_inches="tight")
           PY
