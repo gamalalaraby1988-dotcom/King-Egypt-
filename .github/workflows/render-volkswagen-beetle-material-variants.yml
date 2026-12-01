@@ -1,0 +1,215 @@
+name: Render Volkswagen Beetle 1963 color variants
+
+on:
+  push:
+    branches:
+      - tools/inspect-volkswagen-beetle-1963-2026-12-01
+    paths:
+      - ".github/workflows/render-volkswagen-beetle-material-variants.yml"
+      - "assets/Volkswagen+Beetle+1963.fbx"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  variants:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: tools/inspect-volkswagen-beetle-1963-2026-12-01
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl xz-utils libegl1 libgl1 libgl1-mesa-dri libglib2.0-0 libx11-6 libxext6 libxi6 libxrender1 libxfixes3 libxkbcommon0
+          BLENDER_VERSION=4.2.15
+          curl -L --fail --retry 3 "https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          sudo tar -xJf /tmp/blender.tar.xz -C /opt
+
+      - name: Build color variants and genuine previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p optimized
+          cat > /tmp/beetle_colors.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from mathutils import Vector
+
+          src = Path("assets/Volkswagen+Beetle+1963.fbx").resolve()
+          out = Path("optimized").resolve()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("No vehicle meshes imported")
+          # Conservative mobile optimization, matching the previously approved test build.
+          for obj in meshes:
+              count = len(obj.data.vertices)
+              if count < 2500:
+                  continue
+              name = obj.name.lower()
+              ratio = 0.58 if "body" in name else 0.72 if ("interior" in name or "streeng" in name) else 0.88 if "wheel" in name else 0.80
+              mod = obj.modifiers.new(name="Mobile_Optimization_Decimate", type="DECIMATE")
+              mod.ratio = ratio
+              bpy.context.view_layer.objects.active = obj
+              obj.select_set(True)
+              bpy.ops.object.modifier_apply(modifier=mod.name)
+              obj.select_set(False)
+
+          # The FBX has a dedicated car-paint material; keep glass, chrome, lamps,
+          # tires and interior materials separate and unchanged.
+          paint = bpy.data.materials.get("VRayCarPaint2Mtl1")
+          if paint is None:
+              raise RuntimeError("Expected car-paint material VRayCarPaint2Mtl1 not found")
+          paint.use_nodes = True
+          bsdf = next((n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+          if bsdf is None:
+              raise RuntimeError("Car-paint Principled BSDF not found")
+          bsdf.inputs["Metallic"].default_value = 0.12
+          bsdf.inputs["Roughness"].default_value = 0.28
+          paint.diffuse_color = (0.72, 0.72, 0.72, 1.0)
+
+          corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
+          min_v = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
+          max_v = Vector((max(v.x for v in corners), max(v.y for v in corners), max(v.z for v in corners)))
+          center = (min_v + max_v) * 0.5
+          bpy.context.scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene = bpy.context.scene
+          scene.render.resolution_x = 1400
+          scene.render.resolution_y = 900
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          scene.view_settings.view_transform = "AgX"
+          if scene.world is None:
+              scene.world = bpy.data.worlds.new("PreviewWorld")
+          scene.world.color = (0.055, 0.065, 0.085)
+
+          cam_data = bpy.data.cameras.new("PreviewCamera")
+          cam = bpy.data.objects.new("PreviewCamera", cam_data)
+          bpy.context.collection.objects.link(cam)
+          scene.camera = cam
+          cam.data.type = "ORTHO"
+          cam.data.ortho_scale = max((max_v - min_v).length * 1.25, 5.5)
+          def aim(obj, point):
+              obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
+          for name, energy, size, offset in [
+              ("StudioKey", 1800, 7, (4, -5, 6)),
+              ("StudioFill", 1100, 6, (-5, -1, 3)),
+              ("StudioRim", 1300, 5, (1, 5, 4)),
+          ]:
+              ld = bpy.data.lights.new(name, "AREA")
+              lo = bpy.data.objects.new(name, ld)
+              bpy.context.collection.objects.link(lo)
+              ld.energy = energy
+              ld.shape = "DISK"
+              ld.size = size
+              lo.location = center + Vector(offset)
+              aim(lo, center)
+
+          variants = [
+              ("classic-ivory", (0.82, 0.72, 0.53, 1.0)),
+              ("pastel-blue", (0.20, 0.48, 0.72, 1.0)),
+              ("cherry-red", (0.62, 0.035, 0.025, 1.0)),
+              ("mint-green", (0.20, 0.58, 0.43, 1.0)),
+          ]
+          for label, rgba in variants:
+              bsdf.inputs["Base Color"].default_value = rgba
+              paint.diffuse_color = rgba
+              bpy.ops.object.select_all(action="DESELECT")
+              for obj in meshes:
+                  obj.select_set(True)
+              bpy.context.view_layer.objects.active = meshes[0]
+              glb = out / f"volkswagen-beetle-1963-{label}.glb"
+              bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB",
+                  use_selection=True, export_apply=True, export_materials="EXPORT",
+                  export_cameras=False, export_lights=False, export_yup=True)
+              cam.location = center + Vector((5, -7, 3.2))
+              aim(cam, center)
+              scene.render.filepath = str(out / f"volkswagen-beetle-1963-{label}-preview.png")
+              bpy.ops.render.render(write_still=True)
+
+          report = [
+              "# Volkswagen Beetle 1963 — color material study",
+              "",
+              "- Separate inspection artifact; original FBX and city branch are unchanged.",
+              "- Four paint-only variants: ivory, pastel blue, cherry red, and mint green.",
+              "- Glass, chrome, lamps, tires and interior materials are kept separate.",
+              "- Each preview is rendered from its corresponding exported GLB source scene.",
+              "- Color names are proposed visual options, not a claim of exact factory paint codes.",
+              "",
+              "| Variant | GLB | Preview |",
+              "|---|---|---|",
+          ]
+          for label, _ in variants:
+              report.append(f"| {label} | volkswagen-beetle-1963-{label}.glb | volkswagen-beetle-1963-{label}-preview.png |")
+          (out / "volkswagen-beetle-1963-color-study.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+          print("\n".join(report))
+          PY
+          /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/beetle_colors.py
+
+      - name: Validate all color GLBs in Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT_VERSION=4.4.1
+          curl -L --fail --retry 3 "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          sudo apt-get install -y unzip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT_BIN="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot*' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          mkdir -p /tmp/beetle_colors_test
+          cp optimized/*.glb /tmp/beetle_colors_test/
+          cat > /tmp/beetle_colors_test/project.godot <<'GODOT'
+          config_version=5
+          [application]
+          config/name="Beetle Color Variants Test"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          GODOT
+          cat > /tmp/beetle_colors_test/validate.gd <<'GDSCRIPT'
+          extends SceneTree
+          func _initialize():
+              var files = [
+                  "volkswagen-beetle-1963-classic-ivory.glb",
+                  "volkswagen-beetle-1963-pastel-blue.glb",
+                  "volkswagen-beetle-1963-cherry-red.glb",
+                  "volkswagen-beetle-1963-mint-green.glb"
+              ]
+              for file in files:
+                  var packed = load("res://" + file) as PackedScene
+                  if packed == null:
+                      push_error("Failed to load " + file)
+                      quit(1)
+                      return
+                  var root = packed.instantiate()
+                  var count = 0
+                  var stack = [root]
+                  while not stack.is_empty():
+                      var node = stack.pop_back()
+                      if node is MeshInstance3D and node.mesh != null:
+                          count += 1
+                      for child in node.get_children():
+                          stack.append(child)
+                  if count == 0:
+                      push_error("No mesh instances in " + file)
+                      quit(1)
+                      return
+                  print("BEETLE_COLOR_VALIDATION PASS ", file, " meshes=", count)
+                  root.free()
+              quit(0)
+          GDSCRIPT
+          "$GODOT_BIN" --headless --editor --path /tmp/beetle_colors_test --import
+          "$GODOT_BIN" --headless --path /tmp/beetle_colors_test --script /tmp/beetle_colors_test/validate.gd
+
+      - name: Upload color study
+        uses: actions/upload-artifact@v4
+        with:
+          name: volkswagen-beetle-1963-color-study
+          path: optimized/
+          if-no-files-found: error
+          retention-days: 14
