@@ -103,6 +103,7 @@ jobs:
           dims=hi-lo
           span=max(dims)
           scene=bpy.context.scene
+          if scene.world is None: scene.world=bpy.data.worlds.new('DiagnosticWorld')
           scene.render.engine='BLENDER_WORKBENCH'
           scene.display.shading.light='STUDIO'
           scene.display.shading.color_type='MATERIAL'
