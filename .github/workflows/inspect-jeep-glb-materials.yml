@@ -290,16 +290,18 @@ jobs:
           lum=0.2126*im[:,:,0]+0.7152*im[:,:,1]+0.0722*im[:,:,2]
           # Candidate painted-body mask: bright, nearly neutral pixels.
           candidate=(sat<0.30)&(lum>0.48)&(lum<0.995)
-          # Keep only large connected neutral-white UV islands. Small isolated
-          # highlights belong to chrome, wheel rims, lamps and trim and are excluded.
+          # Close tiny texture gaps so adjacent painted body panels remain continuous.
+          # Use a lower component cutoff than the previous proof: 30k pixels omitted
+          # smaller body-panel UV islands and caused visible white patches.
           from scipy import ndimage
-          labels, n = ndimage.label(candidate, structure=np.ones((3,3), dtype=np.uint8))
+          closed=ndimage.binary_closing(candidate, structure=np.ones((3,3), dtype=bool), iterations=2)
+          labels, n = ndimage.label(closed, structure=np.ones((3,3), dtype=np.uint8))
           areas=np.bincount(labels.ravel(), minlength=n+1)
           mask=np.zeros(candidate.shape,dtype=bool)
           kept=[]
           for idx in range(1,n+1):
               area=int(areas[idx])
-              if area>=30000:
+              if area>=1500:
                   mask |= labels==idx
                   kept.append(area)
           print('BODY_UV_COMPONENTS_KEPT',len(kept),'AREAS',sorted(kept,reverse=True))
