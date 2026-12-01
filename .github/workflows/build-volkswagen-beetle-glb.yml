@@ -122,6 +122,59 @@ jobs:
           PY
           /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/build_beetle.py
 
+      - name: Validate GLB import in Godot headless
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT_VERSION=4.4.1
+          curl -L --fail --retry 3 "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          sudo apt-get install -y unzip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT_BIN="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot*' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          mkdir -p /tmp/beetle_godot_test
+          cp optimized/volkswagen-beetle-1963-mobile-test.glb /tmp/beetle_godot_test/
+          cat > /tmp/beetle_godot_test/project.godot <<'GODOT'
+          config_version=5
+          [application]
+          config/name="Beetle GLB Import Test"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          GODOT
+          cat > /tmp/beetle_godot_test/validate.gd <<'GDSCRIPT'
+          extends SceneTree
+          func _initialize():
+              var scene = load("res://volkswagen-beetle-1963-mobile-test.glb") as PackedScene
+              if scene == null:
+                  push_error("GLB did not load as PackedScene")
+                  quit(1)
+                  return
+              var root = scene.instantiate()
+              var mesh_count = 0
+              var surface_count = 0
+              var material_count = 0
+              var stack = [root]
+              while not stack.is_empty():
+                  var node = stack.pop_back()
+                  if node is MeshInstance3D and node.mesh != null:
+                      mesh_count += 1
+                      surface_count += node.mesh.get_surface_count()
+                      for i in range(node.mesh.get_surface_count()):
+                          if node.mesh.surface_get_material(i) != null:
+                              material_count += 1
+                  for child in node.get_children():
+                      stack.append(child)
+              print("GODOT_GLB_VALIDATION mesh_instances=", mesh_count,
+                    " surfaces=", surface_count, " materials=", material_count)
+              if mesh_count == 0 or surface_count == 0:
+                  push_error("Imported GLB contains no usable mesh surfaces")
+                  quit(1)
+                  return
+              print("GODOT_GLB_VALIDATION: PASS")
+              quit(0)
+          GDSCRIPT
+          "$GODOT_BIN" --headless --editor --path /tmp/beetle_godot_test --import
+          "$GODOT_BIN" --headless --path /tmp/beetle_godot_test --script /tmp/beetle_godot_test/validate.gd
       - name: Upload optimized GLB and report
         uses: actions/upload-artifact@v4
         with:
