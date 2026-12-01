@@ -139,6 +139,46 @@ jobs:
               scene.render.filepath = str(out / f"volkswagen-beetle-1963-{label}-preview.png")
               bpy.ops.render.render(write_still=True)
 
+          # Audit material assignments and physically relevant shader inputs without
+          # changing the original glass, lamps, chrome, tires, or cabin materials.
+          audit = [
+              "# Volkswagen Beetle 1963 — material audit",
+              "",
+              "| Material | Assigned mesh objects | Principled base color | Alpha | Transmission | IOR | Metallic | Roughness | Emission strength |",
+              "|---|---|---|---:|---:|---:|---:|---:|---:|",
+          ]
+          for mat in sorted(bpy.data.materials, key=lambda m: m.name.lower()):
+              assigned = sorted({obj.name for obj in meshes
+                                 if any(slot.material == mat for slot in obj.material_slots)})
+              if not assigned:
+                  continue
+              node = next((n for n in mat.node_tree.nodes
+                           if n.type == "BSDF_PRINCIPLED"), None) if mat.use_nodes and mat.node_tree else None
+              def val(key, default="—"):
+                  if node is None or key not in node.inputs:
+                      return default
+                  value = node.inputs[key].default_value
+                  if hasattr(value, "__len__") and not isinstance(value, str):
+                      return "(" + ", ".join(f"{float(x):.3f}" for x in value) + ")"
+                  try:
+                      return f"{float(value):.3f}"
+                  except (TypeError, ValueError):
+                      return str(value)
+              audit.append(
+                  f"| {mat.name} | {', '.join(assigned)} | {val('Base Color')} | "
+                  f"{val('Alpha')} | {val('Transmission Weight')} | {val('IOR')} | "
+                  f"{val('Metallic')} | {val('Roughness')} | {val('Emission Strength')} |"
+              )
+          audit.extend([
+              "",
+              "This is a source-material audit, not proof of visual transparency or working vehicle lights.",
+              "Glass, lamp, tire, chrome and interior shaders are not modified by the color-variant build.",
+              "Visual confirmation in Godot and an in-game light test are still required.",
+          ])
+          (out / "volkswagen-beetle-1963-material-audit.md").write_text(
+              "\\n".join(audit) + "\\n", encoding="utf-8")
+          print("\\n".join(audit))
+
           report = [
               "# Volkswagen Beetle 1963 — color material study",
               "",
