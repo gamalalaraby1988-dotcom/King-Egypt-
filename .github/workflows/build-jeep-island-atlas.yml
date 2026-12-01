@@ -103,8 +103,11 @@ jobs:
           dims=hi-lo
           span=max(dims)
           scene=bpy.context.scene
-          scene.render.engine='BLENDER_EEVEE_NEXT'
-          scene.eevee.taa_render_samples=32
+          scene.render.engine='BLENDER_WORKBENCH'
+          scene.display.shading.light='STUDIO'
+          scene.display.shading.color_type='MATERIAL'
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
           scene.render.resolution_x=1000
           scene.render.resolution_y=700
           scene.render.resolution_percentage=100
