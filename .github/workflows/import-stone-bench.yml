@@ -1,11 +1,7 @@
 name: Import Stone Bench GLB
 
 on:
-  push:
-    branches:
-      - feature/expanded-city-master-plan
-    paths:
-      - .github/workflows/import-stone-bench.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
