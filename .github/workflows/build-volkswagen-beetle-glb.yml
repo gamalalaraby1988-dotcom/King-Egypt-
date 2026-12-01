@@ -93,7 +93,6 @@ jobs:
               obj.select_set(True)
           bpy.context.view_layer.objects.active = meshes[0]
           corners = [obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
-          from mathutils import Vector
           min_v = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
           max_v = Vector((max(v.x for v in corners), max(v.y for v in corners), max(v.z for v in corners)))
           center = (min_v + max_v) * 0.5
