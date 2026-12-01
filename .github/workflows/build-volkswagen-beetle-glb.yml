@@ -38,6 +38,7 @@ jobs:
           cat > /tmp/build_beetle.py <<'PY'
           import bpy
           from pathlib import Path
+          from mathutils import Vector
           src = Path("assets/Volkswagen+Beetle+1963.fbx").resolve()
           out = Path("optimized").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
