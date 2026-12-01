@@ -300,13 +300,23 @@ jobs:
           draw=ImageDraw.Draw(wheel_uv)
           polys=json.load(open('/tmp/jeep-uv-polys.json'))
           wheel_faces=0
+          def raster_uv_polygon(canvas, coords, fill=1):
+              # Blender's image texture repeats UVs outside 0..1. Draw tiled
+              # copies so wheel exclusions and body selection follow that wrap.
+              base=[(float(u),float(v)) for u,v in coords]
+              for du in (-1,0,1):
+                  for dv in (-1,0,1):
+                      pts=[(int(round((u+du)*(w-1))),int(round((1-(v+dv))*(h-1)))) for u,v in base]
+                      draw_local=ImageDraw.Draw(canvas)
+                      draw_local.polygon(pts,fill=fill)
           for p in polys:
               x,y,z=p['center']
               if abs(x)>0.58 and y<0.76 and 0.82<abs(z)<1.82:
-                  pts=[(int(round(u*(w-1))),int(round((1-v)*(h-1)))) for u,v in p['uv']]
-                  draw.polygon(pts,fill=1)
+                  raster_uv_polygon(wheel_uv,p['uv'],1)
                   wheel_faces+=1
           wheel=ndimage.binary_dilation(np.asarray(wheel_uv,dtype=bool),iterations=3)
+          # Preserve neutral painted pixels, including UV islands that wrap
+          # across the texture edge; do not tint dark glass or bright highlights.
           mask=candidate & (~wheel)
           print('WHEEL_UV_FACES_EXCLUDED',wheel_faces,'WHEEL_PIXELS',int(wheel.sum()))
           print('BODY_MASK_PIXELS',int(mask.sum()),'OF',mask.size)
