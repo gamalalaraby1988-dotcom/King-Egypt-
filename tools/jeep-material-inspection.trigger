@@ -21,3 +21,4 @@ uv-texture-body-mask-test-2026-12-01
 
 spatial-geometry-zones-diagnostic-2026-12-01
 exclude-stray-default-cube-diagnostic-2026-12-01
+\nbody-color-mask-proof-2026-12-01\n
