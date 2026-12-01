@@ -375,9 +375,8 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/face-proof.py <<'PY'
-          import bpy, os, json, math
+          import bpy, os, json
           import numpy as np
-          from PIL import Image
           from mathutils import Vector
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
@@ -395,8 +394,8 @@ jobs:
               if tex: break
           if tex is None: raise RuntimeError("Embedded texture missing")
           tex.filepath_raw="/tmp/face-proof-texture.png"; tex.file_format="PNG"; tex.save()
-          pixels=np.asarray(Image.open("/tmp/face-proof-texture.png").convert("RGB"),dtype=np.float32)/255.0
-          h,w=pixels.shape[:2]
+          w,h=tex.size
+          pixels=np.asarray(tex.pixels[:],dtype=np.float32).reshape((h,w,4))[:,:,:3]
           uv=obj.data.uv_layers.active
           if uv is None: raise RuntimeError("UV map missing")
           original_count=len(obj.data.materials)
@@ -417,7 +416,7 @@ jobs:
           # Classify complete mesh faces, not shared texture pixels. A face is
           # paint only when its UV samples are predominantly neutral/bright.
           # Wheels are excluded in model space before assigning a color material.
-          face_uv=[]; body_faces=0; excluded_wheels=0
+          face_uv=[]; original_indices={}; body_faces=0; excluded_wheels=0
           for poly in obj.data.polygons:
               slot=obj.material_slots[poly.material_index].name if poly.material_index<len(obj.material_slots) else ""
               if slot!="car_jeep_ren": continue
@@ -437,7 +436,7 @@ jobs:
               if wheel:
                   excluded_wheels+=1; continue
               if sat<0.34 and 0.43<lum<0.985:
-                  face_uv.append(poly.index); body_faces+=1
+                  face_uv.append(poly.index); original_indices[poly.index]=poly.material_index; body_faces+=1
           print("FACE_BASED_BODY_FACES",body_faces,"WHEEL_FACES_EXCLUDED",excluded_wheels)
           if body_faces<100: raise RuntimeError("Body face selection too small; refusing proof")
           colors={"red":(0.82,0.025,0.018),"black":(0.035,0.040,0.048),"gold":(0.82,0.48,0.095)}
@@ -469,7 +468,7 @@ jobs:
                   scene.render.filepath=os.path.join(os.environ['GITHUB_WORKSPACE'],f'jeep-face-{name}-{label}.png')
                   bpy.ops.render.render(write_still=True)
               # Restore source material assignment before next tint.
-              for face_idx in face_uv: obj.data.polygons[face_idx].material_index=0
+              for face_idx in face_uv: obj.data.polygons[face_idx].material_index=original_indices[face_idx]
               obj.data.materials.pop(index=idx)
           print("FACE_BASED_PROOF_RENDERED",len(face_uv))
           PY
