@@ -39,6 +39,12 @@ jobs:
           obj = bpy.data.objects.get("Jeep_Renegade_2016")
           if obj is None or obj.type != "MESH":
               raise RuntimeError("Jeep mesh not found")
+          # The GLB also contains Blender's default Cube object (24 vertices / 12 faces).
+          # Hide it in this diagnostic render only; do not modify the source GLB.
+          for other in bpy.context.scene.objects:
+              if other != obj:
+                  other.hide_render = True
+                  other.hide_set(True)
           # Diagnostic only: assign colors by spatial cells, not by material or texture.
           # This reveals which visible panels occupy neighboring geometric regions.
           coords=[v.co for v in obj.data.vertices]
