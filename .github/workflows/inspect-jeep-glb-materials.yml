@@ -36,38 +36,53 @@ jobs:
           from mathutils import Vector
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
-          # Remove the unrelated default Cube included in the imported GLB.
-          for item in list(bpy.context.scene.objects):
-              if item.type == "MESH" and item.name != "Jeep_Renegade_2016":
-                  bpy.data.objects.remove(item, do_unlink=True)
+          # Select painted body polygons by sampling the embedded UV texture.
+          # Dark glass, tires, grille and lamps are deliberately excluded.
           obj = bpy.data.objects.get("Jeep_Renegade_2016")
           if obj is None or obj.type != "MESH":
               raise RuntimeError("Jeep mesh not found")
-          parent = list(range(len(obj.data.vertices)))
-          def find(x):
-              while parent[x] != x:
-                  parent[x] = parent[parent[x]]
-                  x = parent[x]
-              return x
-          def union(a,b):
-              ra,rb=find(a),find(b)
-              if ra != rb: parent[rb]=ra
-          for edge in obj.data.edges:
-              union(edge.vertices[0],edge.vertices[1])
-          island_faces={}
+          texture = None
+          for slot in obj.material_slots:
+              mat = slot.material
+              if mat and mat.use_nodes:
+                  for node in mat.node_tree.nodes:
+                      if node.type == "TEX_IMAGE" and node.image and node.image.size[0] > 0:
+                          texture = node.image
+                          break
+              if texture:
+                  break
+          if texture is None:
+              raise RuntimeError("Embedded paint texture not found")
+          uv = obj.data.uv_layers.active
+          if uv is None:
+              raise RuntimeError("UV map missing")
+          width, height = texture.size
+          pixels = texture.pixels
+          selected = []
+          rejected = []
           for poly in obj.data.polygons:
-              island_faces.setdefault(find(poly.vertices[0]),[]).append(poly.index)
-          ranked=sorted(island_faces.items(),key=lambda kv:len(kv[1]),reverse=True)
-          selected=set()
-          for root,faces in ranked[:3]:
-              selected.update(faces)
-              print("RED_CANDIDATE_ISLAND",len(faces))
-          red=bpy.data.materials.new("PREVIEW_BODY_RED_ONLY")
+              coords = [uv.data[i].uv for i in poly.loop_indices]
+              u = sum(p.x for p in coords) / len(coords)
+              v = sum(p.y for p in coords) / len(coords)
+              x = min(width-1, max(0, int(u * width)))
+              y = min(height-1, max(0, int(v * height)))
+              k = (y * width + x) * 4
+              r,g,b = float(pixels[k]),float(pixels[k+1]),float(pixels[k+2])
+              brightness = (r+g+b)/3.0
+              saturation = max(r,g,b)-min(r,g,b)
+              # Painted white body panels in the source atlas are bright and nearly neutral.
+              if brightness > 0.72 and saturation < 0.30:
+                  selected.append(poly.index)
+              else:
+                  rejected.append(poly.index)
+          print("UV_WHITE_BODY_CANDIDATE_FACES",len(selected))
+          print("UV_GLASS_TRIM_NONBODY_FACES",len(rejected))
+          red=bpy.data.materials.new("PREVIEW_UV_PAINTED_BODY_RED")
           red.diffuse_color=(0.75,0.015,0.02,1.0)
           obj.data.materials.append(red)
           red_index=len(obj.data.materials)-1
           for poly in obj.data.polygons:
-              if poly.index in selected:
+              if poly.index in set(selected):
                   poly.material_index=red_index
           scene=bpy.context.scene
           scene.render.engine='BLENDER_WORKBENCH'
