@@ -420,22 +420,34 @@ jobs:
           for poly in obj.data.polygons:
               slot=obj.material_slots[poly.material_index].name if poly.material_index<len(obj.material_slots) else ""
               if slot!="car_jeep_ren": continue
-              coords=[uv.data[i].uv[:] for i in poly.loop_indices]
+              coords=[np.array(uv.data[i].uv[:],dtype=np.float32) for i in poly.loop_indices]
+              # Sample corners, edge midpoints and polygon UV centroid. This avoids
+              # missing narrow white body-panel UV islands when a corner lands on
+              # a dark texture seam.
+              sample_uv=list(coords)
+              for j in range(len(coords)):
+                  sample_uv.append((coords[j]+coords[(j+1)%len(coords)])*0.5)
+              sample_uv.append(np.mean(np.stack(coords),axis=0))
               samples=[]
-              for u,v in coords:
+              for u,v in sample_uv:
                   px=int(round((float(u)%1.0)*(w-1)))
                   py=int(round((1.0-(float(v)%1.0))*(h-1)))
                   samples.append(pixels[py,px])
-              rgb=np.mean(samples,axis=0)
-              mx=float(rgb.max()); mn=float(rgb.min())
-              sat=(mx-mn)/mx if mx>1e-6 else 0.0
-              lum=float(0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2])
+              samples=np.asarray(samples,dtype=np.float32)
+              sample_max=samples.max(axis=1)
+              sample_min=samples.min(axis=1)
+              sample_sat=np.where(sample_max>1e-6,(sample_max-sample_min)/sample_max,0.0)
+              sample_lum=0.2126*samples[:,0]+0.7152*samples[:,1]+0.0722*samples[:,2]
+              # Require a majority of samples to look like neutral painted body,
+              # rather than averaging paint together with dark glass/chrome seams.
+              paint_samples=(sample_sat<0.38)&(sample_lum>0.38)&(sample_lum<0.995)
+              paint_ratio=float(np.mean(paint_samples))
               x,y,z=poly.center
               # Wheel/tire regions on both sides of the vehicle.
               wheel=(abs(x)>0.58 and y<0.76 and 0.82<abs(z)<1.82)
               if wheel:
                   excluded_wheels+=1; continue
-              if sat<0.34 and 0.43<lum<0.985:
+              if paint_ratio>=0.55:
                   face_uv.append(poly.index); original_indices[poly.index]=poly.material_index; body_faces+=1
           print("FACE_BASED_BODY_FACES",body_faces,"WHEEL_FACES_EXCLUDED",excluded_wheels)
           if body_faces<100: raise RuntimeError("Body face selection too small; refusing proof")
