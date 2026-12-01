@@ -18,13 +18,19 @@ jobs:
           sudo apt-get install -y blender python3-numpy
       - name: Download approved GLB
         run: |
+          set -euo pipefail
           curl -L --fail --silent --show-error \
             'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' \
             -o /tmp/jeep-renegade-2016.glb
       - name: Inspect mesh, material slots, UVs and texture links
         run: |
+          set -euo pipefail
           cat > /tmp/inspect.py <<'PY'
+          import sys
+          sys.path.append("/usr/lib/python3/dist-packages")
           import bpy, json
+          import numpy
+          print("NUMPY_VERSION", numpy.__version__)
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.gltf(filepath="/tmp/jeep-renegade-2016.glb")
           out = []
@@ -45,8 +51,11 @@ jobs:
                               tex.append({"image": node.image.name, "size": [node.image.size[0], node.image.size[1]]})
                   mats.append({"slot": slot.name, "material": mat.name if mat else None, "images": tex})
               out.append({"object": obj.name, "vertices": len(obj.data.vertices), "polygons": len(obj.data.polygons), "uv_layers": [uv.name for uv in obj.data.uv_layers], "material_face_counts": counts, "materials": mats})
+          if not out:
+              raise RuntimeError("No mesh objects were imported from the GLB")
           with open("jeep-material-report.json","w") as f:
               json.dump(out, f, indent=2)
+          print("JEEP_MATERIAL_REPORT")
           print(json.dumps(out, indent=2))
           PY
           blender -b --python /tmp/inspect.py
@@ -54,3 +63,4 @@ jobs:
         with:
           name: jeep-material-report
           path: jeep-material-report.json
+          if-no-files-found: error
