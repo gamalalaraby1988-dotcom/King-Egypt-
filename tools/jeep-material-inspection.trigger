@@ -11,3 +11,5 @@ rerun-2026-12-01-1236
 retry-install-without-apt-update
 
 absolute-workspace-preview-output
+
+fix-preview-script-indentation
