@@ -38,7 +38,7 @@ jobs:
           src = Path("assets/Volkswagen+Beetle+1963.fbx").resolve()
           out = Path("inspection").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(src))
+          bpy.ops.import_scene.fbx(filepath=str(src), directory=str(src.parent) + os.sep, files=[{"name": src.name}])
           meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not meshes:
               raise RuntimeError("FBX imported but contains no mesh objects")
