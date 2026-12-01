@@ -15,7 +15,7 @@ jobs:
       - name: Install Blender and image tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender python3-pil python3-numpy
+          sudo apt-get install -y blender python3-pil python3-numpy libegl1 libgl1
       - name: Download approved GLB
         run: |
           curl -L --fail --silent --show-error 'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' -o /tmp/jeep.glb
