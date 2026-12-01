@@ -441,7 +441,7 @@ jobs:
           if body_faces<100: raise RuntimeError("Body face selection too small; refusing proof")
           colors={"red":(0.82,0.025,0.018),"black":(0.035,0.040,0.048),"gold":(0.82,0.48,0.095)}
           scene=bpy.context.scene
-          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.engine='BLENDER_EEVEE'
           scene.eevee.taa_render_samples=32
           scene.render.resolution_x=1200; scene.render.resolution_y=850
           scene.render.resolution_percentage=100
