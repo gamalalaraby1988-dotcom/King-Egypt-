@@ -19,7 +19,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0
       - name: Extract and convert OBJ to GLB
         run: |
           set -euo pipefail
