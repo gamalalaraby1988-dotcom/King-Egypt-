@@ -1,0 +1,131 @@
+name: Build optimized Volkswagen Beetle GLB
+
+on:
+  push:
+    branches:
+      - tools/inspect-volkswagen-beetle-1963-2026-12-01
+    paths:
+      - ".github/workflows/build-volkswagen-beetle-glb.yml"
+      - "assets/Volkswagen+Beetle+1963.fbx"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: tools/inspect-volkswagen-beetle-1963-2026-12-01
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl xz-utils libegl1 libgl1 libgl1-mesa-dri libglib2.0-0 libx11-6 libxext6 libxi6 libxrender1 libxfixes3 libxkbcommon0
+          BLENDER_VERSION=4.2.15
+          curl -L --fail --retry 3 "https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          sudo tar -xJf /tmp/blender.tar.xz -C /opt
+
+      - name: Import, optimize and export GLB
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "assets/Volkswagen+Beetle+1963.fbx"
+          mkdir -p optimized
+          cat > /tmp/build_beetle.py <<'PY'
+          import bpy
+          from pathlib import Path
+          src = Path("assets/Volkswagen+Beetle+1963.fbx").resolve()
+          out = Path("optimized").resolve()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("No mesh objects imported from source FBX")
+          before_v = sum(len(o.data.vertices) for o in meshes)
+          before_f = sum(len(o.data.polygons) for o in meshes)
+          # Conservative decimation: retain detail on small parts, wheels and glass.
+          for obj in meshes:
+              count = len(obj.data.vertices)
+              if count < 2500:
+                  continue
+              name = obj.name.lower()
+              if "body" in name:
+                  ratio = 0.58
+              elif "interior" in name or "streeng" in name:
+                  ratio = 0.72
+              elif "wheel" in name:
+                  ratio = 0.88
+              else:
+                  ratio = 0.80
+              mod = obj.modifiers.new(name="Mobile_Optimization_Decimate", type="DECIMATE")
+              mod.ratio = ratio
+              mod.use_collapse_triangulate = False
+              bpy.context.view_layer.objects.active = obj
+              obj.select_set(True)
+              bpy.ops.object.modifier_apply(modifier=mod.name)
+              obj.select_set(False)
+          after_v = sum(len(o.data.vertices) for o in meshes)
+          after_f = sum(len(o.data.polygons) for o in meshes)
+          # Export only the imported vehicle meshes; do not include inspection helpers.
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in meshes:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = meshes[0]
+          glb = out / "volkswagen-beetle-1963-mobile-test.glb"
+          bpy.ops.export_scene.gltf(
+              filepath=str(glb),
+              export_format="GLB",
+              use_selection=True,
+              export_apply=True,
+              export_materials="EXPORT",
+              export_cameras=False,
+              export_lights=False,
+              export_yup=True
+          )
+          reduction_v = (1 - after_v / before_v) * 100 if before_v else 0
+          reduction_f = (1 - after_f / before_f) * 100 if before_f else 0
+          report = [
+              "# Volkswagen Beetle 1963 — optimized mobile test build",
+              "",
+              "- Source FBX preserved unchanged.",
+              "- Output: `volkswagen-beetle-1963-mobile-test.glb`",
+              "- Export format: GLB (glTF binary)",
+              "- Optimization: conservative per-mesh Decimate modifiers.",
+              "- Small components below 2,500 vertices were left untouched.",
+              "",
+              "| Metric | Original | Optimized |",
+              "|---|---:|---:|",
+              f"| Vertices | {before_v:,} | {after_v:,} |",
+              f"| Polygon faces | {before_f:,} | {after_f:,} |",
+              f"| Reduction | — | vertices {reduction_v:.1f}%, faces {reduction_f:.1f}% |",
+              f"| GLB file size | — | {glb.stat().st_size:,} bytes |",
+              "",
+              "## Per-mesh settings",
+              "- Body: 58% target ratio",
+              "- Interior/steering: 72% target ratio",
+              "- Wheels: 88% target ratio",
+              "- Other meshes above threshold: 80% target ratio",
+              "- Small meshes: unchanged",
+              "",
+              "## Validation status",
+              "- Blender FBX import: PASS if this workflow completes.",
+              "- GLB export: PASS if artifact is produced.",
+              "- Godot import and Android performance: NOT YET TESTED.",
+              "- This is a separate test artifact; it is not merged into the city project."
+          ]
+          (out / "volkswagen-beetle-1963-mobile-report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+          print("\n".join(report))
+          PY
+          /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/build_beetle.py
+
+      - name: Upload optimized GLB and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: volkswagen-beetle-1963-mobile-test
+          path: optimized/
+          if-no-files-found: error
+          retention-days: 14
