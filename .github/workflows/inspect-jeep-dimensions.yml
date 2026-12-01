@@ -1,0 +1,98 @@
+name: Inspect Jeep Renegade 2016 dimensions and preview
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-jeep-dimensions.yml
+      - assets/Jeep_Renegade_2016_obj.zip
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-geometry:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved city branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Extract and inspect OBJ geometry
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user numpy matplotlib
+          python3 - <<'PY'
+          import zipfile, pathlib, numpy as np, matplotlib
+          matplotlib.use("Agg")
+          import matplotlib.pyplot as plt
+          from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+          archive = pathlib.Path("assets/Jeep_Renegade_2016_obj.zip")
+          out = pathlib.Path("jeep-dimension-preview")
+          out.mkdir(exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              obj_name = next(n for n in z.namelist() if n.lower().endswith(".obj"))
+              raw = z.read(obj_name).decode("utf-8", errors="replace")
+
+          vertices, faces = [], []
+          for line in raw.splitlines():
+              s = line.strip()
+              if s.startswith("v "):
+                  p = s.split()
+                  if len(p) >= 4:
+                      vertices.append([float(p[1]), float(p[2]), float(p[3])])
+              elif s.startswith("f "):
+                  ids = [int(tok.split("/")[0]) for tok in s.split()[1:]]
+                  ids = [i-1 if i > 0 else len(vertices)+i for i in ids]
+                  for j in range(1, len(ids)-1):
+                      faces.append([ids[0], ids[j], ids[j+1]])
+
+          v = np.asarray(vertices, dtype=float)
+          f = np.asarray(faces, dtype=int)
+          lo, hi = v.min(axis=0), v.max(axis=0)
+          dims = hi-lo
+          report = [
+              "# Jeep Renegade 2016 — geometry dimensions",
+              "",
+              f"- OBJ: `{obj_name}`",
+              f"- Vertices parsed: {len(v):,}",
+              f"- Triangles rendered: {len(f):,}",
+              f"- Bounding box X: {dims[0]:.4f} model units",
+              f"- Bounding box Y: {dims[1]:.4f} model units",
+              f"- Bounding box Z: {dims[2]:.4f} model units",
+              f"- Bounds min: {lo.tolist()}",
+              f"- Bounds max: {hi.tolist()}",
+              "",
+              "Note: OBJ units are not specified in the archive. Dimensions are model units and must not be assumed to be meters until scale is confirmed."
+          ]
+          (out/"dimensions.md").write_text("\n".join(report)+"\n", encoding="utf-8")
+
+          # Render actual OBJ triangles, not a substitute illustration.
+          sample = f
+          if len(sample) > 18000:
+              sample = sample[np.linspace(0, len(sample)-1, 18000, dtype=int)]
+          mesh_faces = v[sample]
+          fig = plt.figure(figsize=(12, 8))
+          ax = fig.add_subplot(111, projection="3d")
+          collection = Poly3DCollection(mesh_faces, linewidths=0.03, alpha=1.0)
+          ax.add_collection3d(collection)
+          ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_zlim(lo[2], hi[2])
+          ax.set_box_aspect(np.maximum(dims, 1e-6))
+          ax.view_init(elev=22, azim=-55)
+          ax.set_title("Jeep Renegade 2016 — OBJ geometry preview")
+          ax.set_axis_off()
+          plt.tight_layout()
+          fig.savefig(out/"jeep-renegade-2016-preview.png", dpi=160, bbox_inches="tight")
+          PY
+
+      - name: Upload dimensions and geometry preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeep-renegade-2016-geometry-preview
+          path: jeep-dimension-preview/
+          if-no-files-found: error
+          retention-days: 14
