@@ -248,7 +248,8 @@ jobs:
               for poly in obj.data.polygons:
                   slot = obj.material_slots[poly.material_index].name if poly.material_index < len(obj.material_slots) else "<no-slot>"
                   coords = [[round(uv.data[i].uv.x, 6), round(uv.data[i].uv.y, 6)] for i in poly.loop_indices]
-                  uv_polys.append({"material": slot, "uv": coords})
+                  c = poly.center
+                  uv_polys.append({"material": slot, "uv": coords, "center": [float(c.x), float(c.y), float(c.z)]})
           with open("/tmp/jeep-uv-polys.json","w") as f:
               json.dump(uv_polys, f)
           with open("jeep-material-report.json","w") as f:
@@ -280,43 +281,40 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y python3-pil python3-numpy python3-scipy
           python3 - <<'PY'
-          import sys
+          import sys, json
           sys.path.append('/usr/lib/python3/dist-packages')
-          from PIL import Image
+          from PIL import Image, ImageDraw
           import numpy as np
-          im=np.asarray(Image.open('/tmp/jeep-texture.png').convert('RGB')).astype(np.float32)/255.0
+          from scipy import ndimage
+          image=Image.open('/tmp/jeep-texture.png').convert('RGB')
+          im=np.asarray(image).astype(np.float32)/255.0
+          h,w=im.shape[:2]
           mx=im.max(axis=2); mn=im.min(axis=2)
           sat=np.where(mx>1e-6,(mx-mn)/mx,0)
           lum=0.2126*im[:,:,0]+0.7152*im[:,:,1]+0.0722*im[:,:,2]
-          # Candidate painted-body mask: bright, nearly neutral pixels.
-          candidate=(sat<0.30)&(lum>0.48)&(lum<0.995)
-          # Close tiny texture gaps so adjacent painted body panels remain continuous.
-          # Use a lower component cutoff than the previous proof: 30k pixels omitted
-          # smaller body-panel UV islands and caused visible white patches.
-          from scipy import ndimage
-          closed=ndimage.binary_closing(candidate, structure=np.ones((3,3), dtype=bool), iterations=2)
-          labels, n = ndimage.label(closed, structure=np.ones((3,3), dtype=np.uint8))
-          areas=np.bincount(labels.ravel(), minlength=n+1)
-          mask=np.zeros(candidate.shape,dtype=bool)
-          kept=[]
-          for idx in range(1,n+1):
-              area=int(areas[idx])
-              if area>=1500:
-                  mask |= labels==idx
-                  kept.append(area)
-          print('BODY_UV_COMPONENTS_KEPT',len(kept),'AREAS',sorted(kept,reverse=True))
-          for name,tint in {
-              'red':(0.72,0.035,0.025),
-              'black':(0.055,0.060,0.070),
-              'gold':(0.78,0.48,0.12),
-          }.items():
+          # Broaden neutral paint selection to capture small remaining side-body UV patches.
+          candidate=(sat<0.38)&(lum>0.38)&(lum<0.995)
+          candidate=ndimage.binary_closing(candidate,structure=np.ones((3,3),dtype=bool),iterations=2)
+          # Exclude wheel/tire geometry by rasterizing its UV polygons.
+          wheel_uv=Image.new('1',(w,h),0)
+          draw=ImageDraw.Draw(wheel_uv)
+          polys=json.load(open('/tmp/jeep-uv-polys.json'))
+          wheel_faces=0
+          for p in polys:
+              x,y,z=p['center']
+              if abs(x)>0.58 and y<0.76 and 0.82<abs(z)<1.82:
+                  pts=[(int(round(u*(w-1))),int(round((1-v)*(h-1)))) for u,v in p['uv']]
+                  draw.polygon(pts,fill=1)
+                  wheel_faces+=1
+          wheel=ndimage.binary_dilation(np.asarray(wheel_uv,dtype=bool),iterations=3)
+          mask=candidate & (~wheel)
+          print('WHEEL_UV_FACES_EXCLUDED',wheel_faces,'WHEEL_PIXELS',int(wheel.sum()))
+          print('BODY_MASK_PIXELS',int(mask.sum()),'OF',mask.size)
+          for name,tint in {'red':(0.72,0.035,0.025),'black':(0.055,0.060,0.070),'gold':(0.78,0.48,0.12)}.items():
               shade=0.42+0.58*lum
               recolor=np.stack([np.clip(c*shade,0,1) for c in tint],axis=2)
-              out=im.copy()
-              out[mask]=recolor[mask]
+              out=im.copy(); out[mask]=recolor[mask]
               Image.fromarray((out*255).astype('uint8')).save('/tmp/jeep-'+name+'.png')
-          print('COLOR_MASK_PIXELS',int(mask.sum()),'OF',mask.size)
-          PY
           cat > /tmp/color-proof.py <<'PY'
           import bpy, os
           from mathutils import Vector
