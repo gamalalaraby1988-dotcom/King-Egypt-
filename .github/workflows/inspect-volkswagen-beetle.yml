@@ -23,7 +23,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
 
       - name: Inspect FBX and render preview
         shell: bash
@@ -137,7 +137,7 @@ jobs:
           (out/"volkswagen-beetle-1963-inspection.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
           print("\n".join(lines))
           PY
-          blender -b --python-exit-code 1 --python /tmp/inspect_beetle.py
+          PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-} blender -b --python-exit-code 1 --python /tmp/inspect_beetle.py
 
       - name: Upload inspection report and rendered preview
         uses: actions/upload-artifact@v4
