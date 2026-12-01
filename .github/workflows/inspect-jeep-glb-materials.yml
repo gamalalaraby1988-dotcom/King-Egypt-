@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/preview.py <<'PY'
-          import sys
+          import sys, os
           sys.path.append("/usr/lib/python3/dist-packages")
           import bpy, math
           from mathutils import Vector
@@ -91,7 +91,7 @@ jobs:
           aim(cam,center)
           scene.camera=cam
           out=os.path.join(os.environ["GITHUB_WORKSPACE"], "jeep-red-body-candidate.png")
-scene.render.filepath=out
+          scene.render.filepath=out
           bpy.ops.render.render(write_still=True)
           print("PREVIEW_RENDERED",scene.render.filepath, "exists", os.path.exists(out))
           PY
