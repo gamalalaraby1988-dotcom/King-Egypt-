@@ -90,9 +90,10 @@ jobs:
           cam.data.ortho_scale=7.0
           aim(cam,center)
           scene.camera=cam
-          scene.render.filepath="jeep-red-body-candidate.png"
+          out=os.path.join(os.environ["GITHUB_WORKSPACE"], "jeep-red-body-candidate.png")
+scene.render.filepath=out
           bpy.ops.render.render(write_still=True)
-          print("PREVIEW_RENDERED",scene.render.filepath)
+          print("PREVIEW_RENDERED",scene.render.filepath, "exists", os.path.exists(out))
           PY
           timeout 180 xvfb-run -a /opt/blender/blender -b --python /tmp/preview.py
       - name: Upload red candidate preview
