@@ -18,7 +18,7 @@ jobs:
           sudo apt-get install -y blender python3-pil python3-numpy libegl1 libgl1
       - name: Download approved GLB
         run: |
-          curl -L --fail --silent --show-error 'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' -o /tmp/jeep.glb
+          curl -L --fail --silent --show-error 'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-compass-2021.glb' -o /tmp/jeep.glb
       - name: Build labeled UV island atlas
         run: |
           cat > /tmp/atlas.py <<'PY'
@@ -27,8 +27,13 @@ jobs:
           from collections import defaultdict
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.gltf(filepath='/tmp/jeep.glb')
-          obj=bpy.data.objects.get('Jeep_Renegade_2016')
-          if obj is None: raise RuntimeError('Jeep mesh missing')
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not meshes: raise RuntimeError('Jeep Compass mesh missing')
+          bpy.ops.object.select_all(action='DESELECT')
+          for item in meshes: item.select_set(True)
+          bpy.context.view_layer.objects.active=meshes[0]
+          if len(meshes)>1: bpy.ops.object.join()
+          obj=bpy.context.view_layer.objects.active
           parent=list(range(len(obj.data.vertices)))
           def root(x):
               while parent[x]!=x:
