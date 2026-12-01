@@ -109,3 +109,39 @@ jobs:
           path: jeep-dimension-preview/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Extract source material and reference image
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, pathlib
+          archive = pathlib.Path("assets/Jeep_Renegade_2016_obj.zip")
+          out = pathlib.Path("jeep-dimension-preview")
+          with zipfile.ZipFile(archive) as z:
+              names = z.namelist()
+              mtl_name = next((n for n in names if n.lower().endswith(".mtl")), None)
+              image_name = next((n for n in names if n.lower().endswith((".jpg", ".jpeg", ".png"))), None)
+              if mtl_name:
+                  mtl = z.read(mtl_name).decode("utf-8", errors="replace")
+                  (out / "source-material.mtl.txt").write_text(mtl, encoding="utf-8")
+              else:
+                  mtl = ""
+              if image_name:
+                  suffix = pathlib.Path(image_name).suffix.lower()
+                  (out / ("source-reference" + suffix)).write_bytes(z.read(image_name))
+              report = [
+                  "# Jeep Renegade 2016 — material and reference inspection",
+                  "",
+                  f"- MTL file: {mtl_name or 'not found'}",
+                  f"- Reference image: {image_name or 'not found'}",
+                  "",
+                  "## Material file contents",
+                  "",
+                  "No MTL file found." if not mtl else "```",
+                  *([] if not mtl else mtl.splitlines()),
+                  *([] if not mtl else ["```"]),
+                  "",
+                  "The reference image is included separately in this artifact. Its presence does not prove that the OBJ uses it as a texture."
+              ]
+              (out / "materials-report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+          PY
