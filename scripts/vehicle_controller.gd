@@ -26,10 +26,11 @@ func set_vehicle_model(vehicle_id: String) -> void:
 		_imported_vehicle_model_root = null
 	_active_vehicle_model_id = vehicle_id
 	var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if vehicle_id == "jeep_compass_2021":
-		var packed := load("res://assets/models/jeep-compass-2021.glb") as PackedScene
+	if vehicle_id in ["jeep_compass_2021", "jeep_renegade_2016"]:
+		var model_path := "res://assets/models/jeep-compass-2021.glb" if vehicle_id == "jeep_compass_2021" else "res://assets/models/jeep-renegade-2016.glb"
+		var packed := load(model_path) as PackedScene
 		if packed == null:
-			push_error("Jeep Compass model is missing: res://assets/models/jeep-compass-2021.glb")
+			push_error("Jeep model is missing: " + model_path)
 			_active_vehicle_model_id = ""
 			return
 		for child in get_children():
