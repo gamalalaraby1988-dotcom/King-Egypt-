@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/inspect-jeep-dimensions.yml
       - assets/Jeep_Renegade_2016_obj.zip
+      - assets/jeep-inspection-trigger.txt
   workflow_dispatch:
 
 permissions:
@@ -24,7 +25,7 @@ jobs:
       - name: Extract and inspect OBJ geometry
         run: |
           set -euo pipefail
-          python3 -m pip install --user numpy matplotlib
+          python3 -m pip install --break-system-packages numpy matplotlib
           python3 - <<'PY'
           import zipfile, pathlib, numpy as np, matplotlib
           matplotlib.use("Agg")
