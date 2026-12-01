@@ -1,4 +1,4 @@
-name: Extract Stone Bench archive
+name: Extract and convert Stone Bench
 on:
   push:
     branches:
@@ -7,24 +7,39 @@ on:
       - .github/workflows/extract-stone-bench.yml
   workflow_dispatch:
 jobs:
-  extract:
+  extract_convert:
     runs-on: ubuntu-latest
     steps:
-      - name: Download archive from repository
+      - name: Download original archive
         run: |
           curl -L --fail "https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/Stone_Bench4OBJ.rar" -o Stone_Bench4OBJ.rar
-      - name: Extract RAR and preserve source textures
+      - name: Extract source files
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full
+          sudo apt-get install -y p7zip-full blender
           mkdir extracted
           7z x Stone_Bench4OBJ.rar -oextracted -y
-          find extracted -type f -maxdepth 4 -print
-          cd extracted
-          zip -r ../stone-bench-extracted.zip .
-      - name: Upload extracted files
+          cp extracted/Stone_Bench4/textures/germany010.jpg extracted/Stone_Bench4/obj/
+          cp extracted/Stone_Bench4/textures/germany010b.jpg extracted/Stone_Bench4/obj/
+      - name: Convert OBJ to GLB
+        run: |
+          blender -b -noaudio --python-expr "import bpy; bpy.ops.wm.obj_import(filepath='extracted/Stone_Bench4/obj/objBench.obj'); bpy.ops.export_scene.gltf(filepath='stone-bench.glb', export_format='GLB', export_materials='EXPORT')"
+          test -s stone-bench.glb
+      - name: Package source and converted model
+        run: |
+          mkdir deliverable
+          cp -r extracted/Stone_Bench4 deliverable/source
+          cp stone-bench.glb deliverable/
+          cat > deliverable/README.txt <<'EOF'
+          KING OF EGYPT CITY - Stone Bench asset
+          Original OBJ, MTL and source textures are preserved in source/.
+          stone-bench.glb is the converted runtime candidate.
+          Unit scale and placement must be checked in Godot before scene integration.
+          EOF
+          cd deliverable && zip -r ../stone-bench-deliverable.zip .
+      - name: Upload deliverable
         uses: actions/upload-artifact@v4
         with:
-          name: stone-bench-extracted
-          path: stone-bench-extracted.zip
+          name: stone-bench-deliverable
+          path: stone-bench-deliverable.zip
           if-no-files-found: error
