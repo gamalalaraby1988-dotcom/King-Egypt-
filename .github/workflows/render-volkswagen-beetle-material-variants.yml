@@ -176,8 +176,8 @@ jobs:
               "Visual confirmation in Godot and an in-game light test are still required.",
           ])
           (out / "volkswagen-beetle-1963-material-audit.md").write_text(
-              "\\n".join(audit) + "\\n", encoding="utf-8")
-          print("\\n".join(audit))
+              "\n".join(audit) + "\n", encoding="utf-8")
+          print("\n".join(audit))
 
           report = [
               "# Volkswagen Beetle 1963 — color material study",
