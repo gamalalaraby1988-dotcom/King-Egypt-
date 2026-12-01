@@ -890,14 +890,14 @@ jobs:
       - name: Extract archive and prepare textures
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender
+          sudo apt-get install -y p7zip-full blender python3-numpy
           mkdir extracted
           7z x bench.rar -oextracted -y
           cp extracted/Stone_Bench4/textures/germany010.jpg extracted/Stone_Bench4/obj/
           cp extracted/Stone_Bench4/textures/germany010b.jpg extracted/Stone_Bench4/obj/
       - name: Convert OBJ to GLB
         run: |
-          blender -b -noaudio --python-expr "import bpy; bpy.ops.wm.obj_import(filepath='extracted/Stone_Bench4/obj/objBench.obj'); bpy.ops.export_scene.gltf(filepath='stone-bench.glb', export_format='GLB', export_materials='EXPORT')"
+          PYTHONPATH=/usr/lib/python3/dist-packages blender -b -noaudio --python-expr "import bpy; bpy.ops.wm.obj_import(filepath='extracted/Stone_Bench4/obj/objBench.obj'); bpy.ops.export_scene.gltf(filepath='stone-bench.glb', export_format='GLB', export_materials='EXPORT')"
           test -s stone-bench.glb
       - name: Package extracted source and GLB
         run: |
