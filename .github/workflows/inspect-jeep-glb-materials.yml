@@ -278,7 +278,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y python3-pil python3-numpy
+          sudo apt-get install -y python3-pil python3-numpy python3-scipy
           python3 - <<'PY'
           import sys
           sys.path.append('/usr/lib/python3/dist-packages')
@@ -292,12 +292,13 @@ jobs:
           candidate=(sat<0.30)&(lum>0.48)&(lum<0.995)
           # Keep only large connected neutral-white UV islands. Small isolated
           # highlights belong to chrome, wheel rims, lamps and trim and are excluded.
-          import cv2
-          n, labels, stats, _ = cv2.connectedComponentsWithStats(candidate.astype('uint8'), 8)
+          from scipy import ndimage
+          labels, n = ndimage.label(candidate, structure=np.ones((3,3), dtype=np.uint8))
+          areas=np.bincount(labels.ravel(), minlength=n+1)
           mask=np.zeros(candidate.shape,dtype=bool)
           kept=[]
-          for idx in range(1,n):
-              area=int(stats[idx,cv2.CC_STAT_AREA])
+          for idx in range(1,n+1):
+              area=int(areas[idx])
               if area>=30000:
                   mask |= labels==idx
                   kept.append(area)
