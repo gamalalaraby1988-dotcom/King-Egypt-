@@ -13,3 +13,5 @@ retry-install-without-apt-update
 absolute-workspace-preview-output
 
 fix-preview-script-indentation
+
+remove-stray-cube-and-render-four-angles
