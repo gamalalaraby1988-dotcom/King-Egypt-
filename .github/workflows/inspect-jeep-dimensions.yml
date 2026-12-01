@@ -102,14 +102,6 @@ jobs:
           fig.savefig(out/"jeep-renegade-2016-preview.png", dpi=160, bbox_inches="tight")
           PY
 
-      - name: Upload dimensions and geometry preview
-        uses: actions/upload-artifact@v4
-        with:
-          name: jeep-renegade-2016-geometry-preview
-          path: jeep-dimension-preview/
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Extract source material and reference image
         run: |
           set -euo pipefail
@@ -145,3 +137,12 @@ jobs:
               ]
               (out / "materials-report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
           PY
+
+      - name: Upload dimensions and geometry preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeep-renegade-2016-geometry-preview
+          path: jeep-dimension-preview/
+          if-no-files-found: error
+          retention-days: 14
+
