@@ -1,0 +1,82 @@
+name: Build Jeep UV island atlas
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/jeep-island-atlas.trigger'
+      - '.github/workflows/build-jeep-island-atlas.yml'
+permissions:
+  contents: read
+jobs:
+  atlas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and image tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-pil
+      - name: Download approved GLB
+        run: |
+          curl -L --fail --silent --show-error 'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-renegade-2016.glb' -o /tmp/jeep.glb
+      - name: Build labeled UV island atlas
+        run: |
+          cat > /tmp/atlas.py <<'PY'
+          import bpy, json, math
+          from PIL import Image, ImageDraw, ImageFont
+          from collections import defaultdict
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath='/tmp/jeep.glb')
+          obj=bpy.data.objects.get('Jeep_Renegade_2016')
+          if obj is None: raise RuntimeError('Jeep mesh missing')
+          parent=list(range(len(obj.data.vertices)))
+          def root(x):
+              while parent[x]!=x:
+                  parent[x]=parent[parent[x]]; x=parent[x]
+              return x
+          def union(a,b):
+              a,b=root(a),root(b)
+              if a!=b: parent[b]=a
+          for e in obj.data.edges: union(*e.vertices)
+          groups=defaultdict(list)
+          for p in obj.data.polygons: groups[root(p.vertices[0])].append(p)
+          islands=sorted(groups.values(),key=len,reverse=True)
+          uv=obj.data.uv_layers.active
+          if uv is None: raise RuntimeError('UV map missing')
+          W,H=2400,2980
+          im=Image.new('RGB',(W,H),(245,245,245)); d=ImageDraw.Draw(im)
+          try: font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',22)
+          except: font=ImageFont.load_default()
+          rows=[]
+          for idx,faces in enumerate(islands):
+              hue=(idx*0.61803398875)%1.0
+              import colorsys
+              col=tuple(int(c*220+25) for c in colorsys.hsv_to_rgb(hue,.72,.92))
+              pts_all=[]
+              for p in faces:
+                  pts=[(int(uv.data[li].uv.x*(W-1)),int((1-uv.data[li].uv.y)*(H-1))) for li in p.loop_indices]
+                  # Repeat UV tiles are outside this primary atlas; keep visible in table.
+                  if all(0<=x<W and 0<=y<H for x,y in pts):
+                      d.polygon(pts,fill=col,outline=(25,25,25))
+                      pts_all.extend(pts)
+              if pts_all:
+                  cx=sum(p[0] for p in pts_all)//len(pts_all); cy=sum(p[1] for p in pts_all)//len(pts_all)
+                  d.ellipse((cx-18,cy-18,cx+18,cy+18),fill=(255,255,255),outline=(0,0,0),width=3)
+                  d.text((cx,cy),str(idx),fill=(0,0,0),font=font,anchor='mm')
+              verts={v for p in faces for v in p.vertices}
+              coords=[obj.data.vertices[v].co for v in verts]
+              lo=[min(float(v[k]) for v in coords) for k in range(3)]
+              hi=[max(float(v[k]) for v in coords) for k in range(3)]
+              rows.append({'island_id':idx,'faces':len(faces),'vertices':len(verts),'bounds_min':lo,'bounds_max':hi})
+          im.save('jeep-island-atlas.png')
+          with open('jeep-island-index.json','w') as f: json.dump(rows,f,indent=2)
+          print('ISLAND_ATLAS_READY',len(islands),'islands')
+          PY
+          blender -b --python /tmp/atlas.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jeep-labeled-island-atlas
+          path: |
+            jeep-island-atlas.png
+            jeep-island-index.json
+          if-no-files-found: error
