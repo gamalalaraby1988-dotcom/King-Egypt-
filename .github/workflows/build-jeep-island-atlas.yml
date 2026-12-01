@@ -142,6 +142,40 @@ jobs:
               aim(cam,center)
               scene.render.filepath='/tmp/jeep-'+name+'.png'
               bpy.ops.render.render(write_still=True)
+          # Highlight major geometry islands one at a time to map IDs to visible parts.
+          neutral=bpy.data.materials.new('Island_Neutral')
+          neutral.diffuse_color=(.34,.34,.34,1.0)
+          neutral.use_nodes=True
+          neutral.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.34,.34,.34,1.0)
+          highlight=bpy.data.materials.new('Island_Highlight')
+          highlight.diffuse_color=(1.0,.12,.015,1.0)
+          highlight.use_nodes=True
+          highlight.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(1.0,.12,.015,1.0)
+          neutral_slot=len(mesh.materials); mesh.materials.append(neutral)
+          highlight_slot=len(mesh.materials); mesh.materials.append(highlight)
+          for target_id in range(min(12,len(islands))):
+              for p in mesh.polygons:
+                  p.material_index=highlight_slot if poly_to_idx.get(p.index,-1)==target_id else neutral_slot
+              for side,offset in [('left',Vector((-span*2.8,0,span*.55))),('right',Vector((span*2.8,0,span*.55)))]:
+                  cam.location=center+offset
+                  aim(cam,center)
+                  scene.render.resolution_x=640
+                  scene.render.resolution_y=420
+                  scene.render.filepath='/tmp/island-%02d-%s.png'%(target_id,side)
+                  bpy.ops.render.render(write_still=True)
+          # Build a numbered highlight sheet: each tile isolates one island in two side views.
+          focus=Image.new('RGB',(1640,12*440),(238,238,238))
+          fd=ImageDraw.Draw(focus)
+          for target_id in range(min(12,len(islands))):
+              y=target_id*440
+              fd.text((12,y+4),'ISLAND %02d  |  %d faces'%(target_id,len(islands[target_id])),fill=(15,15,15),font=font)
+              for col,side in enumerate(('left','right')):
+                  pic=Image.open('/tmp/island-%02d-%s.png'%(target_id,side)).convert('RGB')
+                  pic.thumbnail((800,400))
+                  focus.paste(pic,(20+col*810,y+35))
+          focus.save('jeep-island-highlight-views.png')
+          # Restore original multicolor material indices for the general diagnostic view.
+          for p in mesh.polygons: p.material_index=poly_to_idx.get(p.index,0)
           # Assemble the five views into one labeled contact sheet.
           thumbs=[]
           for name,_ in views:
@@ -166,4 +200,5 @@ jobs:
             jeep-island-atlas.png
             jeep-island-index.json
             jeep-geometry-island-views.png
+            jeep-island-highlight-views.png
           if-no-files-found: error
