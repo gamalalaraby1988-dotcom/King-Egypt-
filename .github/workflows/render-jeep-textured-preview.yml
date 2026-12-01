@@ -62,7 +62,9 @@ jobs:
                   tx=nodes.new("ShaderNodeTexImage"); tx.image=img
               if not any(l.from_node==tx and l.to_node==bs for l in m.node_tree.links):
                   m.node_tree.links.new(tx.outputs["Color"],bs.inputs["Base Color"])
-          scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE"
+          scene=bpy.context.scene; scene.render.engine="BLENDER_WORKBENCH"
+scene.display.shading.light="STUDIO"; scene.display.shading.color_type="TEXTURE"
+scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
           scene.render.resolution_x=900; scene.render.resolution_y=650; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"; scene.view_settings.view_transform="Standard"
           world=bpy.data.worlds.new("Studio") if not bpy.data.worlds else bpy.data.worlds[0]
