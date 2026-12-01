@@ -68,6 +68,90 @@ jobs:
               rows.append({'island_id':idx,'faces':len(faces),'vertices':len(verts),'bounds_min':lo,'bounds_max':hi})
           im.save('jeep-island-atlas.png')
           with open('jeep-island-index.json','w') as f: json.dump(rows,f,indent=2)
+
+          # Render five diagnostic views with every geometry island assigned a distinct solid color.
+          import math
+          from mathutils import Vector
+          mesh=obj.data
+          for mat in list(bpy.data.materials):
+              bpy.data.materials.remove(mat)
+          mats=[]
+          for idx in range(len(islands)):
+              hue=(idx*0.61803398875)%1.0
+              rgb=colorsys.hsv_to_rgb(hue,.78,.95)
+              m=bpy.data.materials.new('Island_%03d'%idx)
+              m.diffuse_color=(*rgb,1.0)
+              m.use_nodes=True
+              bs=m.node_tree.nodes.get('Principled BSDF')
+              bs.inputs['Base Color'].default_value=(*rgb,1.0)
+              bs.inputs['Roughness'].default_value=.72
+              mats.append(m)
+          mesh.materials.clear()
+          for m in mats: mesh.materials.append(m)
+          poly_to_idx={}
+          for idx,faces in enumerate(islands):
+              for p in faces: poly_to_idx[p.index]=idx
+          for p in mesh.polygons: p.material_index=poly_to_idx.get(p.index,0)
+          bpy.context.view_layer.objects.active=obj
+          obj.select_set(True)
+          bpy.ops.object.transform_apply(location=False,rotation=True,scale=True)
+          bpy.context.view_layer.update()
+          corners=[obj.matrix_world @ Vector(c) for c in obj.bound_box]
+          lo=Vector((min(v.x for v in corners),min(v.y for v in corners),min(v.z for v in corners)))
+          hi=Vector((max(v.x for v in corners),max(v.y for v in corners),max(v.z for v in corners)))
+          center=(lo+hi)*.5
+          dims=hi-lo
+          span=max(dims)
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.eevee.taa_render_samples=32
+          scene.render.resolution_x=1000
+          scene.render.resolution_y=700
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.render.film_transparent=False
+          scene.world.color=(.18,.18,.18)
+          def aim(camera, target):
+              camera.rotation_euler=(Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler()
+          cam_data=bpy.data.cameras.new('DiagnosticCamera')
+          cam=bpy.data.objects.new('DiagnosticCamera',cam_data)
+          scene.collection.objects.link(cam)
+          cam.data.type='ORTHO'
+          cam.data.ortho_scale=span*1.55
+          scene.camera=cam
+          light_data=bpy.data.lights.new('DiagnosticArea','AREA')
+          light=bpy.data.objects.new('DiagnosticArea',light_data)
+          scene.collection.objects.link(light)
+          light.location=center+Vector((span*1.5,-span*1.8,span*2.2))
+          light.data.energy=2200
+          light.data.shape='DISK'
+          light.data.size=span*1.5
+          views=[
+              ('front',Vector((0,-span*2.8,span*.55))),
+              ('rear',Vector((0,span*2.8,span*.55))),
+              ('left',Vector((-span*2.8,0,span*.55))),
+              ('right',Vector((span*2.8,0,span*.55))),
+              ('top',Vector((0,0,span*3.0)))
+          ]
+          for name,offset in views:
+              cam.location=center+offset
+              aim(cam,center)
+              scene.render.filepath='/tmp/jeep-'+name+'.png'
+              bpy.ops.render.render(write_still=True)
+          # Assemble the five views into one labeled contact sheet.
+          thumbs=[]
+          for name,_ in views:
+              pic=Image.open('/tmp/jeep-'+name+'.png').convert('RGB')
+              pic.thumbnail((800,560))
+              thumbs.append((name,pic.copy()))
+          sheet=Image.new('RGB',(1640,1850),(238,238,238))
+          sd=ImageDraw.Draw(sheet)
+          for i,(name,pic) in enumerate(thumbs):
+              x=20+(i%2)*810; y=20+(i//2)*610
+              sd.text((x,y),name.upper(),fill=(20,20,20),font=font)
+              sheet.paste(pic,(x,y+35))
+          sheet.save('jeep-geometry-island-views.png')
+          print('ISLAND_VIEWS_READY',len(islands),'islands', 'bounds',list(dims))
           print('ISLAND_ATLAS_READY',len(islands),'islands')
           PY
           blender -b --python /tmp/atlas.py
@@ -77,4 +161,5 @@ jobs:
           path: |
             jeep-island-atlas.png
             jeep-island-index.json
+            jeep-geometry-island-views.png
           if-no-files-found: error
