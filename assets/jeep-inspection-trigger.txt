@@ -1,1 +1,1 @@
-Trigger for source-only Jeep Renegade geometry dimension and preview workflow. No game assets or scenes changed.
+Trigger refreshed multi-angle geometry preview for the Jeep Renegade 2016 OBJ source. No game assets or scenes changed.
