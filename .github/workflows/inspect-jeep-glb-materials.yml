@@ -50,7 +50,43 @@ jobs:
                           if node.type == "TEX_IMAGE" and node.image:
                               tex.append({"image": node.image.name, "size": [node.image.size[0], node.image.size[1]]})
                   mats.append({"slot": slot.name, "material": mat.name if mat else None, "images": tex})
-              out.append({"object": obj.name, "vertices": len(obj.data.vertices), "polygons": len(obj.data.polygons), "uv_layers": [uv.name for uv in obj.data.uv_layers], "material_face_counts": counts, "materials": mats})
+              # Find disconnected geometry islands so body panels can be separated safely.
+              parent = list(range(len(obj.data.vertices)))
+              def find(x):
+                  while parent[x] != x:
+                      parent[x] = parent[parent[x]]
+                      x = parent[x]
+                  return x
+              def union(a, b):
+                  ra, rb = find(a), find(b)
+                  if ra != rb:
+                      parent[rb] = ra
+              for edge in obj.data.edges:
+                  union(edge.vertices[0], edge.vertices[1])
+              islands = {}
+              for poly in obj.data.polygons:
+                  root = find(poly.vertices[0])
+                  item = islands.setdefault(root, {"faces": 0, "vertices": set(), "materials": {}, "uv_bounds": [1.0, 1.0, 0.0, 0.0]})
+                  item["faces"] += 1
+                  item["vertices"].update(poly.vertices)
+                  slot_name = obj.material_slots[poly.material_index].name if poly.material_index < len(obj.material_slots) else "<no-slot>"
+                  item["materials"][slot_name] = item["materials"].get(slot_name, 0) + 1
+                  uv_layer = obj.data.uv_layers.active
+                  if uv_layer:
+                      for li in poly.loop_indices:
+                          u, v = uv_layer.data[li].uv
+                          item["uv_bounds"][0] = min(item["uv_bounds"][0], float(u))
+                          item["uv_bounds"][1] = min(item["uv_bounds"][1], float(v))
+                          item["uv_bounds"][2] = max(item["uv_bounds"][2], float(u))
+                          item["uv_bounds"][3] = max(item["uv_bounds"][3], float(v))
+              island_report = []
+              for root, item in islands.items():
+                  verts = [obj.data.vertices[i].co for i in item["vertices"]]
+                  mins = [min(float(v[k]) for v in verts) for k in range(3)]
+                  maxs = [max(float(v[k]) for v in verts) for k in range(3)]
+                  island_report.append({"faces": item["faces"], "vertices": len(item["vertices"]), "materials": item["materials"], "bounds_min": mins, "bounds_max": maxs, "uv_bounds": item["uv_bounds"]})
+              island_report.sort(key=lambda x: x["faces"], reverse=True)
+              out.append({"object": obj.name, "vertices": len(obj.data.vertices), "polygons": len(obj.data.polygons), "uv_layers": [uv.name for uv in obj.data.uv_layers], "material_face_counts": counts, "materials": mats, "geometry_islands": island_report})
           if not out:
               raise RuntimeError("No mesh objects were imported from the GLB")
           # Export the embedded texture and UV polygons for visual mapping.
