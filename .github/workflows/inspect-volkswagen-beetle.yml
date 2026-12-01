@@ -1,0 +1,148 @@
+name: Inspect Volkswagen Beetle 1963 FBX
+
+on:
+  push:
+    branches:
+      - tools/inspect-volkswagen-beetle-1963-2026-12-01
+    paths:
+      - ".github/workflows/inspect-volkswagen-beetle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: tools/inspect-volkswagen-beetle-1963-2026-12-01
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Inspect FBX and render preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "assets/Volkswagen+Beetle+1963.fbx"
+          mkdir -p inspection
+          cat > /tmp/inspect_beetle.py <<'PY'
+          import bpy, os, math, hashlib
+          from pathlib import Path
+          from mathutils import Vector
+          src = Path("assets/Volkswagen+Beetle+1963.fbx").resolve()
+          out = Path("inspection").resolve()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src), automatic_bone_orientation=False)
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("FBX imported but contains no mesh objects")
+          verts = sum(len(o.data.vertices) for o in meshes)
+          faces = sum(len(o.data.polygons) for o in meshes)
+          tris = sum(sum(max(0, len(p.vertices)-2) for p in o.data.polygons) for o in meshes)
+          mats = {}
+          for o in meshes:
+              for m in o.data.materials:
+                  if m:
+                      mats[m.name] = m
+          image_refs = set()
+          for m in mats.values():
+              if m.use_nodes and m.node_tree:
+                  for n in m.node_tree.nodes:
+                      if n.type == "TEX_IMAGE" and n.image:
+                          image_refs.add(n.image.filepath)
+          missing = []
+          for ref in sorted(image_refs):
+              p = Path(bpy.path.abspath(ref))
+              if not p.is_absolute(): p = src.parent / p
+              if not p.exists(): missing.append(ref)
+          # World-space bounds
+          coords = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          mins = [min(v[i] for v in coords) for i in range(3)]
+          maxs = [max(v[i] for v in coords) for i in range(3)]
+          dims = [maxs[i]-mins[i] for i in range(3)]
+          center = Vector([(mins[i]+maxs[i])/2 for i in range(3)])
+          # Prepare a neutral studio render for visual inspection
+          scene = bpy.context.scene
+          scene.render.engine = 'BLENDER_EEVEE_NEXT' if hasattr(scene, "eevee") is False else 'BLENDER_EEVEE'
+          scene.render.resolution_x = 1200
+          scene.render.resolution_y = 800
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = 'PNG'
+          scene.render.filepath = str(out / "volkswagen-beetle-1963-preview.png")
+          scene.render.film_transparent = False
+          world = bpy.data.worlds.new("Inspection World") if not bpy.data.worlds else bpy.data.worlds[0]
+          scene.world = world
+          world.use_nodes = True
+          world.node_tree.nodes["Background"].inputs[0].default_value = (0.16,0.18,0.22,1)
+          world.node_tree.nodes["Background"].inputs[1].default_value = 0.8
+          # Floor
+          bpy.ops.mesh.primitive_plane_add(size=max(dims)*5 if max(dims)>0 else 10, location=(center.x, center.y, mins[2]-max(dims)*0.015))
+          floor = bpy.context.object
+          floor.name = "Inspection_Floor"
+          fm = bpy.data.materials.new("Neutral studio floor")
+          fm.diffuse_color = (0.12,0.14,0.17,1)
+          floor.data.materials.append(fm)
+          # Camera
+          direction = Vector((4,-6,3.2)).normalized()
+          bpy.ops.object.camera_add(location=center + direction * max(max(dims)*2.6, 3))
+          cam = bpy.context.object
+          cam.rotation_euler = (center-cam.location).to_track_quat('-Z','Y').to_euler()
+          cam.data.type = 'ORTHO'
+          cam.data.ortho_scale = max(max(dims)*1.65, 3)
+          scene.camera = cam
+          # Lights
+          for name, offset, power, size in [
+              ("Key", Vector((3,-4,5)), 1800, 5),
+              ("Fill", Vector((-4,-1,2.5)), 1000, 4),
+              ("Rim", Vector((1,4,4)), 1400, 3)]:
+              bpy.ops.object.light_add(type='AREA', location=center+offset*max(max(dims)*0.55,1))
+              light=bpy.context.object; light.name=name; light.data.energy=power
+              light.data.shape='DISK'; light.data.size=size
+              light.rotation_euler=(center-light.location).to_track_quat('-Z','Y').to_euler()
+          scene.render.image_settings.color_mode='RGBA'
+          bpy.ops.render.render(write_still=True)
+          # Report
+          h=hashlib.sha256(src.read_bytes()).hexdigest()
+          lines=[
+            "# Volkswagen Beetle 1963 — FBX inspection",
+            "",
+            f"- Source: `{src.name}`",
+            f"- File size: {src.stat().st_size:,} bytes",
+            f"- SHA-256: `{h}`",
+            "- FBX import: PASS",
+            f"- Mesh objects: {len(meshes)}",
+            f"- Total vertices: {verts:,}",
+            f"- Polygon faces: {faces:,}",
+            f"- Approx. triangulated faces: {tris:,}",
+            f"- Materials assigned: {len(mats)}",
+            f"- Referenced image textures: {len(image_refs)}",
+            f"- Missing texture files: {len(missing)}",
+            f"- Overall dimensions in imported scene units (X, Y, Z): {dims[0]:.4f}, {dims[1]:.4f}, {dims[2]:.4f}",
+            "",
+            "## Mesh objects",
+          ]
+          for o in meshes:
+              lines.append(f"- {o.name}: {len(o.data.vertices):,} vertices, {len(o.data.polygons):,} polygons, {len(o.data.materials)} material slots")
+          lines += ["", "## Image textures"]
+          lines += [f"- {x}" for x in sorted(image_refs)] or ["- No image texture nodes found"]
+          if missing:
+              lines += ["", "## Missing texture references"] + [f"- {x}" for x in missing]
+          lines += ["", "## Notes", "- This is a source-file inspection and neutral render. It does not yet certify Godot import behavior or in-game performance."]
+          (out/"volkswagen-beetle-1963-inspection.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          PY
+          blender -b --python-exit-code 1 --python /tmp/inspect_beetle.py
+
+      - name: Upload inspection report and rendered preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: volkswagen-beetle-1963-inspection
+          path: inspection/
+          if-no-files-found: error
+          retention-days: 14
