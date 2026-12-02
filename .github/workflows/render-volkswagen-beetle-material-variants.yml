@@ -159,10 +159,13 @@ jobs:
           center = (min_v + max_v) * 0.5
           bpy.context.scene.render.engine = "BLENDER_EEVEE_NEXT"
           scene = bpy.context.scene
-          scene.render.resolution_x = 1400
-          scene.render.resolution_y = 900
-          scene.render.resolution_percentage = 100
+          # Keep CI previews lightweight; final in-game quality is validated separately.
+          scene.render.resolution_x = 960
+          scene.render.resolution_y = 640
+          scene.render.resolution_percentage = 75
           scene.render.image_settings.file_format = "PNG"
+          if hasattr(scene, "eevee"):
+              scene.eevee.taa_render_samples = 16
           scene.render.film_transparent = False
           scene.view_settings.view_transform = "AgX"
           scene.view_settings.look = "AgX - Medium High Contrast"
