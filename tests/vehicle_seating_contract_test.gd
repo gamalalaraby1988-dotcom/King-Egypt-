@@ -35,6 +35,21 @@ func _run_vehicle_seating_contract() -> void:
 					failures.append("Seat marker overlaps another seat: %s." % seat_id)
 			occupied_positions.append(marker.position)
 
+		var seat_cushions := {
+			"driver": "DriverSeatCushion",
+			"front_passenger": "FrontPassengerSeatCushion",
+			"rear_left": "RearLeftSeatCushion",
+			"rear_right": "RearRightSeatCushion"
+		}
+		for seat_id in REQUIRED_SEATS:
+			var marker := seat_markers.get_node_or_null(seat_id) as Marker3D
+			var cushion := vehicle.get_node_or_null(seat_cushions[seat_id]) as MeshInstance3D
+			if marker == null or cushion == null or cushion.mesh == null:
+				continue
+			var cushion_top := cushion.position.y + cushion.mesh.get_aabb().size.y * cushion.scale.y * 0.5
+			if absf(marker.position.y - cushion_top) > 0.03:
+				failures.append("Seat marker %s is not aligned with its cushion top." % seat_id)
+
 	for mesh_name in ["DriverSeatCushion", "FrontPassengerSeatCushion", "RearLeftSeatCushion", "RearRightSeatCushion"]:
 		if vehicle.get_node_or_null(mesh_name) == null:
 			failures.append("Missing seat cushion mesh: %s." % mesh_name)
