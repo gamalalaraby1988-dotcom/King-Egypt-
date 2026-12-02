@@ -16,7 +16,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender libegl1 libgl1
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1
       - name: Download approved Jeep Compass GLB
         run: |
           curl -L --fail --silent --show-error 'https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/jeep-compass-2021.glb' -o /tmp/jeep-compass-2021.glb
@@ -24,6 +24,8 @@ jobs:
       - name: Inspect mesh and material assignments
         run: |
           cat > /tmp/inspect.py <<'PY'
+          import sys
+          sys.path.append('/usr/lib/python3/dist-packages')
           import bpy, json, os
           from collections import Counter
           from mathutils import Vector
