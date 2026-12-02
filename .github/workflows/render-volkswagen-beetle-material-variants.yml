@@ -94,9 +94,9 @@ jobs:
               # Use simple alpha-blended tinted glass for broad GLB/Godot mobile compatibility.
               # Strong transmission/clearcoat can look like opaque grey reflections in Eevee
               # and may not survive the target GL Compatibility renderer consistently.
-              glass_bsdf.inputs["Base Color"].default_value = (0.82, 0.93, 1.0, 1.0)
-              glass_bsdf.inputs["Alpha"].default_value = 0.018
-              glass_bsdf.inputs["Roughness"].default_value = 0.0
+              glass_bsdf.inputs["Base Color"].default_value = (0.94, 0.98, 1.0, 1.0)
+              glass_bsdf.inputs["Alpha"].default_value = 0.005
+              glass_bsdf.inputs["Roughness"].default_value = 0.015
               glass_bsdf.inputs["Metallic"].default_value = 0.0
               glass_bsdf.inputs["IOR"].default_value = 1.45
               if "Transmission Weight" in glass_bsdf.inputs:
@@ -104,7 +104,7 @@ jobs:
               if "Coat Weight" in glass_bsdf.inputs:
                   glass_bsdf.inputs["Coat Weight"].default_value = 0.0
                   glass_bsdf.inputs["Coat Roughness"].default_value = 0.0
-              glass.diffuse_color = (0.82, 0.93, 1.0, 0.018)
+              glass.diffuse_color = (0.94, 0.98, 1.0, 0.005)
               if hasattr(glass, "surface_render_method"):
                   glass.surface_render_method = "BLENDED"
 
@@ -154,15 +154,16 @@ jobs:
               if lamp_bsdf is None:
                   continue
               lamp_bsdf.inputs["Base Color"].default_value = lamp_color
-              lamp_bsdf.inputs["Roughness"].default_value = 0.075
+              # Sharper lens highlights help the existing lens geometry read as glass.
+              lamp_bsdf.inputs["Roughness"].default_value = 0.035
               lamp_bsdf.inputs["Metallic"].default_value = 0.0
               if "Coat Weight" in lamp_bsdf.inputs:
-                  lamp_bsdf.inputs["Coat Weight"].default_value = 0.22
-                  lamp_bsdf.inputs["Coat Roughness"].default_value = 0.06
+                  lamp_bsdf.inputs["Coat Weight"].default_value = 0.55
+                  lamp_bsdf.inputs["Coat Roughness"].default_value = 0.025
               if "Emission Color" in lamp_bsdf.inputs:
                   lamp_bsdf.inputs["Emission Color"].default_value = lamp_color
               if "Emission Strength" in lamp_bsdf.inputs:
-                  lamp_bsdf.inputs["Emission Strength"].default_value = 0.035
+                  lamp_bsdf.inputs["Emission Strength"].default_value = 0.08
 
           corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           min_v = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
@@ -176,7 +177,7 @@ jobs:
           scene.render.resolution_percentage = 75
           scene.render.image_settings.file_format = "PNG"
           if hasattr(scene, "eevee"):
-              scene.eevee.taa_render_samples = 16
+              scene.eevee.taa_render_samples = 64
           scene.render.film_transparent = False
           scene.view_settings.view_transform = "AgX"
           scene.view_settings.look = "AgX - Medium High Contrast"
@@ -300,7 +301,7 @@ jobs:
               "- Separate inspection artifact; original FBX and city branch are unchanged.",
               "- Four richer, more saturated paint-only variants: warm ivory, vivid pastel blue, deep cherry red, and richer mint green.",
               "- Preview lighting and AgX contrast tuned to reduce washed-out paint colors; subtle clearcoat added to the body paint.",
-              "- Glass uses very low-alpha cool-tinted blending without transmission, chosen to improve visibility of the cabin on mobile GL Compatibility renderers; lamp lenses use clearer color separation and restrained emission. Chrome, tires and interior materials remain separate.",
+              "- Glass uses near-clear low-alpha blending to prioritize cabin visibility on mobile GL Compatibility renderers; lamp lenses use sharper clearcoat highlights and restrained emission. Preview sampling is increased to reduce noise. Chrome, tires and interior materials remain separate.",
               "- Emissive lamp lenses are not equivalent to real scene lights; actual headlight illumination still requires Light3D nodes and an in-game test.",
               "- Each preview is rendered from its corresponding exported GLB source scene.",
               "- Color names are proposed visual options, not a claim of exact factory paint codes.",
