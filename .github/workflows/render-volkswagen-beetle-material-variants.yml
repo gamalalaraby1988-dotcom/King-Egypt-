@@ -91,16 +91,16 @@ jobs:
 
           glass, glass_bsdf = principled("Glass")
           if glass_bsdf is not None:
-              glass_bsdf.inputs["Base Color"].default_value = (0.28, 0.52, 0.68, 1.0)
-              glass_bsdf.inputs["Alpha"].default_value = 0.12
-              glass_bsdf.inputs["Roughness"].default_value = 0.035
+              glass_bsdf.inputs["Base Color"].default_value = (0.72, 0.86, 0.94, 1.0)
+              glass_bsdf.inputs["Alpha"].default_value = 0.055
+              glass_bsdf.inputs["Roughness"].default_value = 0.02
               glass_bsdf.inputs["Metallic"].default_value = 0.0
               glass_bsdf.inputs["IOR"].default_value = 1.45
               if "Transmission Weight" in glass_bsdf.inputs:
                   glass_bsdf.inputs["Transmission Weight"].default_value = 0.95
               if "Coat Weight" in glass_bsdf.inputs:
-                  glass_bsdf.inputs["Coat Weight"].default_value = 0.35
-                  glass_bsdf.inputs["Coat Roughness"].default_value = 0.04
+                  glass_bsdf.inputs["Coat Weight"].default_value = 0.18
+                  glass_bsdf.inputs["Coat Roughness"].default_value = 0.025
               if hasattr(glass, "surface_render_method"):
                   glass.surface_render_method = "BLENDED"
 
@@ -150,14 +150,14 @@ jobs:
               if lamp_bsdf is None:
                   continue
               lamp_bsdf.inputs["Base Color"].default_value = lamp_color
-              lamp_bsdf.inputs["Roughness"].default_value = 0.12
+              lamp_bsdf.inputs["Roughness"].default_value = 0.18
               if "Coat Weight" in lamp_bsdf.inputs:
                   lamp_bsdf.inputs["Coat Weight"].default_value = 0.45
                   lamp_bsdf.inputs["Coat Roughness"].default_value = 0.10
               if "Emission Color" in lamp_bsdf.inputs:
                   lamp_bsdf.inputs["Emission Color"].default_value = lamp_color
               if "Emission Strength" in lamp_bsdf.inputs:
-                  lamp_bsdf.inputs["Emission Strength"].default_value = 0.65
+                  lamp_bsdf.inputs["Emission Strength"].default_value = 0.22
 
           corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           min_v = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
