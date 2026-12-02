@@ -95,8 +95,8 @@ jobs:
               # Strong transmission/clearcoat can look like opaque grey reflections in Eevee
               # and may not survive the target GL Compatibility renderer consistently.
               glass_bsdf.inputs["Base Color"].default_value = (0.94, 0.98, 1.0, 1.0)
-              glass_bsdf.inputs["Alpha"].default_value = 0.005
-              glass_bsdf.inputs["Roughness"].default_value = 0.015
+              glass_bsdf.inputs["Alpha"].default_value = 0.025
+              glass_bsdf.inputs["Roughness"].default_value = 0.055
               glass_bsdf.inputs["Metallic"].default_value = 0.0
               glass_bsdf.inputs["IOR"].default_value = 1.45
               if "Transmission Weight" in glass_bsdf.inputs:
@@ -104,7 +104,7 @@ jobs:
               if "Coat Weight" in glass_bsdf.inputs:
                   glass_bsdf.inputs["Coat Weight"].default_value = 0.0
                   glass_bsdf.inputs["Coat Roughness"].default_value = 0.0
-              glass.diffuse_color = (0.94, 0.98, 1.0, 0.005)
+              glass.diffuse_color = (0.94, 0.98, 1.0, 0.025)
               if hasattr(glass, "surface_render_method"):
                   glass.surface_render_method = "BLENDED"
 
@@ -146,7 +146,7 @@ jobs:
                   obj.material_slots[2].material = wheel_accent
 
           for lamp_name, lamp_color in [
-              ("Lamp01", (0.92, 0.96, 1.0, 1.0)),
+              ("Lamp01", (0.78, 0.84, 0.90, 1.0)),
               ("Lamp02", (0.72, 0.025, 0.012, 1.0)),
               ("Lamp03", (1.0, 0.48, 0.06, 1.0)),
           ]:
@@ -155,15 +155,15 @@ jobs:
                   continue
               lamp_bsdf.inputs["Base Color"].default_value = lamp_color
               # Sharper lens highlights help the existing lens geometry read as glass.
-              lamp_bsdf.inputs["Roughness"].default_value = 0.035
+              lamp_bsdf.inputs["Roughness"].default_value = 0.12
               lamp_bsdf.inputs["Metallic"].default_value = 0.0
               if "Coat Weight" in lamp_bsdf.inputs:
-                  lamp_bsdf.inputs["Coat Weight"].default_value = 0.55
-                  lamp_bsdf.inputs["Coat Roughness"].default_value = 0.025
+                  lamp_bsdf.inputs["Coat Weight"].default_value = 0.82
+                  lamp_bsdf.inputs["Coat Roughness"].default_value = 0.08
               if "Emission Color" in lamp_bsdf.inputs:
                   lamp_bsdf.inputs["Emission Color"].default_value = lamp_color
               if "Emission Strength" in lamp_bsdf.inputs:
-                  lamp_bsdf.inputs["Emission Strength"].default_value = 0.08
+                  lamp_bsdf.inputs["Emission Strength"].default_value = 0.015
 
           corners = [obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           min_v = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
