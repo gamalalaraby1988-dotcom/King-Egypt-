@@ -1,1 +1,1 @@
-inspect-jeep-compass-2021-material-slots-and-textures-2026-12-02
+inspect-jeep-compass-2021-material-slots-numpy-path-fix-2026-12-02
