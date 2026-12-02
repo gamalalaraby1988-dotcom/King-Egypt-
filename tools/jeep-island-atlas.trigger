@@ -1,1 +1,1 @@
-Render isolated Compass body color previews
+Render Compass color previews to absolute artifact paths
