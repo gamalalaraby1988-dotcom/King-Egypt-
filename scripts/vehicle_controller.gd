@@ -26,8 +26,21 @@ func set_vehicle_model(vehicle_id: String) -> void:
 		_imported_vehicle_model_root = null
 	_active_vehicle_model_id = vehicle_id
 	var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if vehicle_id in ["jeep_compass_2021", "jeep_renegade_2016"]:
-		var model_path := "res://assets/models/jeep-compass-2021.glb" if vehicle_id == "jeep_compass_2021" else "res://assets/models/jeep-renegade-2016.glb"
+	if vehicle_id in ["jeep_compass_2021", "jeep_renegade_2016", "volkswagen_beetle_1963_ivory", "volkswagen_beetle_1963_blue", "volkswagen_beetle_1963_red", "volkswagen_beetle_1963_mint"]:
+		var model_path := ""
+		match vehicle_id:
+			"jeep_compass_2021":
+				model_path = "res://assets/models/jeep-compass-2021.glb"
+			"jeep_renegade_2016":
+				model_path = "res://assets/models/jeep-renegade-2016.glb"
+			"volkswagen_beetle_1963_ivory":
+				model_path = "res://assets/models/volkswagen-beetle-1963-classic-ivory.glb"
+			"volkswagen_beetle_1963_blue":
+				model_path = "res://assets/models/volkswagen-beetle-1963-pastel-blue.glb"
+			"volkswagen_beetle_1963_red":
+				model_path = "res://assets/models/volkswagen-beetle-1963-cherry-red.glb"
+			"volkswagen_beetle_1963_mint":
+				model_path = "res://assets/models/volkswagen-beetle-1963-mint-green.glb"
 		var packed := load(model_path) as PackedScene
 		if packed == null:
 			push_error("Jeep model is missing: " + model_path)
