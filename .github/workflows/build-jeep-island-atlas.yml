@@ -146,7 +146,7 @@ jobs:
                       bs.inputs['Base Color'].default_value=color
                       bs.inputs['Metallic'].default_value=metal
                       bs.inputs['Roughness'].default_value=rough
-              scene.render.filepath=name+'.png'
+              scene.render.filepath='/tmp/'+name+'.png'
               bpy.ops.render.render(write_still=True)
               print('RENDERED',name)
           PY
@@ -157,8 +157,8 @@ jobs:
           path: |
             jeep-compass-material-report.json
             jeep-compass-inspection.png
-            01-original.png
-            02-glossy-black.png
-            03-pearl-white.png
-            04-pearl-red.png
+            /tmp/01-original.png
+            /tmp/02-glossy-black.png
+            /tmp/03-pearl-white.png
+            /tmp/04-pearl-red.png
           if-no-files-found: error
