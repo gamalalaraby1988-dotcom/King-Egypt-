@@ -119,6 +119,25 @@ jobs:
               chrome_bsdf.inputs["Metallic"].default_value = 0.88
               chrome_bsdf.inputs["Roughness"].default_value = 0.20
 
+          # The source assigns the body-paint material to 560 faces on each wheel.
+          # Give those wheel-only faces a dedicated dark alloy finish so body color
+          # variants never recolor wheel details. Keep the tire, black rubber and
+          # chrome slots unchanged.
+          wheel_accent = bpy.data.materials.get("BeetleWheelAccent")
+          if wheel_accent is None:
+              wheel_accent = wheel_detail.copy() if wheel_detail is not None else bpy.data.materials.new("BeetleWheelAccent")
+              wheel_accent.name = "BeetleWheelAccent"
+          wheel_accent.use_nodes = True
+          wheel_accent_bsdf = next((n for n in wheel_accent.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+          if wheel_accent_bsdf is None:
+              raise RuntimeError("Wheel accent Principled BSDF not found")
+          wheel_accent_bsdf.inputs["Base Color"].default_value = (0.16, 0.18, 0.20, 1.0)
+          wheel_accent_bsdf.inputs["Metallic"].default_value = 0.72
+          wheel_accent_bsdf.inputs["Roughness"].default_value = 0.34
+          for obj in meshes:
+              if obj.name.lower().startswith("wheel") and len(obj.material_slots) > 2:
+                  obj.material_slots[2].material = wheel_accent
+
           for lamp_name, lamp_color in [
               ("Lamp01", (1.0, 0.82, 0.58, 1.0)),
               ("Lamp02", (1.0, 0.16, 0.035, 1.0)),
