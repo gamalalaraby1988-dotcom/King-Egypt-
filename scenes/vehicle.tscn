@@ -148,16 +148,16 @@ material_override = SubResource("VehiclePaint")
 [node name="SeatMarkers" type="Node3D" parent="."]
 
 [node name="driver" type="Marker3D" parent="SeatMarkers"]
-position = Vector3(0, -0.25, -0.18)
+position = Vector3(0, 0.65, -0.18)
 
 [node name="front_passenger" type="Marker3D" parent="SeatMarkers"]
-position = Vector3(0.48, -0.25, -0.18)
+position = Vector3(0.48, 0.65, -0.18)
 
 [node name="rear_left" type="Marker3D" parent="SeatMarkers"]
-position = Vector3(-0.42, -0.25, 0.48)
+position = Vector3(-0.42, 0.65, 0.48)
 
 [node name="rear_right" type="Marker3D" parent="SeatMarkers"]
-position = Vector3(0.42, -0.25, 0.48)
+position = Vector3(0.42, 0.65, 0.48)
 
 [node name="SteeringWheel" type="MeshInstance3D" parent="."]
 position = Vector3(0, 1.02, -0.88)
