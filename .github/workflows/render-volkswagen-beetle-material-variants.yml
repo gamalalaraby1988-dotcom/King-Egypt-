@@ -96,7 +96,7 @@ jobs:
               if "Transmission Weight" in glass_bsdf.inputs:
                   glass_bsdf.inputs["Transmission Weight"].default_value = 0.85
               if hasattr(glass, "surface_render_method"):
-                  glass.surface_render_method = "DITHERED"
+                  glass.surface_render_method = "BLENDED"
 
           rubber, rubber_bsdf = principled("black_plastic")
           if rubber_bsdf is not None:
@@ -246,6 +246,7 @@ jobs:
               "",
               f"- Blender version: {bpy.app.version_string}",
               f"- Glass surface render method: {getattr(glass, 'surface_render_method', 'not available') if glass else 'Glass material missing'}",
+              f"- Glass alpha: {glass_bsdf.inputs['Alpha'].default_value:.3f}" if glass_bsdf is not None else "- Glass alpha: unavailable",
               f"- Glass material blend mode (legacy API): {getattr(glass, 'blend_method', 'not available') if glass else 'Glass material missing'}",
               "",
               "This is a source-material and face-slot audit, not proof of visual transparency or working vehicle lights.",
