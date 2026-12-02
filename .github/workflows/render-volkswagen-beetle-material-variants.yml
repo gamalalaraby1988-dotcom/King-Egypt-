@@ -294,8 +294,8 @@ jobs:
               "- Separate inspection artifact; original FBX and city branch are unchanged.",
               "- Four richer, more saturated paint-only variants: warm ivory, vivid pastel blue, deep cherry red, and richer mint green.",
               "- Preview lighting and AgX contrast tuned to reduce washed-out paint colors; subtle clearcoat added to the body paint.",
-              "- Glass receives a clearer cool tint, lower alpha and higher transmission; lamp lenses receive a controlled colored emission and clearcoat. Chrome, tires and interior materials remain separate.
-- Emissive lamp lenses are not equivalent to real scene lights; actual headlight illumination still requires Light3D nodes and an in-game test.",
+              "- Glass receives a clearer cool tint, lower alpha and higher transmission; lamp lenses receive a controlled colored emission and clearcoat. Chrome, tires and interior materials remain separate.",
+              "- Emissive lamp lenses are not equivalent to real scene lights; actual headlight illumination still requires Light3D nodes and an in-game test.",
               "- Each preview is rendered from its corresponding exported GLB source scene.",
               "- Color names are proposed visual options, not a claim of exact factory paint codes.",
               "",
