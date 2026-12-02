@@ -15,6 +15,7 @@ permissions:
 jobs:
   variants:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout inspection branch
         uses: actions/checkout@v4
@@ -31,8 +32,10 @@ jobs:
 
       - name: Build color variants and genuine previews
         shell: bash
+        timeout-minutes: 25
         run: |
           set -euo pipefail
+          echo "Starting Beetle import, material audit, four GLB exports and four renders"
           mkdir -p optimized
           cat > /tmp/beetle_colors.py <<'PY'
           import bpy
@@ -275,10 +278,12 @@ jobs:
           (out / "volkswagen-beetle-1963-color-study.md").write_text("\n".join(report) + "\n", encoding="utf-8")
           print("\n".join(report))
           PY
-          /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/beetle_colors.py
+          timeout --signal=INT --kill-after=30s 20m /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/beetle_colors.py
+          echo "Blender finished all four variants and material audit"
 
       - name: Validate all color GLBs in Godot
         shell: bash
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           GODOT_VERSION=4.4.1
@@ -332,6 +337,7 @@ jobs:
           "$GODOT_BIN" --headless --path /tmp/beetle_colors_test --script /tmp/beetle_colors_test/validate.gd
 
       - name: Upload color study
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: volkswagen-beetle-1963-color-study
