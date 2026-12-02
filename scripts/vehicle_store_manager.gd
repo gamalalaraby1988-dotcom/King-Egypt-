@@ -19,6 +19,10 @@ const VEHICLES := {
 	"hongqi_guoli": {"name": "Hongqi Guoli", "country": "الصين", "currency": "gems", "price": -1},
 	"fiat_500": {"name": "Fiat 500", "country": "إيطاليا", "currency": "money", "price": -1},
 	"mini_cooper_s": {"name": "MINI Cooper S", "country": "بريطانيا", "currency": "gems", "price": -1},
+	"volkswagen_beetle_1963_ivory": {"name": "Volkswagen Beetle 1963 - Classic Ivory", "country": "ألمانيا", "currency": "money", "price": -1},
+	"volkswagen_beetle_1963_blue": {"name": "Volkswagen Beetle 1963 - Pastel Blue", "country": "ألمانيا", "currency": "money", "price": -1},
+	"volkswagen_beetle_1963_red": {"name": "Volkswagen Beetle 1963 - Cherry Red", "country": "ألمانيا", "currency": "money", "price": -1},
+	"volkswagen_beetle_1963_mint": {"name": "Volkswagen Beetle 1963 - Mint Green", "country": "ألمانيا", "currency": "money", "price": -1},
 	"horus_2030": {"name": "Horus 2030", "country": "مصر", "currency": "gems", "price": 500}
 }
 const HORUS_COLORS := {
