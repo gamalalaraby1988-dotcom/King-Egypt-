@@ -15,7 +15,7 @@ permissions:
 jobs:
   variants:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - name: Checkout inspection branch
         uses: actions/checkout@v4
@@ -32,7 +32,7 @@ jobs:
 
       - name: Build color variants and genuine previews
         shell: bash
-        timeout-minutes: 25
+        timeout-minutes: 18
         run: |
           set -euo pipefail
           echo "Starting Beetle import, material audit, four GLB exports and four renders"
@@ -172,12 +172,12 @@ jobs:
           bpy.context.scene.render.engine = "BLENDER_EEVEE_NEXT"
           scene = bpy.context.scene
           # Keep CI previews lightweight; final in-game quality is validated separately.
-          scene.render.resolution_x = 960
-          scene.render.resolution_y = 640
-          scene.render.resolution_percentage = 75
+          scene.render.resolution_x = 640
+          scene.render.resolution_y = 480
+          scene.render.resolution_percentage = 50
           scene.render.image_settings.file_format = "PNG"
           if hasattr(scene, "eevee"):
-              scene.eevee.taa_render_samples = 64
+              scene.eevee.taa_render_samples = 16
           scene.render.film_transparent = False
           scene.view_settings.view_transform = "AgX"
           scene.view_settings.look = "AgX - Medium High Contrast"
@@ -229,7 +229,9 @@ jobs:
               cam.location = center + Vector((5, -7, 3.2))
               aim(cam, center)
               scene.render.filepath = str(out / f"volkswagen-beetle-1963-{label}-preview.png")
+              print(f"Rendering genuine preview: {label}", flush=True)
               bpy.ops.render.render(write_still=True)
+              print(f"Preview completed: {label}", flush=True)
 
           # Audit material assignments and physically relevant shader inputs without
           # changing the original glass, lamps, chrome, tires, or cabin materials.
@@ -314,7 +316,7 @@ jobs:
           (out / "volkswagen-beetle-1963-color-study.md").write_text("\n".join(report) + "\n", encoding="utf-8")
           print("\n".join(report))
           PY
-          timeout --signal=INT --kill-after=30s 20m /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/beetle_colors.py
+          timeout --signal=INT --kill-after=20s 12m /opt/blender-4.2.15-linux-x64/blender -b --python-exit-code 1 --python /tmp/beetle_colors.py
           echo "Blender finished all four variants and material audit"
 
       - name: Validate all color GLBs in Godot
