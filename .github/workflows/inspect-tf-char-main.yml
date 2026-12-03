@@ -20,7 +20,7 @@ jobs:
       - name: Install Blender from Ubuntu packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-pil libegl1 libgl1 libxrender1 libxi6
+          sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libxrender1 libxi6
           blender --version
       - name: Inspect FBX and OBJ, render original FBX character
         run: |
@@ -59,7 +59,7 @@ jobs:
             "Armature names: "+(", ".join(o.name for o in armatures) if armatures else "None"),
             "Note: preview uses imported original FBX geometry/materials; source files are not modified."
           ]
-          open("tf-char-preview/inspection-report.txt","w").write("\n".join(report)+"\n")
+          open("tf-char-preview/inspection-report.txt","w").write("\\n".join(report)+"\\n")
           scene=bpy.context.scene
           scene.render.engine="BLENDER_WORKBENCH"
           scene.display.shading.light="STUDIO"
