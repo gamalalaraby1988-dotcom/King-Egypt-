@@ -40,6 +40,10 @@ jobs:
           bpy.ops.object.select_all(action="SELECT")
           bpy.ops.object.delete(use_global=False)
           bpy.ops.import_scene.gltf(filepath=src)
+          # Remove the stray default FBX cube only when it matches the exact primitive signature.
+          for o in list(bpy.context.scene.objects):
+              if o.type=="MESH" and o.name.lower()=="cube" and len(o.data.vertices)==8 and len(o.data.polygons)==6:
+                  bpy.data.objects.remove(o, do_unlink=True)
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise RuntimeError("Converted scooter has no mesh")
           vertex_count=sum(len(o.data.vertices) for o in meshes)
@@ -116,11 +120,11 @@ jobs:
           world=bpy.context.scene.world
           if world:
               world.use_nodes=True
-              world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.32,0.32,0.32,1)
-              world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.8
+              world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.55,0.55,0.55,1)
+              world.node_tree.nodes["Background"].inputs["Strength"].default_value=1.25
           bpy.context.scene.view_settings.view_transform="AgX"
           bpy.context.scene.view_settings.look="AgX - Medium High Contrast"
-          bpy.context.scene.view_settings.exposure=1.0
+          bpy.context.scene.view_settings.exposure=2.0
           bpy.context.scene.view_settings.gamma=1.0
           bpy.ops.object.select_all(action="DESELECT")
           for o in meshes: o.select_set(True)
@@ -135,7 +139,7 @@ jobs:
           cam.location=center+Vector((radius*1.5,-radius*1.8,radius*1.2)); direction=center-cam.location
           cam.rotation_euler=direction.to_track_quat("-Z","Y").to_euler(); cam_data.type="ORTHO"; cam_data.ortho_scale=radius*1.65
           bpy.context.scene.camera=cam
-          for loc,power,size in [(center+Vector((radius,-radius,radius*1.8)),4200,radius),(center+Vector((-radius,-radius*0.2,radius)),3000,radius*0.8),(center+Vector((0,radius,radius*0.8)),3600,radius)]:
+          for loc,power,size in [(center+Vector((radius,-radius,radius*1.8)),11000,radius*1.4),(center+Vector((-radius,-radius*0.2,radius)),8500,radius*1.2),(center+Vector((0,radius,radius*0.8)),9500,radius*1.3)]:
               ld=bpy.data.lights.new("StudioSoftbox","AREA"); lo_obj=bpy.data.objects.new("StudioSoftbox",ld); bpy.context.collection.objects.link(lo_obj); lo_obj.location=loc; ld.energy=power; ld.shape="DISK"; ld.size=size
           bpy.context.scene.render.filepath=os.path.abspath("scooter-royal-preview/electric-scooter-royal-preview.png")
           bpy.ops.render.render(write_still=True)
