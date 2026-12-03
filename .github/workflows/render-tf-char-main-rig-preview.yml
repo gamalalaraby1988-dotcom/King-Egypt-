@@ -1,4 +1,5 @@
 name: Render TF Char Main Rig Preview
+# Re-run after adding the EGL runtime dependency for headless rendering.
 on:
   push:
     branches: [feature/expanded-city-master-plan]
