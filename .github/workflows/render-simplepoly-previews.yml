@@ -43,9 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/simplepoly_preview/render.py <<'PY'
-          import bpy, os, subprocess, addon_utils
-          # Blender 5 ships the FBX importer as an extension/add-on; enable it explicitly in background mode.
-          addon_utils.enable('io_scene_fbx', default_set=True, persistent=True)
+          import bpy, os, subprocess
           from mathutils import Vector
           files = [x.strip() for x in open('/tmp/simplepoly_preview/fbx-files.txt') if x.strip()]
           out = '/tmp/simplepoly_preview/output'
@@ -62,8 +60,11 @@ jobs:
           def render_one(path, group, index):
               safe = os.path.splitext(os.path.basename(path))[0].replace(' ', '_')
               clear_scene()
-              # Import FBX directly so Blender retains source material assignments and textures.
-              bpy.ops.import_scene.fbx(filepath=path)
+              # Convert FBX to binary glTF with Assimp first; this avoids Blender 5 FBX importer API issues
+              # while preserving material colors and embedded/linked textures where supported.
+              glb = os.path.join(converted, f'{group}_{index:02d}_{safe}.glb')
+              subprocess.run(['assimp', 'export', path, glb, '-fglb2'], check=True, capture_output=True, text=True)
+              bpy.ops.import_scene.gltf(filepath=glb)
               meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
               if not meshes:
                   print(f'NO_MESH {path}')
