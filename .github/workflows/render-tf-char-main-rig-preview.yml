@@ -24,7 +24,7 @@ jobs:
           name: tf-char-main-experimental-rig-test
           path: tf-char-rig-preview
           repository: ${{ github.repository }}
-          run-id: 47157446843
+          run-id: 47204528852
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify experimental rig file
         shell: bash
