@@ -15,5 +15,5 @@ runs:
         echo "Blender is not preinstalled; refreshing apt indexes with bounded retries"
         timeout 8m sudo apt-get update -qq -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2
         echo "Installing Blender only; Python modules used by the test are bundled with Blender"
-        timeout 15m sudo apt-get install -y --no-install-recommends blender
+        timeout 15m sudo apt-get install -y --no-install-recommends blender libegl1
         blender --version
