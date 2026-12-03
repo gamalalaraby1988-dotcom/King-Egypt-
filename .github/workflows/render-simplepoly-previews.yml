@@ -1,4 +1,5 @@
 name: Render SimplePoly City model previews
+# Preview-only workflow: source assets are never modified.
 
 on:
   push:
