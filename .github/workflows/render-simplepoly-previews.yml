@@ -57,7 +57,7 @@ jobs:
               bpy.ops.object.delete(use_global=False)
           def render_one(path, group, index):
               clear_scene()
-              bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=True)
+              bpy.ops.import_scene.fbx(filepath=path)
               meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
               if not meshes:
                   return
