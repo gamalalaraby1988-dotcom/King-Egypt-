@@ -1,3 +1,4 @@
+# Captures the imported Jeep and seated in-game avatar from multiple views.
 extends SceneTree
 ## Renders the real Jeep Renegade GLB with the game's actual avatar in the driver seat.
 const OUTPUT_DIRECTORY := "res://artifacts"
