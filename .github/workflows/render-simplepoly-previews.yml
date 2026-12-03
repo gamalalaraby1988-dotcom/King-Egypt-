@@ -58,10 +58,10 @@ jobs:
               bpy.ops.object.delete(use_global=False)
           def render_one(path, group, index):
               safe = os.path.splitext(os.path.basename(path))[0].replace(' ', '_')
-              glb = os.path.join(converted, f'{group}_{index:02d}_{safe}.glb')
-              subprocess.run(['assimp', 'export', path, glb, '-fglb2'], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+              obj = os.path.join(converted, f'{group}_{index:02d}_{safe}.obj')
+              subprocess.run(['assimp', 'export', path, obj, '-fobj'], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
               clear_scene()
-              bpy.ops.import_scene.gltf(filepath=glb)
+              bpy.ops.wm.obj_import(filepath=obj)
               meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
               if not meshes:
                   print(f'NO_MESH {path}')
