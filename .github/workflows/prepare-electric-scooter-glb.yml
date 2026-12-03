@@ -16,67 +16,63 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: feature/scooter-model-godot-preview
-      - name: Install Blender and preview dependencies
+      - name: Install FBX converter and Blender validator
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y xz-utils python3-pil libegl1 libgl1 libxrender1 libxi6
+          sudo apt-get install -y assimp-utils xz-utils python3-pil libegl1 libgl1 libxrender1 libxi6
           curl -fL https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o /tmp/blender.tar.xz
           sudo mkdir -p /opt/blender
           sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
           echo "/opt/blender" >> "$GITHUB_PATH"
+          assimp version
           /opt/blender/blender --version
-      - name: Convert original FBX to a non-destructive GLB candidate
+      - name: Convert ASCII FBX to GLB with Assimp
         run: |
           set -euo pipefail
           mkdir -p scooter-game-preview
+          test -s assets/ElectricScooter.FBX
+          assimp export assets/ElectricScooter.FBX scooter-game-preview/electric-scooter-candidate.glb -fglb2
+          test -s scooter-game-preview/electric-scooter-candidate.glb
+      - name: Validate GLB and create inspection report
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, struct
+          p="scooter-game-preview/electric-scooter-candidate.glb"
+          with open(p,"rb") as f: magic,version,length=struct.unpack("<4sII",f.read(12))
+          assert magic==b"glTF", f"Invalid GLB magic: {magic!r}"
+          assert version==2, f"Expected glTF 2.0, got {version}"
+          assert length==os.path.getsize(p), "GLB declared length does not match file size"
+          print(f"Valid GLB 2.0 container: {length} bytes")
+          PY
           blender -b -t 2 --python-exit-code 1 --python-expr '
           import bpy, os
           from mathutils import Vector
-          src=os.path.abspath("assets/ElectricScooter.FBX")
-          if not os.path.isfile(src): raise RuntimeError("Missing original FBX: "+src)
-          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=src, use_image_search=True)
+          p=os.path.abspath("scooter-game-preview/electric-scooter-candidate.glb")
+          bpy.ops.import_scene.gltf(filepath=p)
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
-          if not meshes: raise RuntimeError("No mesh found after FBX import")
+          if not meshes: raise RuntimeError("No mesh found in converted GLB")
           bpy.context.view_layer.update()
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
-          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
-          dims=hi-lo
+          lo=Vector(tuple(min(v[i] for v in pts) for i in range(3)))
+          hi=Vector(tuple(max(v[i] for v in pts) for i in range(3)))
           mats={m.name for o in meshes for m in o.data.materials if m}
           report=[
             "KING OF EGYPT CITY - Electric Scooter game-preview candidate",
             "Source: assets/ElectricScooter.FBX (unchanged)",
-            "Conversion: Blender FBX import -> glTF 2.0 binary (.glb)",
+            "Conversion: Assimp ASCII FBX -> glTF 2.0 binary (.glb)",
             "Mesh objects: "+str(len(meshes)),
             "Vertices: "+str(sum(len(o.data.vertices) for o in meshes)),
             "Polygons: "+str(sum(len(o.data.polygons) for o in meshes)),
-            "Dimensions (source FBX units): "+", ".join(f"{v:.5f}" for v in dims),
+            "Dimensions (converted scene units): "+", ".join(f"{v:.5f}" for v in (hi-lo)),
             "Materials: "+str(len(mats)),
             "Material names: "+(", ".join(sorted(mats)) if mats else "None"),
-            "Scale/geometry edits: none",
-            "Game integration: NOT performed; this is an isolated preview candidate."
+            "Source FBX edited: no",
+            "Game integration: NOT performed; isolated candidate only."
           ]
           open("scooter-game-preview/preview-report.txt","w").write("\\n".join(report)+"\\n")
-          bpy.ops.object.select_all(action="SELECT")
-          bpy.ops.export_scene.gltf(filepath=os.path.abspath("scooter-game-preview/electric-scooter-candidate.glb"), export_format="GLB", use_selection=False, export_apply=False)
           '
-      - name: Verify GLB container and report
-        run: |
-          set -euo pipefail
-          test -s scooter-game-preview/electric-scooter-candidate.glb
-          python3 - <<'PY'
-          import struct
-          p="scooter-game-preview/electric-scooter-candidate.glb"
-          with open(p,"rb") as f:
-              header=f.read(12)
-          magic,version,length=struct.unpack("<4sII",header)
-          assert magic==b"glTF", f"Invalid GLB magic: {magic!r}"
-          assert version==2, f"Expected glTF 2.0, got {version}"
-          import os
-          assert length==os.path.getsize(p), "GLB declared length does not match file size"
-          print(f"Valid GLB 2.0 container: {length} bytes")
-          PY
           cat scooter-game-preview/preview-report.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -84,5 +80,3 @@ jobs:
           path: scooter-game-preview/
           if-no-files-found: error
           retention-days: 14
-
-# Trigger isolated preview validation
