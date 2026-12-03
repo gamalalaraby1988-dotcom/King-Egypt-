@@ -1,9 +1,9 @@
-# Captures the imported Jeep and seated in-game avatar from multiple views.
+# Captures the imported Jeep with the complete in-game Player scene seated in the driver position.
 extends SceneTree
-## Renders the real Jeep Renegade GLB with the game's actual avatar in the driver seat.
+## Uses the same Player root and AvatarVisual hierarchy as the live city scene.
 const OUTPUT_DIRECTORY := "res://artifacts"
 const VEHICLE_SCENE := preload("res://scenes/vehicle.tscn")
-const AVATAR_SCENE := preload("res://scenes/characters/avatar_visual.tscn")
+const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -47,19 +47,27 @@ func _capture() -> void:
 		quit(1)
 		return
 
-	var avatar := AVATAR_SCENE.instantiate() as Node3D
-	if avatar == null:
-		push_error("Jeep driver preview: actual avatar scene could not be instantiated.")
+	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
+	if player == null:
+		push_error("Jeep driver preview: complete Player scene could not be instantiated.")
 		quit(1)
 		return
-	avatar.name = "ActualDriverAvatar"
-	world.add_child(avatar)
-	avatar.position = marker.global_position
-	avatar.rotation = vehicle.rotation
-	if avatar.has_method("set_motion_state"):
-		avatar.call("set_motion_state", "sit", 0.0)
-	elif avatar.has_node("AvatarVisual") and avatar.get_node("AvatarVisual").has_method("set_motion_state"):
-		avatar.get_node("AvatarVisual").call("set_motion_state", "sit", 0.0)
+	player.name = "ActualGamePlayer"
+	world.add_child(player)
+	player.set_physics_process(false)
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.global_transform = marker.global_transform
+	var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+	if is_instance_valid(player_camera):
+		player_camera.current = false
+	var avatar_visual := player.get_node_or_null("AvatarVisual") as Node3D
+	if not is_instance_valid(avatar_visual):
+		push_error("Jeep driver preview: Player scene has no AvatarVisual child.")
+		quit(1)
+		return
+	if avatar_visual.has_method("set_motion_state"):
+		avatar_visual.call("set_motion_state", "sit", 0.0)
 
 	var camera := Camera3D.new()
 	camera.fov = 42.0
@@ -68,12 +76,16 @@ func _capture() -> void:
 	camera.look_at(Vector3(0.0, 1.05, -0.05), Vector3.UP)
 	camera.make_current()
 	await _save_preview("jeep_renegade_driver_seat_exterior.png")
+	if not is_inside_tree():
+		return
 
 	camera.position = Vector3(2.0, 2.1, -3.6)
 	camera.fov = 55.0
 	camera.look_at(Vector3(0.0, 1.05, -0.35), Vector3.UP)
 	await _save_preview("jeep_renegade_driver_seat_cabin.png")
-	print("JEEP_RENEGADE_DRIVER_SEAT_PREVIEW_RESULT glb=loaded avatar=actual_game_scene pose=sit images=2 status=captured")
+	if not is_inside_tree():
+		return
+	print("JEEP_RENEGADE_DRIVER_SEAT_PREVIEW_RESULT glb=loaded player_scene=complete pose=sit images=2 status=captured")
 	quit(0)
 
 func _save_preview(file_name: String) -> void:
