@@ -110,7 +110,7 @@ jobs:
           bump -bm 0.3 textures/bag_low-normal.png
           MTL
           cat > texture-preview/render.py <<'PY'
-          import bpy, math
+          import bpy, math, os
           from mathutils import Vector
           from pathlib import Path
           root=Path(__file__).parent
@@ -156,12 +156,40 @@ jobs:
                   for slot in o.material_slots:
                       if slot.material and slot.material.name==name:
                           slot.material=mat
+          # Optional colorway preview: recolor clothing while preserving texture detail.
+          variant=os.environ.get('TF_COLORWAY','original').lower()
+          palettes={
+            'red': (0.62,0.035,0.055,1.0),
+            'yellow': (0.92,0.55,0.015,1.0),
+          }
+          shoe_palettes={
+            'red': (0.48,0.025,0.04,1.0),
+            'yellow': (0.85,0.48,0.02,1.0),
+          }
+          if variant in palettes:
+              tint=palettes[variant]
+              for name in ('pant','Skirt','Fishnet'):
+                  mat=bpy.data.materials.get(name)
+                  if not mat or not mat.use_nodes: continue
+                  nodes=mat.node_tree.nodes; links=mat.node_tree.links
+                  bs=next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
+                  image_node=next((n for n in nodes if n.type=='TEX_IMAGE' and n.image),None)
+                  if image_node:
+                      mix=nodes.new('ShaderNodeMixRGB'); mix.blend_type='MULTIPLY'; mix.inputs[0].default_value=1.0; mix.inputs[2].default_value=tint
+                      links.new(image_node.outputs['Color'],mix.inputs[1])
+                      for link in list(bs.inputs['Base Color'].links): links.remove(link)
+                      links.new(mix.outputs['Color'],bs.inputs['Base Color'])
+              boot=bpy.data.materials.get('boot')
+              if boot:
+                  boot.use_nodes=True
+                  bs=next(n for n in boot.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+                  bs.inputs['Base Color'].default_value=shoe_palettes[variant]
           # Set a neutral studio presentation and frame all geometry
           scene=bpy.context.scene
           scene.render.engine='BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_EEVEE'
           scene.render.resolution_x=1200; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
-          scene.render.filepath=str(root/'tf-char-textured-preview.png')
+          scene.render.filepath=str(root/os.environ.get('TF_OUTPUT','tf-char-textured-preview.png'))
           scene.world.color=(0.12,0.12,0.12)
           # Bounds and center
           pts=[]
@@ -190,9 +218,13 @@ jobs:
           set -euo pipefail
           blender -b -t 2 --python texture-preview/render.py
           test -s texture-preview/tf-char-textured-preview.png
+          TF_COLORWAY=red TF_OUTPUT=tf-char-red-preview.png blender -b -t 2 --python texture-preview/render.py
+          test -s texture-preview/tf-char-red-preview.png
+          TF_COLORWAY=yellow TF_OUTPUT=tf-char-yellow-preview.png blender -b -t 2 --python texture-preview/render.py
+          test -s texture-preview/tf-char-yellow-preview.png
           cp texture-preview/source/TF_char_main.mtl texture-preview/TF_char_main.preview.mtl
           cat > texture-preview/README.txt <<'EOF'
-          Experimental preview only. Original OBJ/FBX and both source 7z archives are unchanged.
+          Experimental preview only. Original color is preserved; red and yellow are additional recolor previews. Original OBJ/FBX and both source 7z archives are unchanged.
           Material-to-map assignments are provisional, inferred from OBJ material names and texture filenames.
           Inspect the preview before any permanent material integration.
           EOF
@@ -201,6 +233,8 @@ jobs:
           name: tf-char-original-texture-preview
           path: |
             texture-preview/tf-char-textured-preview.png
+            texture-preview/tf-char-red-preview.png
+            texture-preview/tf-char-yellow-preview.png
             texture-preview/TF_char_main.preview.mtl
             texture-preview/README.txt
           if-no-files-found: error
