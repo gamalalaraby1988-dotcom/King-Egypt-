@@ -25,11 +25,11 @@
       "id": "electric_standing_scooter_prototype",
       "path": "res://scenes/electric_scooter.tscn",
       "format": "godot_scene",
-      "status": "procedural_prototype_unverified",
+      "status": "royal_black_gold_visual_approved_godot_test_pending",
       "source": "Procedural Godot scene authored for KING OF EGYPT CITY",
       "license": "project-created",
       "preview": "",
-      "notes": "Electric kick scooter, standing deck, two wheels and handlebar; no seat. Controller is local prototype and is not yet wired into the shared interaction/summon UI."
+      "notes": "Original FBX and geometry remain preserved. User approved a royal black and metallic gold color direction. Apply and validate materials on the converted GLB in this isolated test branch; do not merge into the active development branch until the user approves the in-game result."
     }
   ]
 }
