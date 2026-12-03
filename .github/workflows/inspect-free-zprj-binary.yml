@@ -1,0 +1,79 @@
+name: Deep Read-Only ZPRJ Binary Inspection
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - .github/workflows/inspect-free-zprj-binary.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Analyze ZPRJ bytes in memory (no extraction, no execution)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import zipfile, hashlib, math, collections, re, struct
+          archive = "assets/FREE.zip"
+          member = "ZPRJ/PROJECT FILE.zprj"
+          with zipfile.ZipFile(archive, "r") as z:
+              info = z.getinfo(member)
+              data = z.read(member)
+          print("MEMBER:", member)
+          print("SIZE:", len(data))
+          print("SHA256:", hashlib.sha256(data).hexdigest())
+          print("HEADER_128_HEX:", data[:128].hex(" "))
+          print("HEADER_32_ASCII:", ''.join(chr(b) if 32 <= b < 127 else '.' for b in data[:32]))
+          counts = collections.Counter(data)
+          entropy = -sum((n/len(data))*math.log2(n/len(data)) for n in counts.values())
+          print("BYTE_ENTROPY_BITS_PER_BYTE:", round(entropy, 5))
+          print("UNIQUE_BYTE_VALUES:", len(counts))
+          print("MOST_COMMON_16_BYTES:", [(f"0x{k:02x}", v) for k,v in counts.most_common(16)])
+          print("ZERO_BYTE_RATIO:", round(counts.get(0,0)/len(data), 6))
+          signatures = {
+            "ELF": b"\\x7fELF", "PNG": b"\\x89PNG\\r\\n\\x1a\\n",
+            "JPEG": b"\\xff\\xd8\\xff", "GIF": b"GIF8", "PDF": b"%PDF-",
+            "ZIP": b"PK\\x03\\x04", "GZIP": b"\\x1f\\x8b",
+            "SQLite": b"SQLite format 3\\x00", "OLE": b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1",
+            "7z": b"7z\\xbc\\xaf\\x27\\x1c", "RAR": b"Rar!\\x1a\\x07",
+            "RIFF": b"RIFF", "glTF": b"glTF", "DDS": b"DDS ",
+            "KTX": b"\\xabKTX 11\\xbb\\r\\n\\x1a\\n",
+          }
+          found = []
+          for name, sig in signatures.items():
+              start = 0
+              while True:
+                  pos = data.find(sig, start)
+                  if pos < 0: break
+                  found.append((name, pos))
+                  start = pos + 1
+          print("KNOWN_SIGNATURES_FOUND:", found[:100] if found else "none")
+          printable = re.findall(rb"[ -~]{6,}", data[:4*1024*1024])
+          decoded = []
+          for s in printable[:100]:
+              try: decoded.append(s.decode("ascii"))
+              except Exception: pass
+          print("ASCII_STRINGS_FIRST_4MIB_COUNT:", len(printable))
+          print("ASCII_STRINGS_SAMPLE:", decoded[:60])
+          for off in (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60):
+              if off + 4 <= len(data):
+                  print(f"U32_LE_AT_{off}:", struct.unpack_from("<I", data, off)[0])
+          print("FIRST_64K_CHUNK_ENTROPY:")
+          for start in range(0, min(len(data), 1024*1024), 65536):
+              chunk = data[start:start+65536]
+              c = collections.Counter(chunk)
+              e = -sum((n/len(chunk))*math.log2(n/len(chunk)) for n in c.values())
+              print(f"  offset={start} size={len(chunk)} entropy={e:.5f} unique={len(c)}")
+          print("SAFETY: bytes were read in memory only; no member was extracted or executed; source archive unchanged.")
+          PY
