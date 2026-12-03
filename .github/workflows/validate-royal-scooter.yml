@@ -1,0 +1,94 @@
+name: Validate Royal Electric Scooter in Godot
+
+on:
+  push:
+    branches: [feature/integrate-royal-scooter]
+    paths:
+      - "assets/vehicles/electric_scooter_royal_black_gold.glb"
+      - "scenes/electric_scooter.tscn"
+      - "scripts/electric_scooter_controller.gd"
+      - ".github/workflows/validate-royal-scooter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-scooter:
+    name: Isolated scooter import and scene validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out integration branch
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Import project while isolating unrelated incomplete character source
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          QUARANTINE="/tmp/TF_char_main.obj"
+          RESTORE=0
+          if [ -f "assets/TF_char_main.obj" ]; then
+            mv "assets/TF_char_main.obj" "$QUARANTINE"
+            RESTORE=1
+          fi
+          restore_character_source() {
+            if [ "$RESTORE" -eq 1 ] && [ -f "$QUARANTINE" ]; then
+              mv "$QUARANTINE" "assets/TF_char_main.obj"
+            fi
+          }
+          trap restore_character_source EXIT
+          set +e
+          "$GODOT" --headless --editor --path . --quit 2>&1 | tee /tmp/scooter-godot-import.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Couldn.t load|Could not load' /tmp/scooter-godot-import.log; then
+            echo "Godot project import failed during isolated scooter validation."
+            exit 1
+          fi
+
+      - name: Validate the royal scooter scene and imported GLB
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > tests/royal_scooter_ci_validation.gd <<'EOF'
+          extends SceneTree
+
+          func _initialize() -> void:
+              var packed := load("res://scenes/electric_scooter.tscn") as PackedScene
+              if packed == null:
+                  push_error("Could not load electric_scooter.tscn")
+                  quit(1)
+                  return
+              var scooter := packed.instantiate()
+              var model := scooter.get_node_or_null("RoyalScooterModel")
+              if model == null:
+                  push_error("RoyalScooterModel instance is missing")
+                  quit(1)
+                  return
+              if not (model is Node3D):
+                  push_error("RoyalScooterModel is not a Node3D")
+                  quit(1)
+                  return
+              print("ROYAL_SCOOTER_GODOT_RESULT scene=loaded model=instanced status=passed")
+              scooter.free()
+              quit(0)
+          EOF
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/royal_scooter_ci_validation.gd 2>&1 | tee /tmp/scooter-godot-scene.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ] || ! grep -q 'ROYAL_SCOOTER_GODOT_RESULT scene=loaded model=instanced status=passed' /tmp/scooter-godot-scene.log; then
+            echo "Royal scooter scene validation failed."
+            exit 1
+          fi
