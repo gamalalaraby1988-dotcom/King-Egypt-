@@ -23,7 +23,7 @@ jobs:
       - name: Install archive tools and Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender unzip libegl1 libgl1 libxkbcommon0
+          sudo apt-get install -y p7zip-full blender unzip libegl1 libgl1 libxkbcommon0 python3-pil
 
       - name: Extract archives in temporary GitHub runner workspace
         shell: bash
@@ -63,6 +63,34 @@ jobs:
               audit["obj_material_links"].append({"path": str(p.relative_to(root)),
                   "mtllib": re.findall(r"(?im)^\\s*mtllib\\s+(.+?)\\s*$", text),
                   "usemtl": sorted(set(re.findall(r"(?im)^\\s*usemtl\\s+(.+?)\\s*$", text)))})
+          # Read Unity-style material files and image metadata to diagnose why the OBJ is dark.
+          try:
+              from PIL import Image
+          except Exception:
+              Image = None
+          audit["material_file_details"] = []
+          for p in files:
+              if p.suffix.lower() == ".mat":
+                  raw = p.read_bytes()
+                  decoded = raw.decode("utf-8", errors="replace")
+                  printable = [line.strip() for line in decoded.splitlines()
+                               if line.strip() and sum(ch.isprintable() for ch in line) / len(line) > 0.85]
+                  audit["material_file_details"].append({
+                      "path": str(p.relative_to(root)), "bytes": len(raw),
+                      "text_like": ("YAML" in decoded[:300] or "Material" in decoded[:500]),
+                      "readable_lines_sample": printable[:45]
+                  })
+          audit["texture_image_details"] = []
+          if Image:
+              for p in images:
+                  try:
+                      with Image.open(p) as im:
+                          audit["texture_image_details"].append({
+                              "path": str(p.relative_to(root)), "format": im.format,
+                              "width": im.width, "height": im.height, "mode": im.mode
+                          })
+                  except Exception as e:
+                      audit["texture_image_details"].append({"path": str(p.relative_to(root)), "error": str(e)})
           Path("/tmp/horus7-quality/material-texture-audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
           print(json.dumps({"total_files": len(files), "mtl_files": len(mtl_files),
                             "texture_images": len(images), "obj_files": len(obj_files),
