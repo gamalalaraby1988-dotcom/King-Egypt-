@@ -33,7 +33,7 @@ jobs:
           objsrc=os.path.abspath("assets/TF_char_main.obj")
           if not os.path.isfile(src): raise RuntimeError("FBX source missing: "+src)
           bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=src, use_image_search=True)
+          bpy.ops.import_scene.fbx(filepath=src)
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise RuntimeError("FBX imported but contains no mesh objects")
           bpy.context.view_layer.update()
@@ -59,7 +59,7 @@ jobs:
             "Armature names: "+(", ".join(o.name for o in armatures) if armatures else "None"),
             "Note: preview uses imported original FBX geometry/materials; source files are not modified."
           ]
-          open("tf-char-preview/inspection-report.txt","w").write("\\n".join(report)+"\\n")
+          open("tf-char-preview/inspection-report.txt","w").write("\n".join(report)+"\n")
           scene=bpy.context.scene
           scene.render.engine="BLENDER_WORKBENCH"
           scene.display.shading.light="STUDIO"
