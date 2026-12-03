@@ -58,8 +58,8 @@ jobs:
               bs.inputs["Metallic"].default_value=metallic
               bs.inputs["Roughness"].default_value=rough
               return m
-          black=mat("Royal Black | satin enamel",(0.018,0.022,0.028),0.38,0.27)
-          gold=mat("Royal Gold | metallic trim",(0.72,0.43,0.095),0.82,0.23)
+          black=mat("Royal Black | satin enamel",(0.006,0.008,0.012),0.48,0.24)
+          gold=mat("Royal Gold | metallic trim",(0.62,0.34,0.045),0.88,0.2)
           matte=mat("Tire and Grip | matte black",(0.009,0.01,0.012),0.05,0.82)
           report=[]
           for obj in meshes:
@@ -121,10 +121,10 @@ jobs:
           if world:
               world.use_nodes=True
               world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.55,0.55,0.55,1)
-              world.node_tree.nodes["Background"].inputs["Strength"].default_value=1.25
+              world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.65
           bpy.context.scene.view_settings.view_transform="AgX"
           bpy.context.scene.view_settings.look="AgX - Medium High Contrast"
-          bpy.context.scene.view_settings.exposure=2.0
+          bpy.context.scene.view_settings.exposure=0.0
           bpy.context.scene.view_settings.gamma=1.0
           bpy.ops.object.select_all(action="DESELECT")
           for o in meshes: o.select_set(True)
@@ -139,7 +139,7 @@ jobs:
           cam.location=center+Vector((radius*1.5,-radius*1.8,radius*1.2)); direction=center-cam.location
           cam.rotation_euler=direction.to_track_quat("-Z","Y").to_euler(); cam_data.type="ORTHO"; cam_data.ortho_scale=radius*1.65
           bpy.context.scene.camera=cam
-          for loc,power,size in [(center+Vector((radius,-radius,radius*1.8)),11000,radius*1.4),(center+Vector((-radius,-radius*0.2,radius)),8500,radius*1.2),(center+Vector((0,radius,radius*0.8)),9500,radius*1.3)]:
+          for loc,power,size in [(center+Vector((radius,-radius,radius*1.8)),4200,radius*1.4),(center+Vector((-radius,-radius*0.2,radius)),3000,radius*1.2),(center+Vector((0,radius,radius*0.8)),3400,radius*1.3)]:
               ld=bpy.data.lights.new("StudioSoftbox","AREA"); lo_obj=bpy.data.objects.new("StudioSoftbox",ld); bpy.context.collection.objects.link(lo_obj); lo_obj.location=loc; ld.energy=power; ld.shape="DISK"; ld.size=size
           bpy.context.scene.render.filepath=os.path.abspath("scooter-royal-preview/electric-scooter-royal-preview.png")
           bpy.ops.render.render(write_still=True)
