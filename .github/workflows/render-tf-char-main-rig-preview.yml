@@ -31,6 +31,34 @@ jobs:
         run: |
           set -euo pipefail
           test -s tf-char-rig-preview/TF_char_main_EXPERIMENTAL_RIG.blend
+      - name: Diagnose source mesh dimensions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/diagnose_tf_meshes.py <<'PY'
+          import bpy, json, os
+          from mathutils import Vector
+          bpy.ops.wm.fbx_import(filepath=os.path.abspath("assets/TF_char_main.fbx"))
+          rows=[]
+          for ob in bpy.context.scene.objects:
+              if ob.type != "MESH":
+                  continue
+              bpy.context.view_layer.update()
+              pts=[ob.matrix_world @ Vector(c) for c in ob.bound_box]
+              lo=[min(p[i] for p in pts) for i in range(3)]
+              hi=[max(p[i] for p in pts) for i in range(3)]
+              dims=[round(hi[i]-lo[i],5) for i in range(3)]
+              rows.append({"name":ob.name,"dimensions":dims,"center":[round((lo[i]+hi[i])/2,5) for i in range(3)],"vertices":len(ob.data.vertices),"polygons":len(ob.data.polygons)})
+          rows.sort(key=lambda r:max(r["dimensions"]), reverse=True)
+          with open("tf-char-rig-preview/source-mesh-diagnostics.json","w") as f:
+              json.dump(rows,f,indent=2)
+          print("SOURCE MESH DIMENSION DIAGNOSTICS")
+          for row in rows:
+              print(json.dumps(row))
+          if not rows:
+              raise RuntimeError("No mesh objects found in source FBX")
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/diagnose_tf_meshes.py
       - name: Render front, side, and test-pose previews
         shell: bash
         run: |
@@ -46,7 +74,6 @@ jobs:
           arm = bpy.data.objects.get("TF_char_main_ExperimentalRig")
           if body is None or arm is None:
               raise RuntimeError("Expected experimental test mesh and armature are missing")
-          # Hide the untouched imported source meshes; render only the isolated duplicate.
           for ob in scene.objects:
               if ob.type == "MESH" and ob != body:
                   ob.hide_render = True
@@ -56,7 +83,6 @@ jobs:
           arm.hide_render = False
           arm.show_in_front = True
           arm.display_type = "WIRE"
-          # Workbench produces a clean, dependency-light inspection render.
           scene.render.engine = "BLENDER_WORKBENCH"
           scene.display.shading.light = "STUDIO"
           scene.display.shading.studio_light = "paint.sl"
@@ -94,21 +120,19 @@ jobs:
               aim(location)
               scene.render.filepath = os.path.abspath("tf-char-rig-preview/" + name + ".png")
               bpy.ops.render.render(write_still=True)
-          # Front and side neutral views.
           for pb in arm.pose.bones:
               pb.rotation_mode = "XYZ"
               pb.rotation_euler = (0.0, 0.0, 0.0)
           bpy.context.view_layer.update()
           render("01_front_neutral", center + Vector((0, -dist, 0)))
           render("02_side_neutral", center + Vector((dist, 0, 0)))
-          # Apply a small temporary arm pose to inspect deformation, then do not save it.
           pb = arm.pose.bones.get("upper_arm.L")
           if pb is not None:
               pb.rotation_euler[1] = math.radians(18)
               bpy.context.view_layer.update()
               render("03_front_arm_pose_test", center + Vector((0, -dist, 0)))
           with open("tf-char-rig-preview/README.txt", "w") as f:
-              f.write("Experimental visual preview only. Original FBX/OBJ files were not modified. The arm pose is temporary. Visual approval is required before integration.\n")
+              f.write("Experimental preview only. Original FBX/OBJ files were not modified. The arm pose is temporary. Visual approval is required before integration. Source mesh dimensions are in source-mesh-diagnostics.json.\\n")
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/render_tf_rig.py
       - uses: actions/upload-artifact@v4
