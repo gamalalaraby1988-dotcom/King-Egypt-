@@ -1,0 +1,83 @@
+name: Inspect FREE ZPRJ project file
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - '.github/workflows/inspect-free-zprj.yml'
+      - 'assets/FREE.zip'
+permissions:
+  contents: read
+jobs:
+  inspect-zprj:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Inspect ZPRJ bytes in memory without extracting
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import io, json, math, re, zipfile
+          from collections import Counter
+
+          archive = "assets/FREE.zip"
+          member = "ZPRJ/PROJECT FILE.zprj"
+          with zipfile.ZipFile(archive, "r") as outer:
+              info = outer.getinfo(member)
+              print(f"MEMBER: {member}")
+              print(f"MEMBER_SIZE: {info.file_size}")
+              print(f"OUTER_COMPRESSION: {info.compress_type}")
+              data = outer.read(member)  # in-memory read only; no file is extracted
+
+          print(f"READ_BYTES: {len(data)}")
+          print(f"HEADER_HEX_64: {data[:64].hex(' ')}")
+          print(f"HEADER_ASCII: {''.join(chr(b) if 32 <= b < 127 else '.' for b in data[:64])}")
+
+          signatures = {
+              "ZIP": b"PK\\x03\\x04", "PNG": b"\\x89PNG\\r\\n\\x1a\\n",
+              "JPEG": b"\\xff\\xd8\\xff", "PDF": b"%PDF-",
+              "SQLite": b"SQLite format 3\\x00", "GZIP": b"\\x1f\\x8b",
+              "7Z": b"7z\\xbc\\xaf\\x27\\x1c", "RAR": b"Rar!\\x1a\\x07",
+              "OLE compound document": b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1",
+              "glTF binary": b"glTF", "Blender": b"BLENDER",
+              "FBX binary": b"Kaydara FBX Binary",
+              "Zstandard": b"\\x28\\xb5\\x2f\\xfd",
+          }
+          matched = [name for name, sig in signatures.items() if data.startswith(sig)]
+          print("RECOGNIZED_HEADER_FORMATS: " + (", ".join(matched) if matched else "none of the tested common signatures"))
+
+          sample = data[:min(len(data), 1024 * 1024)]
+          printable = sum((32 <= b < 127) or b in (9, 10, 13) for b in sample)
+          ratio = printable / max(1, len(sample))
+          print(f"FIRST_MIB_PRINTABLE_RATIO: {ratio:.4f}")
+          try:
+              text = data.decode("utf-8")
+              print("UTF8_DECODE: PASS")
+              stripped = text.lstrip()
+              if stripped.startswith(("{", "[")):
+                  try:
+                      obj = json.loads(text)
+                      print("JSON_PARSE: PASS")
+                      print("JSON_ROOT_TYPE: " + type(obj).__name__)
+                      if isinstance(obj, dict):
+                          print("JSON_TOP_LEVEL_KEYS: " + ", ".join(map(str, list(obj.keys())[:40])))
+                  except Exception as e:
+                      print("JSON_PARSE: FAIL - " + str(e)[:240])
+              elif stripped.startswith("<"):
+                  print("XML_OR_MARKUP_PREFIX: yes")
+                  print("TEXT_PREFIX_500: " + repr(text[:500]))
+              else:
+                  print("TEXT_PREFIX_500: " + repr(text[:500]))
+          except UnicodeDecodeError as e:
+              print("UTF8_DECODE: FAIL - " + str(e))
+              strings = re.findall(rb"[\\x20-\\x7e]{8,}", data[:min(len(data), 2 * 1024 * 1024)])
+              print("PRINTABLE_STRINGS_FIRST_2MIB_COUNT: " + str(len(strings)))
+              for s in strings[:40]:
+                  print("STRING: " + s[:180].decode("ascii", "replace"))
+
+          print("NOTE: This is a structural/type inspection only. The original archive and member were not extracted or modified.")
+          PY
