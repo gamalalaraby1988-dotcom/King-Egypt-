@@ -1,0 +1,106 @@
+name: Inspect Audi A7 geometry groups and texture atlas
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-horus7-geometry-textures.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full unzip python3-pil
+
+      - name: Extract and inspect OBJ structure and texture images
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/a7/source /tmp/a7/out
+          7z x "assets/Horus 7.7z" -o/tmp/a7/source -y
+          find /tmp/a7/source -type f -iname '*.zip' -print0 | while IFS= read -r -d '' z; do unzip -oq "$z" -d /tmp/a7/source; done
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageOps, ImageDraw
+          import json, re, hashlib
+          root=Path('/tmp/a7/source')
+          objs=sorted(root.rglob('*.obj'), key=lambda p:p.stat().st_size, reverse=True)
+          if not objs: raise SystemExit('OBJ not found')
+          obj=objs[0]
+          counts={'v':0,'vt':0,'vn':0,'f':0}
+          groups=[]; current={'name':'(default)','faces':0}; materials=set()
+          sample_lines=[]
+          with obj.open('r',errors='replace') as f:
+              for line in f:
+                  s=line.strip()
+                  if not s: continue
+                  key=s.split(None,1)[0]
+                  if key in counts: counts[key]+=1
+                  if key in ('o','g'):
+                      if current['faces'] or current['name']!='(default)': groups.append(current)
+                      current={'name':s[2:].strip() or '(unnamed)','faces':0}
+                  elif key=='f':
+                      current['faces']+=1
+                  elif key=='usemtl':
+                      materials.add(s[7:].strip())
+                  if len(sample_lines)<50 and key in ('o','g','usemtl','mtllib','s'):
+                      sample_lines.append(s[:300])
+          if current['faces'] or not groups: groups.append(current)
+          # count UV-bearing and missing UV face corners
+          uv_faces=0; no_uv_faces=0
+          with obj.open('r',errors='replace') as f:
+              for line in f:
+                  if line.startswith('f '):
+                      tokens=line.split()[1:]
+                      if tokens and all('/' in t and t.split('/')[1] for t in tokens): uv_faces+=1
+                      else: no_uv_faces+=1
+          images=[]
+          for p in sorted(root.rglob('*')):
+              if p.is_file() and p.suffix.lower() in {'.png','.jpg','.jpeg','.tga','.bmp','.tif','.tiff','.webp'}:
+                  try:
+                      im=Image.open(p); im.verify()
+                      im=Image.open(p).convert('RGB')
+                      images.append({'path':str(p.relative_to(root)),'width':im.width,'height':im.height,'format':Image.open(p).format,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
+                  except Exception as e: images.append({'path':str(p.relative_to(root)),'error':str(e)})
+          valid=[x for x in images if 'width' in x]
+          thumb_w,thumb_h=260,230
+          cols=2; rows=max(1,(len(valid)+cols-1)//cols)
+          sheet=Image.new('RGB',(cols*thumb_w,rows*(thumb_h+36)),(238,238,238))
+          draw=ImageDraw.Draw(sheet)
+          for i,x in enumerate(valid):
+              p=root/x['path']; im=Image.open(p).convert('RGB')
+              im.thumbnail((thumb_w-12,thumb_h-12))
+              cell=Image.new('RGB',(thumb_w,thumb_h),(255,255,255))
+              cell.paste(im,((thumb_w-im.width)//2,(thumb_h-im.height)//2))
+              xx=(i%cols)*thumb_w; yy=(i//cols)*(thumb_h+36)
+              sheet.paste(cell,(xx,yy))
+              draw.text((xx+6,yy+thumb_h+3),Path(x['path']).name[:38],fill=(0,0,0))
+          sheet.save('/tmp/a7/out/audi-texture-contact-sheet.jpg',quality=90)
+          report={'obj_file':str(obj.relative_to(root)),'obj_bytes':obj.stat().st_size,'geometry_counts':counts,'groups':groups[:300],'group_count':len(groups),'usemtl_names':sorted(materials),'uv_face_count':uv_faces,'faces_without_complete_uv':no_uv_faces,'obj_directive_samples':sample_lines,'texture_images':images}
+          Path('/tmp/a7/out/audi-geometry-texture-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+          print(json.dumps({'geometry_counts':counts,'group_count':len(groups),'groups':groups[:80],'usemtl_names':sorted(materials),'uv_face_count':uv_faces,'faces_without_complete_uv':no_uv_faces,'texture_images':images},indent=2))
+          PY
+
+      - name: Upload geometry and texture diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: audi-a7-geometry-texture-diagnostics
+          path: |
+            /tmp/a7/out/audi-geometry-texture-report.json
+            /tmp/a7/out/audi-texture-contact-sheet.jpg
+          if-no-files-found: error
+          retention-days: 14
