@@ -25,7 +25,7 @@ jobs:
           with ZipFile(archive, "r") as z:
               info = z.getinfo("ZPRJ/PROJECT FILE.png")
               data = z.read(info)
-          if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+          if data[:8].hex() != "89504e470d0a1a0a":
               raise SystemExit("Preview member is not a valid PNG signature")
           width, height = struct.unpack(">II", data[16:24])
           if width < 1 or height < 1:
