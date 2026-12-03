@@ -23,7 +23,7 @@ jobs:
       - name: Install archive tools and Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender unzip
+          sudo apt-get install -y p7zip-full blender unzip libegl1 libgl1 libxkbcommon0
 
       - name: Extract archives in temporary GitHub runner workspace
         shell: bash
@@ -39,6 +39,9 @@ jobs:
           done
           find /tmp/horus7-quality -type f \( -iname '*.obj' -o -iname '*.mtl' \) -printf '%p %s bytes\n' | tee /tmp/horus7-quality/source-files.txt
           test -n "$(find /tmp/horus7-quality -type f -iname '*.obj' -print -quit)"
+          # Place companion MTL beside OBJ; material ZIP is unpacked at workspace root.
+          OBJ_DIR="$(dirname "$(find /tmp/horus7-quality -type f -iname '*.obj' -print -quit)")"
+          find /tmp/horus7-quality -maxdepth 1 -type f -iname '*.mtl' -exec cp -f {} "$OBJ_DIR/" \;
 
       - name: Analyze mesh, materials, texture links and render preview
         shell: bash
