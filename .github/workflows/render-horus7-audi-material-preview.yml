@@ -32,9 +32,9 @@ jobs:
           mkdir -p /tmp/a7/source /tmp/a7/out
           7z x "assets/Horus 7.7z" -o/tmp/a7/source -y
           find /tmp/a7/source -type f -iname '*.zip' -print0 | while IFS= read -r -d '' z; do unzip -oq "$z" -d /tmp/a7/source; done
-          OBJ="$(find /tmp/a7/source -type f -iname '*.obj' -printf '%s %p\\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+          OBJ="$(find /tmp/a7/source -type f -iname '*.obj' -printf '%s %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
           test -n "$OBJ"
-          printf '%s\\n' "$OBJ" > /tmp/a7/obj_path.txt
+          printf '%s\n' "$OBJ" > /tmp/a7/obj_path.txt
           find /tmp/a7/source -type f > /tmp/a7/source-files.txt
 
       - name: Assign semantic preview materials and render
