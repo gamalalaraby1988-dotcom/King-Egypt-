@@ -1,0 +1,104 @@
+name: Inspect FREE ZIP archive
+
+on:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - ".github/workflows/inspect-free-zip.yml"
+      - "assets/FREE.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-free-zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+
+      - name: Verify archive without extracting files
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import stat
+          import zipfile
+          from pathlib import PurePosixPath
+
+          archive = "assets/FREE.zip"
+          if not os.path.isfile(archive):
+              raise SystemExit("FAIL: assets/FREE.zip was not found")
+
+          size = os.path.getsize(archive)
+          print(f"FILE: {archive}")
+          print(f"SIZE_BYTES: {size}")
+          digest = hashlib.sha256()
+          with open(archive, "rb") as stream:
+              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          print(f"SHA256: {digest.hexdigest()}")
+
+          try:
+              with zipfile.ZipFile(archive, "r") as zf:
+                  infos = zf.infolist()
+                  print(f"ZIP_DIRECTORY_READABLE: yes")
+                  print(f"ENTRY_COUNT: {len(infos)}")
+                  total_uncompressed = sum(i.file_size for i in infos)
+                  total_compressed = sum(i.compress_size for i in infos)
+                  print(f"TOTAL_COMPRESSED_BYTES: {total_compressed}")
+                  print(f"TOTAL_UNCOMPRESSED_BYTES: {total_uncompressed}")
+
+                  unsafe = []
+                  encrypted = []
+                  for info in infos:
+                      name = info.filename
+                      path = PurePosixPath(name)
+                      mode = info.external_attr >> 16
+                      if path.is_absolute() or ".." in path.parts or (len(name) > 1 and name[1] == ":"):
+                          unsafe.append(name)
+                      if info.flag_bits & 0x1:
+                          encrypted.append(name)
+                      if stat.S_ISLNK(mode):
+                          unsafe.append(name + " [symlink]")
+
+                  print("CONTENTS (first 200 entries):")
+                  for info in infos[:200]:
+                      print(f" - {info.filename} | {info.file_size} bytes")
+                  if len(infos) > 200:
+                      print(f"... {len(infos) - 200} more entries omitted")
+
+                  print(f"ENCRYPTED_ENTRY_COUNT: {len(encrypted)}")
+                  print(f"UNSAFE_PATH_COUNT: {len(unsafe)}")
+                  if encrypted:
+                      print("ENCRYPTED_ENTRIES:")
+                      for name in encrypted[:30]:
+                          print(f" - {name}")
+                  if unsafe:
+                      print("UNSAFE_PATHS:")
+                      for name in unsafe[:30]:
+                          print(f" - {name}")
+
+                  if total_uncompressed > 2 * 1024 * 1024 * 1024:
+                      raise SystemExit("FAIL: expanded size exceeds the 2 GiB safety inspection limit")
+                  if any(i.file_size > 512 * 1024 * 1024 for i in infos):
+                      raise SystemExit("FAIL: at least one entry exceeds the 512 MiB safety inspection limit")
+                  if encrypted:
+                      raise SystemExit("FAIL: archive contains encrypted entries; CRC validation cannot be completed")
+                  if unsafe:
+                      raise SystemExit("FAIL: archive contains unsafe paths or symbolic links")
+
+                  bad_member = zf.testzip()
+                  if bad_member is not None:
+                      raise SystemExit(f"FAIL: CRC/header error in member: {bad_member}")
+                  print("CRC_TEST: PASS")
+                  print("ARCHIVE_RESULT: PASS - ZIP structure and member CRC checks succeeded; no files were extracted")
+          except zipfile.BadZipFile as exc:
+              raise SystemExit(f"FAIL: invalid or damaged ZIP archive: {exc}")
+          PY
