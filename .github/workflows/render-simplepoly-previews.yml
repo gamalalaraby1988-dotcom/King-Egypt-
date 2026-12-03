@@ -24,28 +24,29 @@ jobs:
       - name: Install extraction and rendering tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y unar blender imagemagick python3-numpy
+          sudo apt-get install -y unar assimp-utils blender imagemagick python3-numpy
 
       - name: Extract source archive without changing project assets
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/simplepoly_preview/source /tmp/simplepoly_preview/output
+          mkdir -p /tmp/simplepoly_preview/source /tmp/simplepoly_preview/converted /tmp/simplepoly_preview/output
           ARCHIVE="$(find assets -type f -iname '*SimplePoly*City*.rar' -print -quit)"
           test -n "$ARCHIVE"
           unar -q -o /tmp/simplepoly_preview/source "$ARCHIVE"
           find /tmp/simplepoly_preview/source -type f -iname '*.fbx' | sort > /tmp/simplepoly_preview/fbx-files.txt
           test -s /tmp/simplepoly_preview/fbx-files.txt
 
-      - name: Render building and vehicle preview sheets
+      - name: Convert FBX files and render model previews
         shell: bash
         run: |
           set -euo pipefail
           cat > /tmp/simplepoly_preview/render.py <<'PY'
-          import bpy, sys, os, math
+          import bpy, os, subprocess
           from mathutils import Vector
           files = [x.strip() for x in open('/tmp/simplepoly_preview/fbx-files.txt') if x.strip()]
           out = '/tmp/simplepoly_preview/output'
+          converted = '/tmp/simplepoly_preview/converted'
           groups = {
               'buildings': [p for p in files if '/Buildings/' in p],
               'vehicles': [p for p in files if '/Vehicles/' in p],
@@ -56,10 +57,14 @@ jobs:
               bpy.ops.object.select_all(action='SELECT')
               bpy.ops.object.delete(use_global=False)
           def render_one(path, group, index):
+              safe = os.path.splitext(os.path.basename(path))[0].replace(' ', '_')
+              glb = os.path.join(converted, f'{group}_{index:02d}_{safe}.glb')
+              subprocess.run(['assimp', 'export', path, glb, '-fglb2'], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
               clear_scene()
-              bpy.ops.import_scene.fbx(filepath=path)
+              bpy.ops.import_scene.gltf(filepath=glb)
               meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
               if not meshes:
+                  print(f'NO_MESH {path}')
                   return
               bpy.context.view_layer.update()
               pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
@@ -69,8 +74,7 @@ jobs:
               size = max((hi-lo).length, 1.0)
               bpy.ops.object.camera_add(location=center + Vector((size*1.8, -size*2.2, size*1.5)))
               cam = bpy.context.object
-              direction = center - cam.location
-              cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+              cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
               cam.data.type = 'ORTHO'
               cam.data.ortho_scale = size * 1.8
               scene = bpy.context.scene
@@ -87,7 +91,6 @@ jobs:
               scene.render.image_settings.file_format = 'PNG'
               scene.render.film_transparent = False
               scene.world.color = (0.12, 0.12, 0.12)
-              safe = os.path.splitext(os.path.basename(path))[0].replace(' ', '_')
               scene.render.filepath = os.path.join(out, f'{group}_{index:02d}_{safe}.png')
               bpy.ops.render.render(write_still=True)
           for group, paths in groups.items():
