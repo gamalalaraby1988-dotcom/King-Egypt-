@@ -28,8 +28,10 @@ jobs:
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
           bpy.ops.wm.fbx_import(filepath=src)
-          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
-          if not meshes: raise RuntimeError("No character meshes found")
+          all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
+          meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
+          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube")
           bpy.context.view_layer.update()
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
@@ -88,6 +90,8 @@ jobs:
           bpy.ops.object.mode_set(mode="OBJECT")
           # Automatic weights are experimental only; record failures instead of altering source.
           result={"source":"assets/TF_char_main.fbx","source_modified":False,
+                  "excluded_helper_meshes":excluded_meshes,
+                  "included_source_meshes":[o.name for o in meshes],
                   "test_mesh":body.name,"bones":[b[0] for b in bones],
                   "automatic_weights":"not attempted","deformation_test":"not run",
                   "warnings":["Skeleton placement is estimated from the character bounding box; visual review is required."]}
