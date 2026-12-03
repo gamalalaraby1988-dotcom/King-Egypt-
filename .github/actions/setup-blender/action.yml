@@ -1,0 +1,11 @@
+name: Setup Blender and 3D inspection dependencies
+description: Install Blender, NumPy, and Pillow for repeatable 3D model inspection and rendering
+runs:
+  using: composite
+  steps:
+    - name: Install Blender and required Python packages
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libxrender1 libxi6
+        blender --version
