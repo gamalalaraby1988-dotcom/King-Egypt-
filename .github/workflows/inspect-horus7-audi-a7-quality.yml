@@ -1,0 +1,151 @@
+name: Inspect Horus 7 Audi A7 model quality
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-horus7-audi-a7-quality.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-audi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install archive tools and Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender unzip
+
+      - name: Extract archives in temporary GitHub runner workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Horus 7.7z"
+          test -f "$ARCHIVE"
+          7z t "$ARCHIVE"
+          mkdir -p /tmp/horus7-quality
+          7z x "$ARCHIVE" "-o/tmp/horus7-quality" -y
+          find /tmp/horus7-quality -type f -iname '*.zip' -print0 | while IFS= read -r -d '' z; do
+            unzip -o "$z" -d /tmp/horus7-quality
+          done
+          find /tmp/horus7-quality -type f \( -iname '*.obj' -o -iname '*.mtl' \) -printf '%p %s bytes\n' | tee /tmp/horus7-quality/source-files.txt
+          test -n "$(find /tmp/horus7-quality -type f -iname '*.obj' -print -quit)"
+
+      - name: Analyze mesh, materials, texture links and render preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_audi.py <<'PY'
+          import bpy, json, math
+          from pathlib import Path
+          from mathutils import Vector
+          root = Path("/tmp/horus7-quality")
+          obj_files = sorted(root.rglob("*.obj"), key=lambda p: p.stat().st_size, reverse=True)
+          if not obj_files:
+              raise RuntimeError("No OBJ model found")
+          source = obj_files[0]
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          try:
+              bpy.ops.wm.obj_import(filepath=str(source))
+          except Exception:
+              bpy.ops.import_scene.obj(filepath=str(source))
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("OBJ imported but contains no mesh objects")
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+          mins = [min(v[i] for v in points) for i in range(3)]
+          maxs = [max(v[i] for v in points) for i in range(3)]
+          dims = [maxs[i] - mins[i] for i in range(3)]
+          polygons = sum(len(o.data.polygons) for o in meshes)
+          materials = {}
+          missing_images = []
+          image_paths = []
+          for m in bpy.data.materials:
+              materials[m.name] = {"uses_nodes": bool(m.use_nodes), "diffuse_color": list(m.diffuse_color)}
+              if m.use_nodes:
+                  for n in m.node_tree.nodes:
+                      if n.type == "TEX_IMAGE" and n.image:
+                          raw = bpy.path.abspath(n.image.filepath)
+                          p = Path(raw)
+                          image_paths.append(str(p))
+                          if not p.exists():
+                              candidates = list(root.rglob(p.name))
+                              if candidates:
+                                  n.image.filepath = str(candidates[0])
+                                  n.image.reload()
+                              else:
+                                  missing_images.append({"material": m.name, "image": n.image.filepath})
+          for m in bpy.data.materials:
+              if m.name not in materials:
+                  materials[m.name] = {"uses_nodes": bool(m.use_nodes)}
+          scene = bpy.context.scene
+          center = Vector([(mins[i] + maxs[i]) / 2 for i in range(3)])
+          span = max(dims) or 1.0
+          # Set a neutral studio world and camera for a diagnostic render.
+          world = bpy.data.worlds.new("Diagnostic World")
+          world.use_nodes = True
+          world.node_tree.nodes["Background"].inputs[0].default_value = (0.055, 0.065, 0.08, 1)
+          world.node_tree.nodes["Background"].inputs[1].default_value = 0.8
+          scene.world = world
+          light_data = bpy.data.lights.new("Key", "AREA")
+          light = bpy.data.objects.new("Key", light_data)
+          scene.collection.objects.link(light)
+          light.location = center + Vector((span*1.6, -span*1.8, span*1.4))
+          light_data.energy = 2200
+          light_data.shape = "DISK"
+          light_data.size = span
+          cam_data = bpy.data.cameras.new("Diagnostic Camera")
+          cam = bpy.data.objects.new("Diagnostic Camera", cam_data)
+          scene.collection.objects.link(cam)
+          cam.location = center + Vector((span*1.7, -span*2.2, span*1.35))
+          direction = center - cam.location
+          cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 2.2
+          scene.camera = cam
+          scene.render.engine = "BLENDER_EEVEE"
+          scene.render.resolution_x = 1280
+          scene.render.resolution_y = 960
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.filepath = "/tmp/horus7-audi-a7-preview.png"
+          bpy.ops.render.render(write_still=True)
+          report = {
+            "source_obj": str(source.relative_to(root)),
+            "dimensions_model_units_xyz": dims,
+            "mesh_object_count": len(meshes),
+            "polygon_count": polygons,
+            "material_count": len(bpy.data.materials),
+            "materials": materials,
+            "image_texture_references": image_paths,
+            "missing_image_textures": missing_images,
+            "assessment_notes": [
+              "Dimensions are in the OBJ's authored units; confirm unit scale before game integration.",
+              "Preview is a diagnostic render, not approval for integration."
+            ]
+          }
+          Path("/tmp/horus7-audi-a7-quality.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+          blender -b --python /tmp/inspect_audi.py
+
+      - name: Upload diagnostic report and preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus7-audi-a7-quality
+          path: |
+            /tmp/horus7-audi-a7-quality.json
+            /tmp/horus7-audi-a7-preview.png
+            /tmp/horus7-quality/source-files.txt
+          if-no-files-found: error
+          retention-days: 14
