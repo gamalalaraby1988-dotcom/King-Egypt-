@@ -94,34 +94,60 @@ jobs:
           scene = bpy.context.scene
           center = Vector([(mins[i] + maxs[i]) / 2 for i in range(3)])
           span = max(dims) or 1.0
-          # Set a neutral studio world and camera for a diagnostic render.
-          world = bpy.data.worlds.new("Diagnostic World")
+          # Improved neutral studio setup: preserve imported materials and textures.
+          world = bpy.data.worlds.new("Audi Studio World")
           world.use_nodes = True
-          world.node_tree.nodes["Background"].inputs[0].default_value = (0.055, 0.065, 0.08, 1)
-          world.node_tree.nodes["Background"].inputs[1].default_value = 0.8
+          bg = world.node_tree.nodes["Background"]
+          bg.inputs[0].default_value = (0.22, 0.24, 0.28, 1)
+          bg.inputs[1].default_value = 0.65
           scene.world = world
-          light_data = bpy.data.lights.new("Key", "AREA")
-          light = bpy.data.objects.new("Key", light_data)
-          scene.collection.objects.link(light)
-          light.location = center + Vector((span*1.6, -span*1.8, span*1.4))
-          light_data.energy = 2200
-          light_data.shape = "DISK"
-          light_data.size = span
+
+          def area_light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = span * size
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+              return obj
+
+          area_light("Large Soft Key", (1.4, -1.8, 1.5), 2600, 1.8)
+          area_light("Front Fill", (-1.8, -1.0, 0.65), 1500, 1.5)
+          area_light("Rear Rim", (0.2, 1.8, 1.25), 2200, 1.4)
+          area_light("Top Softbox", (-0.4, 0.1, 2.2), 1800, 1.7)
+
+          # Matte neutral floor for readable silhouette and soft contact shadows.
+          bpy.ops.mesh.primitive_plane_add(size=span * 8, location=(center.x, center.y, mins[2] - span * 0.015))
+          floor = bpy.context.object
+          floor.name = "Temporary Studio Floor"
+          floor_mat = bpy.data.materials.new("Temporary Neutral Floor")
+          floor_mat.diffuse_color = (0.16, 0.18, 0.21, 1)
+          floor_mat.use_nodes = True
+          floor_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.16, 0.18, 0.21, 1)
+          floor_mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.82
+          floor.data.materials.append(floor_mat)
+
           cam_data = bpy.data.cameras.new("Diagnostic Camera")
           cam = bpy.data.objects.new("Diagnostic Camera", cam_data)
           scene.collection.objects.link(cam)
-          cam.location = center + Vector((span*1.7, -span*2.2, span*1.35))
+          cam.location = center + Vector((span*1.8, -span*2.5, span*1.25))
           direction = center - cam.location
           cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
           cam_data.type = "ORTHO"
-          cam_data.ortho_scale = span * 2.2
+          cam_data.ortho_scale = span * 2.35
           scene.camera = cam
           scene.render.engine = "BLENDER_EEVEE"
-          scene.render.resolution_x = 1280
-          scene.render.resolution_y = 960
+          scene.render.resolution_x = 1440
+          scene.render.resolution_y = 1080
           scene.render.resolution_percentage = 100
           scene.render.image_settings.file_format = "PNG"
           scene.render.filepath = "/tmp/horus7-audi-a7-preview.png"
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = 0.5
+          scene.view_settings.gamma = 1.0
           bpy.ops.render.render(write_still=True)
           report = {
             "source_obj": str(source.relative_to(root)),
