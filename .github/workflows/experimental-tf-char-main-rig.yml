@@ -1,0 +1,123 @@
+name: Experimental TF Char Main Rig and Walk Test
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/experimental-tf-char-main-rig.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  experimental-rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender and inspection dependencies
+        uses: ./.github/actions/setup-blender
+      - name: Build isolated experimental rig and run deformation checks
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-rig-test
+          blender -b -t 2 --python-exit-code 1 --python-expr '
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.wm.fbx_import(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No character meshes found")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)*0.5; height=hi.z-lo.z
+          if height<=0: raise RuntimeError("Invalid character height")
+          # Duplicate all source meshes into an isolated test collection.
+          testcol=bpy.data.collections.new("EXPERIMENTAL_RIG_ONLY")
+          bpy.context.scene.collection.children.link(testcol)
+          dupes=[]
+          for srcob in meshes:
+            ob=srcob.copy(); ob.data=srcob.data.copy(); testcol.objects.link(ob)
+            ob.matrix_world=srcob.matrix_world.copy(); ob.name="RIGTEST_"+srcob.name
+            dupes.append(ob)
+          # Keep original imported objects untouched; combine only duplicates for a single skin mesh.
+          bpy.ops.object.select_all(action="DESELECT")
+          for ob in dupes: ob.select_set(True)
+          bpy.context.view_layer.objects.active=dupes[0]
+          if len(dupes)>1: bpy.ops.object.join()
+          body=bpy.context.view_layer.objects.active
+          body.name="TF_char_main_RIG_TEST_MESH"
+          bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+          # Conservative humanoid skeleton proportions inferred from bounding box.
+          x=center.x; y=center.y; z0=lo.z; z1=hi.z
+          def zf(f): return z0+height*f
+          armdata=bpy.data.armatures.new("TF_char_main_ExperimentalSkeleton")
+          arm=bpy.data.objects.new("TF_char_main_ExperimentalRig",armdata)
+          testcol.objects.link(arm); bpy.context.view_layer.objects.active=arm
+          arm.select_set(True); body.select_set(False)
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=[
+            ("root",(x,y,zf(.03)),(x,y,zf(.12)),None),
+            ("pelvis",(x,y,zf(.48)),(x,y,zf(.56)),"root"),
+            ("spine",(x,y,zf(.54)),(x,y,zf(.70)),"pelvis"),
+            ("chest",(x,y,zf(.68)),(x,y,zf(.78)),"spine"),
+            ("neck",(x,y,zf(.77)),(x,y,zf(.84)),"chest"),
+            ("head",(x,y,zf(.83)),(x,y,zf(.98)),"neck"),
+          ]
+          # Arms and legs use mirrored lateral positions based on character width.
+          width=max(hi.x-lo.x,height*.2); side=width*.22
+          bones += [
+            ("upper_arm.L",(x+side,y,zf(.76)),(x+side*1.8,y,zf(.61)),"chest"),
+            ("forearm.L",(x+side*1.8,y,zf(.61)),(x+side*2.2,y,zf(.49)),"upper_arm.L"),
+            ("upper_arm.R",(x-side,y,zf(.76)),(x-side*1.8,y,zf(.61)),"chest"),
+            ("forearm.R",(x-side*1.8,y,zf(.61)),(x-side*2.2,y,zf(.49)),"upper_arm.R"),
+            ("thigh.L",(x+side*.48,y,zf(.49)),(x+side*.48,y,zf(.27)),"pelvis"),
+            ("shin.L",(x+side*.48,y,zf(.27)),(x+side*.48,y,zf(.06)),"thigh.L"),
+            ("thigh.R",(x-side*.48,y,zf(.49)),(x-side*.48,y,zf(.27)),"pelvis"),
+            ("shin.R",(x-side*.48,y,zf(.27)),(x-side*.48,y,zf(.06)),"thigh.R")
+          ]
+          created={}
+          for name,head,tail,parent in bones:
+            b=armdata.edit_bones.new(name); b.head=head; b.tail=tail
+            if parent: b.parent=created[parent]
+            created[name]=b
+          bpy.ops.object.mode_set(mode="OBJECT")
+          # Automatic weights are experimental only; record failures instead of altering source.
+          result={"source":"assets/TF_char_main.fbx","source_modified":False,
+                  "test_mesh":body.name,"bones":[b[0] for b in bones],
+                  "automatic_weights":"not attempted","deformation_test":"not run",
+                  "warnings":["Skeleton placement is estimated from the character bounding box; visual review is required."]}
+          bpy.ops.object.select_all(action="DESELECT"); body.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active=arm
+          try:
+            bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+            result["automatic_weights"]="completed"
+            # A temporary pose test on the arm only; reset pose before saving.
+            pb=arm.pose.bones.get("upper_arm.L")
+            if pb:
+              pb.rotation_mode="XYZ"; pb.rotation_euler[1]=math.radians(12)
+              bpy.context.view_layer.update()
+              result["deformation_test"]="pose applied; visual inspection required"
+              pb.rotation_euler=(0,0,0); bpy.context.view_layer.update()
+          except Exception as e:
+            result["automatic_weights"]="failed: "+str(e)
+            result["warnings"].append("Automatic skinning failed; manual weights are required.")
+          with open("tf-char-rig-test/experimental-rig-report.json","w") as f: json.dump(result,f,indent=2)
+          with open("tf-char-rig-test/experimental-rig-report.txt","w") as f:
+            f.write("EXPERIMENTAL RIG — NOT APPROVED FOR GAME INTEGRATION\n")
+            f.write("Original FBX/OBJ files were not modified.\n")
+            f.write("Bones created: "+str(len(bones))+"\n")
+            f.write("Automatic weights: "+result["automatic_weights"]+"\n")
+            f.write("Deformation test: "+result["deformation_test"]+"\n")
+            f.write("\n".join(result["warnings"])+"\n")
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend"))
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-main-experimental-rig-test
+          path: tf-char-rig-test/
+          if-no-files-found: error
+          retention-days: 14
