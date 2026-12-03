@@ -19,7 +19,7 @@ jobs:
       - name: Install Blender 4.5.17 LTS
         run: |
           sudo apt-get update
-          sudo apt-get install -y xz-utils python3-pil
+          sudo apt-get install -y xz-utils python3-pil assimp-utils
           curl -fL https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o /tmp/blender.tar.xz
           sudo mkdir -p /opt/blender
           sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
@@ -35,8 +35,10 @@ jobs:
           src=os.path.abspath("assets/ElectricScooter.FBX")
           if not os.path.isfile(src): raise RuntimeError("FBX source missing: "+src)
           bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
-          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
-          bpy.ops.import_scene.fbx(filepath=src)
+          converted=os.path.abspath("scooter-preview/source-converted.glb")
+          import subprocess
+          subprocess.run(["assimp","export",src,converted,"-fglb2"],check=True)
+          bpy.ops.import_scene.gltf(filepath=converted)
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise RuntimeError("FBX imported but contains no mesh objects")
           bpy.context.view_layer.update()
