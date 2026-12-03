@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   render-preview:
     runs-on: ubuntu-latest
@@ -17,6 +18,19 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender
         uses: ./.github/actions/setup-blender
+      - name: Download experimental rig artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tf-char-main-experimental-rig-test
+          path: tf-char-rig-preview
+          repository: ${{ github.repository }}
+          run-id: 47157446843
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify experimental rig file
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s tf-char-rig-preview/TF_char_main_EXPERIMENTAL_RIG.blend
       - name: Render front, side, and test-pose previews
         shell: bash
         run: |
