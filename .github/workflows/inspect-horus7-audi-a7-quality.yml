@@ -39,6 +39,36 @@ jobs:
           done
           find /tmp/horus7-quality -type f \( -iname '*.obj' -o -iname '*.mtl' \) -printf '%p %s bytes\n' | tee /tmp/horus7-quality/source-files.txt
           test -n "$(find /tmp/horus7-quality -type f -iname '*.obj' -print -quit)"
+          # Inventory every extracted material/texture file and inspect OBJ/MTL links.
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, re
+          root = Path("/tmp/horus7-quality")
+          files = sorted(p for p in root.rglob("*") if p.is_file())
+          image_ext = {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff", ".webp", ".dds"}
+          mtl_files = [p for p in files if p.suffix.lower() == ".mtl"]
+          obj_files = [p for p in files if p.suffix.lower() == ".obj"]
+          images = [p for p in files if p.suffix.lower() in image_ext]
+          audit = {"file_inventory": [{"path": str(p.relative_to(root)), "bytes": p.stat().st_size} for p in files],
+                   "texture_image_files": [str(p.relative_to(root)) for p in images],
+                   "material_libraries": [], "obj_material_links": []}
+          for p in mtl_files:
+              text = p.read_text(errors="replace")
+              refs = re.findall(r"(?im)^\\s*(?:map_\\w+|bump|disp|decal)\\s+(.+?)\\s*$", text)
+              audit["material_libraries"].append({"path": str(p.relative_to(root)),
+                  "materials": re.findall(r"(?im)^\\s*newmtl\\s+(.+?)\\s*$", text),
+                  "texture_references": refs})
+          for p in obj_files:
+              text = p.read_text(errors="replace")
+              audit["obj_material_links"].append({"path": str(p.relative_to(root)),
+                  "mtllib": re.findall(r"(?im)^\\s*mtllib\\s+(.+?)\\s*$", text),
+                  "usemtl": sorted(set(re.findall(r"(?im)^\\s*usemtl\\s+(.+?)\\s*$", text)))})
+          Path("/tmp/horus7-quality/material-texture-audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+          print(json.dumps({"total_files": len(files), "mtl_files": len(mtl_files),
+                            "texture_images": len(images), "obj_files": len(obj_files),
+                            "material_libraries": audit["material_libraries"],
+                            "obj_material_links": audit["obj_material_links"]}, indent=2))
+          PY
           # Place companion MTL beside OBJ; material ZIP is unpacked at workspace root.
           OBJ_DIR="$(dirname "$(find /tmp/horus7-quality -type f -iname '*.obj' -print -quit)")"
           find /tmp/horus7-quality -maxdepth 1 -type f -iname '*.mtl' -exec cp -f {} "$OBJ_DIR/" \;
@@ -176,5 +206,6 @@ jobs:
             /tmp/horus7-audi-a7-quality.json
             /tmp/horus7-audi-a7-preview.png
             /tmp/horus7-quality/source-files.txt
+            /tmp/horus7-quality/material-texture-audit.json
           if-no-files-found: error
           retention-days: 14
