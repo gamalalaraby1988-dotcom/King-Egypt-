@@ -129,9 +129,38 @@ jobs:
           render("02_side_neutral", center + Vector((dist, 0, 0)))
           pb = arm.pose.bones.get("upper_arm.L")
           if pb is not None:
-              pb.rotation_euler[1] = math.radians(18)
+              # Test each local axis because the previous Y-only render was
+              # pixel-identical to neutral and did not demonstrate deformation.
+              depsgraph = bpy.context.evaluated_depsgraph_get()
+              neutral_eval = body.evaluated_get(depsgraph)
+              neutral_mesh = neutral_eval.to_mesh()
+              neutral_vertices = [v.co.copy() for v in neutral_mesh.vertices]
+              neutral_eval.to_mesh_clear()
+              pose_report = []
+              for axis_index, axis_name in enumerate(("X", "Y", "Z")):
+                  for pose_bone in arm.pose.bones:
+                      pose_bone.rotation_mode = "XYZ"
+                      pose_bone.rotation_euler = (0.0, 0.0, 0.0)
+                  angles = [0.0, 0.0, 0.0]
+                  angles[axis_index] = math.radians(35)
+                  pb.rotation_euler = angles
+                  bpy.context.view_layer.update()
+                  depsgraph = bpy.context.evaluated_depsgraph_get()
+                  depsgraph.update()
+                  posed_eval = body.evaluated_get(depsgraph)
+                  posed_mesh = posed_eval.to_mesh()
+                  max_displacement = 0.0
+                  if len(posed_mesh.vertices) == len(neutral_vertices):
+                      max_displacement = max(((posed_mesh.vertices[i].co - neutral_vertices[i]).length for i in range(len(neutral_vertices))), default=0.0)
+                  posed_eval.to_mesh_clear()
+                  pose_report.append({"axis": axis_name, "angle_degrees": 35, "max_vertex_displacement": max_displacement})
+                  render("03_front_arm_pose_" + axis_name.lower(), center + Vector((0, -dist, 0)))
+              with open("tf-char-rig-preview/deformation-diagnostic.json", "w") as f:
+                  import json
+                  json.dump({"bone": "upper_arm.L", "tests": pose_report, "deformation_detected": any(p["max_vertex_displacement"] > 0.0001 for p in pose_report)}, f, indent=2)
+              for pose_bone in arm.pose.bones:
+                  pose_bone.rotation_euler = (0.0, 0.0, 0.0)
               bpy.context.view_layer.update()
-              render("03_front_arm_pose_test", center + Vector((0, -dist, 0)))
           with open("tf-char-rig-preview/README.txt", "w") as f:
               f.write("Experimental preview only. Original FBX/OBJ files were not modified. The arm pose is temporary. Visual approval is required before integration. Source mesh dimensions are in source-mesh-diagnostics.json.\\n")
           PY
