@@ -1,0 +1,77 @@
+name: Inspect TF Character Texture Archives
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/inspect-tf-char-texture-archives.yml
+      - assets/TF_char_Textures.7z
+      - assets/TF_char_Textures 2.7z
+      - assets/TF_char_main.obj
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-textures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install archive and image inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          python3 -m pip install --user Pillow
+      - name: Extract both archives separately and inspect texture inventory
+        run: |
+          set -euo pipefail
+          mkdir -p tf-texture-review/archive-1 tf-texture-review/archive-2
+          7z t "assets/TF_char_Textures.7z"
+          7z t "assets/TF_char_Textures 2.7z"
+          7z x "assets/TF_char_Textures.7z" -otf-texture-review/archive-1 -y
+          7z x "assets/TF_char_Textures 2.7z" -otf-texture-review/archive-2 -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import hashlib, json
+          root=Path("tf-texture-review")
+          report=[]
+          hashes={}
+          for folder in (root/"archive-1", root/"archive-2"):
+              report.append("\\n"+folder.name)
+              for p in sorted(folder.rglob("*")):
+                  if not p.is_file(): continue
+                  digest=hashlib.sha256(p.read_bytes()).hexdigest()
+                  duplicate=hashes.get(digest)
+                  hashes[digest]=str(p)
+                  item={"path":str(p.relative_to(root)),"bytes":p.stat().st_size,
+                        "sha256":digest,"duplicate_of":duplicate}
+                  try:
+                      with Image.open(p) as im:
+                          item.update({"image_format":im.format,"width":im.width,"height":im.height,
+                                       "mode":im.mode})
+                  except Exception:
+                      pass
+                  report.append(json.dumps(item,ensure_ascii=False))
+          obj=Path("assets/TF_char_main.obj")
+          mtl_refs=[]
+          if obj.exists():
+              for line in obj.read_text(errors="replace").splitlines():
+                  if line.lower().startswith("mtllib "):
+                      mtl_refs.append(line.split(None,1)[1].strip())
+          report.append("\\nOBJ material-library references: "+json.dumps(mtl_refs))
+          (root/"texture-inventory.txt").write_text("\\n".join(report)+"\\n")
+          (root/"texture-inventory.json").write_text(json.dumps(
+              {"obj_mtllib":mtl_refs,"files":[json.loads(x) for x in report if x.startswith("{")]},
+              indent=2,ensure_ascii=False))
+          print((root/"texture-inventory.txt").read_text())
+          PY
+      - name: Upload texture review without changing source assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-texture-archive-review
+          path: tf-texture-review/
+          if-no-files-found: error
+          retention-days: 14
