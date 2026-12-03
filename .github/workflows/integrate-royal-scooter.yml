@@ -1,0 +1,84 @@
+name: Integrate Approved Royal Scooter Model
+on:
+  push:
+    branches: [feature/integrate-royal-scooter]
+    paths:
+      - .github/workflows/integrate-royal-scooter.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/integrate-royal-scooter
+          fetch-depth: 0
+      - name: Download approved scooter artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/gamalalaraby1988-dotcom/King-Egypt-/actions/artifacts/15736445042/zip \
+            -o /tmp/scooter-artifact.zip
+          mkdir -p /tmp/scooter-artifact
+          unzip -q /tmp/scooter-artifact.zip -d /tmp/scooter-artifact
+          test -s /tmp/scooter-artifact/electric-scooter-royal-black-gold.glb
+          mkdir -p assets/vehicles
+          cp /tmp/scooter-artifact/electric-scooter-royal-black-gold.glb assets/vehicles/electric_scooter_royal_black_gold.glb
+      - name: Attach model to existing scooter controller scene
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("scenes/electric_scooter.tscn")
+          s=p.read_text()
+          if 'electric_scooter_royal_black_gold.glb' in s:
+              raise SystemExit("Royal scooter model is already integrated; refusing duplicate insertion.")
+          s=s.replace('[gd_scene load_steps=8 format=3]', '[gd_scene load_steps=9 format=3]')
+          anchor='[ext_resource type="Script" path="res://scripts/electric_scooter_controller.gd" id="1_controller"]'
+          s=s.replace(anchor, anchor+'\n[ext_resource type="PackedScene" path="res://assets/vehicles/electric_scooter_royal_black_gold.glb" id="2_royal_model"]')
+          visual_names={"Deck","DeckGoldEdge","RearWheel","FrontWheel","FrontFork","SteeringStem","Handlebar"}
+          lines=s.splitlines()
+          out=[]
+          for line in lines:
+              out.append(line)
+              if line.startswith('[node name="') and ' parent="."' in line:
+                  name=line.split('"')[1]
+                  if name in visual_names:
+                      out.append('visible = false')
+          out += [
+            '',
+            '[node name="RoyalScooterModel" parent="." instance=ExtResource("2_royal_model")]',
+            'position = Vector3(0, 0, 0)',
+            'scale = Vector3(0.04, 0.04, 0.04)',
+          ]
+          p.write_text('\n'.join(out)+'\n')
+          PY
+      - name: Validate imported asset references and scene structure
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          model=Path("assets/vehicles/electric_scooter_royal_black_gold.glb")
+          data=model.read_bytes()
+          magic,version,length=struct.unpack("<4sII",data[:12])
+          assert magic==b"glTF" and version==2 and length==len(data), "Invalid GLB 2.0 file"
+          scene=Path("scenes/electric_scooter.tscn").read_text()
+          assert 'res://assets/vehicles/electric_scooter_royal_black_gold.glb' in scene
+          assert 'instance=ExtResource("2_royal_model")' in scene
+          assert 'scripts/electric_scooter_controller.gd' in scene
+          print(f"Validated GLB: {len(data)} bytes; existing scooter controller retained.")
+          PY
+      - name: Commit integrated scooter asset and scene
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/vehicles/electric_scooter_royal_black_gold.glb scenes/electric_scooter.tscn
+          git commit -m "Integrate approved royal black gold electric scooter"
+          git push origin feature/integrate-royal-scooter
