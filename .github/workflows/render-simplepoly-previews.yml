@@ -43,7 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/simplepoly_preview/render.py <<'PY'
-          import bpy, os, subprocess
+          import bpy, os, subprocess, addon_utils
+          # Blender 5 ships the FBX importer as an extension/add-on; enable it explicitly in background mode.
+          addon_utils.enable('io_scene_fbx', default_set=True, persistent=True)
           from mathutils import Vector
           files = [x.strip() for x in open('/tmp/simplepoly_preview/fbx-files.txt') if x.strip()]
           out = '/tmp/simplepoly_preview/output'
