@@ -87,15 +87,20 @@ jobs:
               light.data.size = size * 1.5
               available_engines = bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items.keys()
               scene.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in available_engines else 'BLENDER_EEVEE'
-              scene.render.resolution_x = 640
-              scene.render.resolution_y = 480
-              scene.render.resolution_percentage = 100
+              scene.render.resolution_x = 360
+              scene.render.resolution_y = 270
+              scene.render.resolution_percentage = 75
+              if hasattr(scene, 'eevee') and hasattr(scene.eevee, 'taa_render_samples'):
+                  scene.eevee.taa_render_samples = 8
               scene.render.image_settings.file_format = 'PNG'
               scene.render.film_transparent = False
               scene.world.color = (0.12, 0.12, 0.12)
               scene.render.filepath = os.path.join(out, f'{group}_{index:02d}_{safe}.png')
               bpy.ops.render.render(write_still=True)
           for group, paths in groups.items():
+              # Fast first-pass previews: render at most 8 representative assets per category.
+              paths = paths[:8]
+              print(f'PREVIEW_BATCH {group}: {len(paths)} files')
               for i, path in enumerate(paths, 1):
                   try:
                       render_one(path, group, i)
