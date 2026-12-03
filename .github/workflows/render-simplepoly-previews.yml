@@ -1,0 +1,116 @@
+name: Render SimplePoly City model previews
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - ".github/workflows/render-simplepoly-previews.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render-previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install extraction and rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unar blender imagemagick
+
+      - name: Extract source archive without changing project assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/simplepoly_preview/source /tmp/simplepoly_preview/output
+          ARCHIVE="$(find assets -type f -iname '*SimplePoly*City*.rar' -print -quit)"
+          test -n "$ARCHIVE"
+          unar -q -o /tmp/simplepoly_preview/source "$ARCHIVE"
+          find /tmp/simplepoly_preview/source -type f -iname '*.fbx' | sort > /tmp/simplepoly_preview/fbx-files.txt
+          test -s /tmp/simplepoly_preview/fbx-files.txt
+
+      - name: Render building and vehicle preview sheets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/simplepoly_preview/render.py <<'PY'
+          import bpy, sys, os, math
+          from mathutils import Vector
+          files = [x.strip() for x in open('/tmp/simplepoly_preview/fbx-files.txt') if x.strip()]
+          out = '/tmp/simplepoly_preview/output'
+          groups = {
+              'buildings': [p for p in files if '/Buildings/' in p],
+              'vehicles': [p for p in files if '/Vehicles/' in p],
+              'props': [p for p in files if '/Props/' in p],
+              'nature': [p for p in files if '/Natures/' in p],
+          }
+          def clear_scene():
+              bpy.ops.object.select_all(action='SELECT')
+              bpy.ops.object.delete(use_global=False)
+          def render_one(path, group, index):
+              clear_scene()
+              bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=True)
+              meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+              if not meshes:
+                  return
+              bpy.context.view_layer.update()
+              pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+              lo = Vector((min(v.x for v in pts), min(v.y for v in pts), min(v.z for v in pts)))
+              hi = Vector((max(v.x for v in pts), max(v.y for v in pts), max(v.z for v in pts)))
+              center = (lo + hi) * 0.5
+              size = max((hi-lo).length, 1.0)
+              bpy.ops.object.camera_add(location=center + Vector((size*1.8, -size*2.2, size*1.5)))
+              cam = bpy.context.object
+              direction = center - cam.location
+              cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+              cam.data.type = 'ORTHO'
+              cam.data.ortho_scale = size * 1.8
+              scene = bpy.context.scene
+              scene.camera = cam
+              bpy.ops.object.light_add(type='AREA', location=center + Vector((size, -size, size*2)))
+              light = bpy.context.object
+              light.data.energy = 1800
+              light.data.shape = 'DISK'
+              light.data.size = size * 1.5
+              scene.render.engine = 'BLENDER_EEVEE_NEXT'
+              scene.render.resolution_x = 640
+              scene.render.resolution_y = 480
+              scene.render.resolution_percentage = 100
+              scene.render.image_settings.file_format = 'PNG'
+              scene.render.film_transparent = False
+              scene.world.color = (0.12, 0.12, 0.12)
+              safe = os.path.splitext(os.path.basename(path))[0].replace(' ', '_')
+              scene.render.filepath = os.path.join(out, f'{group}_{index:02d}_{safe}.png')
+              bpy.ops.render.render(write_still=True)
+          for group, paths in groups.items():
+              for i, path in enumerate(paths, 1):
+                  try:
+                      render_one(path, group, i)
+                  except Exception as e:
+                      print(f'PREVIEW_FAILED {path}: {e}')
+          PY
+          blender -b -noaudio --python /tmp/simplepoly_preview/render.py
+          for group in buildings vehicles props nature; do
+            mapfile -t imgs < <(find /tmp/simplepoly_preview/output -maxdepth 1 -type f -name "${group}_*.png" | sort)
+            if [ "${#imgs[@]}" -gt 0 ]; then
+              montage "${imgs[@]}" -set label '%f' -font DejaVu-Sans -pointsize 10 -geometry 220x165+8+18 -tile 4x "/tmp/simplepoly_preview/${group}-contact-sheet.jpg"
+            fi
+          done
+
+      - name: Upload preview sheets and individual renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: simplepoly-city-visual-previews
+          path: |
+            /tmp/simplepoly_preview/*-contact-sheet.jpg
+            /tmp/simplepoly_preview/output/*.png
+          if-no-files-found: error
+          retention-days: 14
