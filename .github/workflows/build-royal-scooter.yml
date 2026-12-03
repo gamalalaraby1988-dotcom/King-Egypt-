@@ -34,12 +34,12 @@ jobs:
           cat > /tmp/royal_scooter.py <<'PY'
           import bpy, math, os
           from mathutils import Vector
-          src="/tmp/scooter-source.glb"
+          src="assets/ElectricScooter.FBX"
           out=os.path.abspath("scooter-royal-preview/electric-scooter-royal-black-gold.glb")
           # Start from an empty scene so Blender default objects never leak into the export.
           bpy.ops.object.select_all(action="SELECT")
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.gltf(filepath=src)
+          bpy.ops.import_scene.fbx(filepath=src, use_anim=False)
           # Remove the stray default FBX cube only when it matches the exact primitive signature.
           for o in list(bpy.context.scene.objects):
               if o.type=="MESH" and o.name.lower()=="cube" and len(o.data.vertices)==8 and len(o.data.polygons)==6:
@@ -48,8 +48,8 @@ jobs:
           if not meshes: raise RuntimeError("Converted scooter has no mesh")
           vertex_count=sum(len(o.data.vertices) for o in meshes)
           face_count=sum(len(o.data.polygons) for o in meshes)
-          if vertex_count < 100 or face_count < 100:
-              raise RuntimeError(f"Imported geometry looks like a placeholder, not the scooter: {vertex_count} vertices, {face_count} faces")
+          if vertex_count < 1000 or face_count < 1000:
+              raise RuntimeError(f"Direct FBX import looks incomplete; refusing placeholder output: {vertex_count} vertices, {face_count} faces")
           def mat(name, color, metallic, rough):
               m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
               m.use_nodes=True
