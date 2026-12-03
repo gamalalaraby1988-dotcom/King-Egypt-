@@ -775,6 +775,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Capture actual Jeep Renegade driver seat previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jeep-driver-seat-preview.log"
+          set +e
+          xvfb-run -a "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tests/capture_jeep_renegade_driver_seat_preview.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Could not save Jeep driver preview' "$LOG"; then
+            echo "Jeep Renegade driver seat preview capture failed."
+            exit 1
+          fi
+
+      - name: Upload Jeep Renegade driver seat previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeep-renegade-driver-seat-previews
+          path: artifacts/jeep_renegade_driver_seat_*.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run Offline/Online progress recovery safety test
         shell: bash
         run: |
