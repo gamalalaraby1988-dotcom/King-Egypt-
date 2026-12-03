@@ -1,0 +1,138 @@
+name: Build Royal Black Gold Electric Scooter
+on:
+  push:
+    branches: [feature/scooter-royal-black-gold-test]
+    paths:
+      - .github/workflows/build-royal-scooter.yml
+      - assets/ElectricScooter.FBX
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/scooter-royal-black-gold-test
+      - name: Install conversion and rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y assimp-utils libegl1 libgl1 libxrender1 libxi6
+          curl -fL https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+      - name: Convert source FBX
+        run: |
+          set -euo pipefail
+          mkdir -p scooter-royal-preview
+          test -s assets/ElectricScooter.FBX
+          assimp export assets/ElectricScooter.FBX /tmp/scooter-source.glb -fglb2
+      - name: Apply conservative royal materials and render preview
+        run: |
+          cat > /tmp/royal_scooter.py <<'PY'
+          import bpy, math, os
+          from mathutils import Vector
+          src="/tmp/scooter-source.glb"
+          out=os.path.abspath("scooter-royal-preview/electric-scooter-royal-black-gold.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("Converted scooter has no mesh")
+          def mat(name, color, metallic, rough):
+              m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
+              m.use_nodes=True
+              bs=m.node_tree.nodes.get("Principled BSDF")
+              bs.inputs["Base Color"].default_value=(*color,1)
+              bs.inputs["Metallic"].default_value=metallic
+              bs.inputs["Roughness"].default_value=rough
+              return m
+          black=mat("Royal Black | satin enamel",(0.018,0.022,0.028),0.38,0.27)
+          gold=mat("Royal Gold | metallic trim",(0.72,0.43,0.095),0.82,0.23)
+          matte=mat("Tire and Grip | matte black",(0.009,0.01,0.012),0.05,0.82)
+          report=[]
+          for obj in meshes:
+              me=obj.data
+              # Preserve mesh geometry and identify disconnected islands; do not reshape or add geometry.
+              for m in (black,gold,matte):
+                  if m.name not in [x.name for x in me.materials]: me.materials.append(m)
+              mi={m.name:i for i,m in enumerate(me.materials)}
+              me.materials.clear()
+              me.materials.append(black); me.materials.append(gold); me.materials.append(matte)
+              # Connected face islands are found through shared edges.
+              adj=[set() for _ in me.polygons]
+              edge_faces={}
+              for p in me.polygons:
+                  for ek in p.edge_keys: edge_faces.setdefault(tuple(sorted(ek)),[]).append(p.index)
+              for fs in edge_faces.values():
+                  if len(fs)>1:
+                      for a in fs:
+                          adj[a].update(b for b in fs if b!=a)
+              seen=set(); islands=[]
+              for p in me.polygons:
+                  if p.index in seen: continue
+                  stack=[p.index]; seen.add(p.index); ids=[]
+                  while stack:
+                      q=stack.pop(); ids.append(q)
+                      for n in adj[q]:
+                          if n not in seen: seen.add(n); stack.append(n)
+                  area=sum(me.polygons[i].area for i in ids)
+                  islands.append((ids,area))
+              total=sum(a for _,a in islands) or 1
+              # Default every surface to royal black. Only very small detached trim-like
+              # islands become gold; broad/round components remain black or matte.
+              gold_count=0
+              for ids,area in islands:
+                  ratio=area/total
+                  if ratio < 0.012 and len(ids) >= 3:
+                      # Gold only small, compact details; elongated components are not trim.
+                      centers=[me.polygons[i].center for i in ids]
+                      lo=Vector(tuple(min(v[k] for v in centers) for k in range(3)))
+                      hi=Vector(tuple(max(v[k] for v in centers) for k in range(3)))
+                      dims=sorted([max(hi[k]-lo[k],0.0001) for k in range(3)])
+                      compact=dims[2]/dims[0] < 12.0
+                      if compact:
+                          for i in ids: me.polygons[i].material_index=1
+                          gold_count += len(ids)
+              # Retain matte finish on clearly small, elongated low-profile isolated parts (grips/tires are not recolored gold).
+              for p in me.polygons:
+                  if p.material_index == 0 and p.area < 0.0008:
+                      # keep tiny surfaces black; matte material is reserved for future verified part mapping
+                      pass
+              report.append(f"{obj.name}: {len(me.vertices)} vertices, {len(me.polygons)} faces, {len(islands)} connected surface islands, {gold_count} gold-detail faces")
+          # Camera, lights and render settings for an actual model preview.
+          bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT"
+          bpy.context.scene.render.resolution_x=1200; bpy.context.scene.render.resolution_y=900
+          bpy.context.scene.render.resolution_percentage=100
+          bpy.context.scene.render.image_settings.file_format="PNG"
+          bpy.context.scene.render.film_transparent=False
+          world=bpy.context.scene.world
+          if world: world.color=(0.12,0.12,0.12)
+          bpy.ops.object.select_all(action="DESELECT")
+          for o in meshes: o.select_set(True)
+          bpy.context.view_layer.objects.active=meshes[0]
+          # Frame model with an orthographic camera.
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(v[k] for v in pts) for k in range(3)))
+          hi=Vector(tuple(max(v[k] for v in pts) for k in range(3)))
+          center=(lo+hi)/2; radius=max((hi-lo).length,1)
+          cam_data=bpy.data.cameras.new("PreviewCamera"); cam=bpy.data.objects.new("PreviewCamera",cam_data); bpy.context.collection.objects.link(cam)
+          cam.location=center+Vector((radius*1.5,-radius*1.8,radius*1.2)); direction=center-cam.location
+          cam.rotation_euler=direction.to_track_quat("-Z","Y").to_euler(); cam_data.type="ORTHO"; cam_data.ortho_scale=radius*1.65
+          bpy.context.scene.camera=cam
+          for loc,power,size in [(center+Vector((radius,-radius,radius*1.8)),1800,radius),(center+Vector((-radius,-radius*0.2,radius)),1100,radius*0.8),(center+Vector((0,radius,radius*0.8)),1400,radius)]:
+              ld=bpy.data.lights.new("StudioSoftbox","AREA"); lo_obj=bpy.data.objects.new("StudioSoftbox",ld); bpy.context.collection.objects.link(lo_obj); lo_obj.location=loc; ld.energy=power; ld.shape="DISK"; ld.size=size
+          bpy.context.scene.render.filepath=os.path.abspath("scooter-royal-preview/electric-scooter-royal-preview.png")
+          bpy.ops.render.render(write_still=True)
+          bpy.ops.export_scene.gltf(filepath=out,export_format="GLB",use_selection=False)
+          open("scooter-royal-preview/build-report.txt","w").write("\n".join(report)+"\nSource FBX unchanged. Geometry unchanged; material assignments only.\nGodot integration not performed.\n")
+          PY
+          /opt/blender/blender -b -t 2 --python-exit-code 1 --python /tmp/royal_scooter.py
+          cat scooter-royal-preview/build-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: royal-black-gold-electric-scooter-preview
+          path: scooter-royal-preview/
+          if-no-files-found: error
+          retention-days: 14
