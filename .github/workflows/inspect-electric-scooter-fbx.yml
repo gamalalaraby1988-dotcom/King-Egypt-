@@ -16,10 +16,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Install Blender
+      - name: Install Blender 4.5.17 LTS
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy python3-pil
+          sudo apt-get install -y xz-utils python3-pil
+          curl -fL https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+          echo "/opt/blender" >> "$GITHUB_PATH"
+          /opt/blender/blender --version
       - name: Import FBX, inspect geometry, and render original model
         run: |
           set -euo pipefail
