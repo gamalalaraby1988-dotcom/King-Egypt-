@@ -202,3 +202,5 @@ jobs:
             texture-preview/README.txt
           if-no-files-found: error
           retention-days: 14
+
+# Preview workflow revision: trigger first isolated render.
