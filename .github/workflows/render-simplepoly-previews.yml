@@ -24,7 +24,7 @@ jobs:
       - name: Install extraction and rendering tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y unar blender imagemagick
+          sudo apt-get install -y unar blender imagemagick python3-numpy
 
       - name: Extract source archive without changing project assets
         shell: bash
@@ -98,6 +98,7 @@ jobs:
                       print(f'PREVIEW_FAILED {path}: {e}')
           PY
           blender -b -noaudio --python /tmp/simplepoly_preview/render.py
+          test "$(find /tmp/simplepoly_preview/output -maxdepth 1 -type f -name '*.png' | wc -l)" -gt 0
           for group in buildings vehicles props nature; do
             mapfile -t imgs < <(find /tmp/simplepoly_preview/output -maxdepth 1 -type f -name "${group}_*.png" | sort)
             if [ "${#imgs[@]}" -gt 0 ]; then
