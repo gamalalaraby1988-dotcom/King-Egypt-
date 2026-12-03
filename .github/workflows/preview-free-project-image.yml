@@ -1,0 +1,46 @@
+name: Preview FREE CLO Project Image
+on:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - .github/workflows/preview-free-project-image.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out inspection branch
+        uses: actions/checkout@v4
+      - name: Read only the PNG member from FREE.zip
+        run: |
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import struct
+          archive = Path("assets/FREE.zip")
+          with ZipFile(archive, "r") as z:
+              info = z.getinfo("ZPRJ/PROJECT FILE.png")
+              data = z.read(info)
+          if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+              raise SystemExit("Preview member is not a valid PNG signature")
+          width, height = struct.unpack(">II", data[16:24])
+          if width < 1 or height < 1:
+              raise SystemExit("Invalid PNG dimensions")
+          Path("preview.png").write_bytes(data)
+          print(f"PREVIEW_MEMBER=ZPRJ/PROJECT FILE.png")
+          print(f"PREVIEW_BYTES={len(data)}")
+          print(f"PREVIEW_DIMENSIONS={width}x{height}")
+          print("ORIGINAL_ZPRJ=NOT_EXTRACTED")
+          print("ORIGINAL_ARCHIVE=NOT_MODIFIED")
+          PY
+      - name: Upload preview image only
+        uses: actions/upload-artifact@v4
+        with:
+          name: FREE-project-preview-image
+          path: preview.png
+          if-no-files-found: error
+          retention-days: 7
