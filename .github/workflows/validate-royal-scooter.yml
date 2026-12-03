@@ -7,6 +7,8 @@ on:
       - "assets/vehicles/electric_scooter_royal_black_gold.glb"
       - "scenes/electric_scooter.tscn"
       - "scripts/electric_scooter_controller.gd"
+      - "scripts/player.gd"
+      - "scripts/main.gd"
       - ".github/workflows/validate-royal-scooter.yml"
   workflow_dispatch:
 
@@ -95,5 +97,66 @@ jobs:
           set -e
           if [ "$STATUS" -ne 0 ] || ! grep -q 'ROYAL_SCOOTER_GODOT_RESULT scene=loaded model=instanced status=passed' /tmp/scooter-godot-scene.log; then
             echo "Royal scooter scene validation failed."
+            exit 1
+          fi
+
+      - name: Validate shared joystick forwarding and dismount reset
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > tests/royal_scooter_controls_ci.gd <<'EOF'
+          extends SceneTree
+
+          func _initialize() -> void:
+              var player_scene := load("res://scenes/player.tscn") as PackedScene
+              var scooter_scene := load("res://scenes/electric_scooter.tscn") as PackedScene
+              if player_scene == null or scooter_scene == null:
+                  push_error("Could not load player or scooter scene")
+                  quit(1)
+                  return
+
+              var player := player_scene.instantiate() as CharacterBody3D
+              var scooter := scooter_scene.instantiate() as CharacterBody3D
+              root.add_child(player)
+              root.add_child(scooter)
+              await process_frame
+
+              player.call("set_mounted_scooter", scooter)
+              player.call("set_mobile_move", Vector2(0.0, -1.0))
+              if scooter.get("mobile_move") != Vector2(0.0, -1.0):
+                  push_error("Shared joystick input was not forwarded to the scooter")
+                  quit(1)
+                  return
+
+              player.call("set_mobile_sprint", true)
+              if scooter.get("mobile_sprint") != true:
+                  push_error("Sprint input was not forwarded to the scooter")
+                  quit(1)
+                  return
+
+              player.call("set_mounted_scooter", null)
+              if scooter.get("mobile_move") != Vector2.ZERO or scooter.get("mobile_sprint") != false:
+                  push_error("Dismount did not clear scooter controls")
+                  quit(1)
+                  return
+
+              player.call("set_mobile_move", Vector2(0.0, -1.0))
+              if player.get("mobile_move") != Vector2(0.0, -1.0):
+                  push_error("Player walking input did not resume after dismount")
+                  quit(1)
+                  return
+
+              print("ROYAL_SCOOTER_CONTROLS_RESULT joystick=forwarded dismount=reset walking=resumed status=passed")
+              player.queue_free()
+              scooter.queue_free()
+              quit(0)
+          EOF
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/royal_scooter_controls_ci.gd 2>&1 | tee /tmp/scooter-godot-controls.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ] || ! grep -q 'ROYAL_SCOOTER_CONTROLS_RESULT joystick=forwarded dismount=reset walking=resumed status=passed' /tmp/scooter-godot-controls.log; then
+            echo "Royal scooter shared-control validation failed."
             exit 1
           fi
