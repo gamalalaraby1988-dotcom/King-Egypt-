@@ -34,12 +34,12 @@ jobs:
           cat > /tmp/royal_scooter.py <<'PY'
           import bpy, math, os
           from mathutils import Vector
-          src="assets/ElectricScooter.FBX"
+          src="/tmp/scooter-source.glb"
           out=os.path.abspath("scooter-royal-preview/electric-scooter-royal-black-gold.glb")
           # Start from an empty scene so Blender default objects never leak into the export.
           bpy.ops.object.select_all(action="SELECT")
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=src, use_anim=False)
+          bpy.ops.import_scene.gltf(filepath=src)
           # Remove the stray default FBX cube only when it matches the exact primitive signature.
           for o in list(bpy.context.scene.objects):
               if o.type=="MESH" and o.name.lower()=="cube" and len(o.data.vertices)==8 and len(o.data.polygons)==6:
