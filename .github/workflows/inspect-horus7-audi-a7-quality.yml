@@ -23,7 +23,7 @@ jobs:
       - name: Install archive tools and Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender unzip libegl1 libgl1 libxkbcommon0 python3-pil
+          sudo apt-get install -y p7zip-full blender unzip libegl1 libgl1 libxkbcommon0 python3-pil python3-olefile
 
       - name: Extract archives in temporary GitHub runner workspace
         shell: bash
@@ -80,6 +80,39 @@ jobs:
                       "text_like": ("YAML" in decoded[:300] or "Material" in decoded[:500]),
                       "readable_lines_sample": printable[:45]
                   })
+          # Inspect the original nested archives and identify binary material container formats.
+          import zipfile, hashlib
+          audit["nested_archive_details"] = []
+          for p in files:
+              if p.suffix.lower() == ".zip":
+                  try:
+                      with zipfile.ZipFile(p) as z:
+                          audit["nested_archive_details"].append({
+                              "path": str(p.relative_to(root)),
+                              "members": [{"name": i.filename, "bytes": i.file_size} for i in z.infolist()]
+                          })
+                  except Exception as e:
+                      audit["nested_archive_details"].append({"path": str(p.relative_to(root)), "error": str(e)})
+          audit["material_binary_signatures"] = []
+          try:
+              import olefile
+          except Exception:
+              olefile = None
+          for p in files:
+              if p.suffix.lower() == ".mat":
+                  raw = p.read_bytes()
+                  sig = raw[:16].hex()
+                  detail = {"path": str(p.relative_to(root)), "size": len(raw),
+                            "first_16_bytes_hex": sig,
+                            "sha256": hashlib.sha256(raw).hexdigest(),
+                            "is_ole_compound": bool(olefile and olefile.isOleFile(str(p)))}
+                  if olefile and detail["is_ole_compound"]:
+                      try:
+                          with olefile.OleFileIO(str(p)) as ole:
+                              detail["ole_streams"] = ["/".join(s) for s in ole.listdir()]
+                      except Exception as e:
+                          detail["ole_error"] = str(e)
+                  audit["material_binary_signatures"].append(detail)
           audit["texture_image_details"] = []
           if Image:
               for p in images:
