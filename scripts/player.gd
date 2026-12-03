@@ -341,6 +341,8 @@ func set_mobile_sprint(value: bool) -> void:
 		mounted_scooter.call("set_mobile_sprint", value)
 
 func set_mounted_scooter(scooter: CharacterBody3D) -> void:
+	if is_instance_valid(mounted_scooter) and mounted_scooter != scooter:
+		mounted_scooter.call("clear_controls")
 	mounted_scooter = scooter
 	if is_instance_valid(mounted_scooter):
 		mounted_scooter.call("clear_controls")
