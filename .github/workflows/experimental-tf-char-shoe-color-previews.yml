@@ -85,7 +85,7 @@ jobs:
           area("Key",(span*1.5,-span*2,span*2),1800,span*1.2)
           area("Fill",(-span*1.8,-span,span*0.8),1000,span)
           area("Rim",(span,span*1.5,span*1.5),1400,span)
-          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in scene.render.bl_rna.properties['engine'].enum_items else 'BLENDER_WORKBENCH'
           scene.render.resolution_x=1100; scene.render.resolution_y=1100; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           scene.render.film_transparent=False
