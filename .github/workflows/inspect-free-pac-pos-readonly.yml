@@ -25,12 +25,7 @@ jobs:
           import zipfile, subprocess, io, hashlib, json, math, re, zlib, gzip
           with zipfile.ZipFile("assets/FREE.zip") as outer:
               zprj = outer.read("ZPRJ/PROJECT FILE.zprj")
-          p = subprocess.run(["7z","x","-y","-so","-"], input=zprj, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-          # Read the ZPAC stream from the original ZPRJ using 7-Zip's stream extraction.
-          if p.returncode not in (0, 1):
-              raise SystemExit("Could not read ZPRJ container")
-          # 7z stdout for a multi-entry archive is ambiguous; target the named entry via a temporary
-          # in-memory stdin is not supported by 7z, so use a short-lived runner temp file.
+          # Use a temporary runner file because 7-Zip needs a seekable archive for named-entry extraction.
           open("/tmp/free.zprj","wb").write(zprj)
           q = subprocess.run(["7z","x","-y","-so","/tmp/free.zprj","PROJECT FILE.zpac"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
           with zipfile.ZipFile(io.BytesIO(q.stdout)) as z:
