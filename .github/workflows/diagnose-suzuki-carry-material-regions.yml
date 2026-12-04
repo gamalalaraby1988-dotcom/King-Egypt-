@@ -48,6 +48,30 @@ jobs:
           (root/"texture-files.json").write_text(__import__("json").dumps(textures,indent=2),encoding="utf-8")
           print("MODEL_READY",model,"TEXTURE_FILES",len(textures))
           PY
+      - name: Inspect USD and MDL material texture references
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,re
+          root=Path("/tmp/suzuki/nested")
+          exts={".mdl",".mtl",".usd",".usda",".json"}
+          rows=[]
+          for p in sorted(root.rglob("*")):
+              if not p.is_file() or p.suffix.lower() not in exts: continue
+              try: data=p.read_text(encoding="utf-8",errors="ignore")
+              except Exception: continue
+              refs=[]
+              for i,line in enumerate(data.splitlines(),1):
+                  if re.search(r'(?i)(texture|\.png|\.jpg|\.jpeg|\.tif|\.tiff|\.exr|\.bmp|\.tga|\.dds|\.ktx)',line):
+                      refs.append({"line":i,"text":line.strip()[:500]})
+              if refs: rows.append({"file":str(p.relative_to(root)),"references":refs[:300]})
+          out=Path("/tmp/suzuki/output"); out.mkdir(parents=True,exist_ok=True)
+          (out/"usd-mdl-texture-references.json").write_text(json.dumps(rows,indent=2),encoding="utf-8")
+          print("USD_MDL_FILES_WITH_TEXTURE_REFERENCES",len(rows))
+          for row in rows: print(row["file"],"references",len(row["references"]))
+          PY
       - name: Inspect material assignments and shader texture links
         shell: bash
         run: |
