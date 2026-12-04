@@ -41,7 +41,18 @@ jobs:
           import bpy, os, json, math
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
-          bpy.ops.wm.fbx_import(filepath=src)
+          import_error=None
+          try:
+            bpy.ops.wm.fbx_import(filepath=src)
+          except Exception as e:
+            # Some FBX files contain stale Windows texture paths. Blender may report
+            # those image failures after it has already imported the mesh objects.
+            import_error=str(e)
+            print("FBX_IMPORT_WARNING:",repr(e))
+          imported_mesh_count=sum(1 for o in bpy.context.scene.objects if o.type=="MESH")
+          print("IMPORTED_MESH_COUNT:",imported_mesh_count)
+          if imported_mesh_count==0:
+            raise RuntimeError("FBX import produced no mesh objects; "+str(import_error))
           # Resolve FBX image references against the two supplied texture archives.
           texture_roots=[os.path.abspath("tf-char-rig-test/textures/TF_char_Textures"),
                          os.path.abspath("tf-char-rig-test/textures/TF_char_Textures_2")]
@@ -132,7 +143,7 @@ jobs:
             created[name]=b
           bpy.ops.object.mode_set(mode="OBJECT")
           # Automatic weights are experimental only; record failures instead of altering source.
-          result={"source":"assets/TF_char_main.fbx","source_modified":False,
+          result={"source":"assets/TF_char_main.fbx","source_modified":False,"fbx_import_warning":import_error,
                   "texture_files_found":len(texture_by_name),
                   "textures_relinked":len(relinked),
                   "unresolved_texture_names":unresolved,
