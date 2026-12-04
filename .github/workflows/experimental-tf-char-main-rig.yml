@@ -222,7 +222,7 @@ jobs:
           bpy.ops.object.select_all(action="DESELECT")
           body.select_set(True); arm.select_set(True)
           bpy.context.view_layer.objects.active=arm
-          bpy.ops.export_scene.fbx(filepath=export_path,use_selection=True,
+          bpy.ops.export_scene.fbx(filepath=export_path,export_selected_objects=True,
                                    object_types={"ARMATURE","MESH"},
                                    add_leaf_bones=False,bake_anim=False)
           result["experimental_fbx_export"]="created"
