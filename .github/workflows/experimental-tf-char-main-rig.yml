@@ -231,12 +231,12 @@ jobs:
           blend=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend")
           bpy.ops.wm.open_mainfile(filepath=blend)
           scene=bpy.context.scene
-          scene.render.engine="BLENDER_WORKBENCH"
-          scene.display.shading.light="STUDIO"
-          scene.display.shading.color_type="MATERIAL"
-          scene.display.shading.show_shadows=True
-          scene.display.shading.show_cavity=True
-          # Keep Workbench shading settings limited to properties supported by Blender 5.
+          # Use Cycles so FBX material nodes and the relinked image textures are visible.
+          # Workbench only showed flat material swatches, making the character look gray.
+          scene.render.engine="CYCLES"
+          scene.cycles.samples=16
+          scene.cycles.use_denoising=True
+          scene.render.resolution_percentage=100
           scene.render.resolution_x=900
           scene.render.resolution_y=1100
           scene.render.resolution_percentage=100
