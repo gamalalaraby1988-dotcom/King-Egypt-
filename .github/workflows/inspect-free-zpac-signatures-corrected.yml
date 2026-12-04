@@ -1,0 +1,72 @@
+name: Inspect FREE ZPAC signatures corrected read-only
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - ".github/workflows/inspect-free-zpac-signatures-corrected.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Corrected read-only ZPAC scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("assets/FREE.zip") as outer:
+              zprj = outer.read("ZPRJ/PROJECT FILE.zprj")
+          open("/tmp/FREE-project.zprj", "wb").write(zprj)
+          PY
+          7z x -y -so /tmp/FREE-project.zprj "PROJECT FILE.zpac" > /tmp/PROJECT-FILE.zpac
+          python3 - <<'PY'
+          import hashlib, json, re
+          data = open("/tmp/PROJECT-FILE.zpac", "rb").read()
+          signatures = {
+              "ZIP_LOCAL_HEADER": bytes.fromhex("504b0304"),
+              "ZIP_END_CENTRAL_DIRECTORY": bytes.fromhex("504b0506"),
+              "GZIP": bytes.fromhex("1f8b"),
+              "PNG": bytes.fromhex("89504e470d0a1a0a"),
+              "JPEG": bytes.fromhex("ffd8ff"),
+              "FBX_BINARY": b"Kaydara FBX Binary",
+              "GLB": b"glTF",
+              "OBJ_VERTEX_LF": b"\nv ",
+              "ZLIB_789c": bytes.fromhex("789c"),
+              "ZLIB_78da": bytes.fromhex("78da"),
+          }
+          samples = re.findall(rb"[ -~]{8,}", data)
+          report = {
+              "file": "PROJECT FILE.zpac",
+              "bytes": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "first_32_bytes_hex": data[:32].hex(),
+              "signature_counts": {name: data.count(sig) for name, sig in signatures.items()},
+              "printable_ascii_strings_count": len(samples),
+              "sample_strings": [s[:160].decode("ascii", "replace") for s in samples[:120]],
+              "inspection_mode": "read-only in-memory scan; no internal asset extraction",
+              "note": "Signature matches are clues only; zero matches do not prove absence of embedded or compressed assets."
+          }
+          print(json.dumps(report, indent=2))
+          open("/tmp/zpac-corrected-report.json", "w").write(json.dumps(report, indent=2))
+          PY
+      - name: Upload corrected report
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-zpac-corrected-read-only-report
+          path: /tmp/zpac-corrected-report.json
+          if-no-files-found: error
+          retention-days: 14
