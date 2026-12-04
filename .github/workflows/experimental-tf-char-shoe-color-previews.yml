@@ -343,6 +343,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tf-character-outfit-color-previews
-          path: |\n            shoe-color-previews/*.png\n            shoe-color-previews/mesh_material_report.txt
+          path: |
+            shoe-color-previews/*.png
+            shoe-color-previews/mesh_material_report.txt
           if-no-files-found: error
           retention-days: 14
