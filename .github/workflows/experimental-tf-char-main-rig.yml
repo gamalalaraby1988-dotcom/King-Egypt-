@@ -75,8 +75,12 @@ jobs:
               unresolved.append(basename)
           all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
-          meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
-          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube")
+          # Diagnostic-only variant: omit the suspected dangling bag mesh from the
+          # isolated rig copy while retaining bag_low_display and every original source object.
+          suspected_bag_meshes=[o.name for o in all_meshes if o.name.casefold()=="bag_low_"]
+          meshes=[o for o in all_meshes if o.name.casefold() not in {"cube","bag_low_"}]
+          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube and diagnostic bag candidate")
+          print("DIAGNOSTICALLY_EXCLUDED_BAG_MESHES:", suspected_bag_meshes)
           bpy.context.view_layer.update()
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
