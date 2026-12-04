@@ -2,6 +2,11 @@ name: Inspect Audi A7 2017 MAX internals read-only
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-audi-a7-2017-max-readonly.yml
 
 permissions:
   contents: read
