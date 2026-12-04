@@ -1,5 +1,5 @@
 name: Inspect Suzuki Horse archive read-only
-run-name: Inspect Suzuki Horse archive (read-only)
+run-name: Inspect Suzuki Horse nested models and textures
 on:
   push:
     branches:
@@ -12,75 +12,91 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Install 7-Zip
+      - name: Install archive tools
         run: sudo apt-get update && sudo apt-get install -y p7zip-full
-      - name: Test and inspect archive without modifying source
+      - name: Extract nested archives in isolated runner workspace and inspect
         shell: bash
         run: |
           set -euo pipefail
           ARCHIVE="assets/Suzuki Horse.7z"
           test -f "$ARCHIVE"
-          mkdir -p suzuki-horse-review/extracted
+          mkdir -p suzuki-horse-review/source
           sha256sum "$ARCHIVE" | tee suzuki-horse-review/archive-sha256.txt
           7z t "$ARCHIVE" | tee suzuki-horse-review/archive-test.txt
-          7z l -slt "$ARCHIVE" > suzuki-horse-review/archive-list.txt
-          7z x "$ARCHIVE" -osuzuki-horse-review/extracted -y
+          7z x "$ARCHIVE" -osuzuki-horse-review/source -y
           python3 - <<'PY'
           from pathlib import Path
+          from zipfile import ZipFile, BadZipFile
           from collections import Counter
-          import hashlib, re
-          root=Path("suzuki-horse-review/extracted")
-          report=[]
-          files=[p for p in root.rglob("*") if p.is_file()]
-          report.append("# Suzuki Horse archive inspection")
-          report.append(f"- Extracted files: {len(files)}")
-          report.append(f"- Total extracted size: {sum(p.stat().st_size for p in files):,} bytes")
-          report.append("")
-          report.append("## File inventory")
+          import hashlib, re, shutil
+          base=Path("suzuki-horse-review/source")
+          nested=Path("suzuki-horse-review/nested")
+          nested.mkdir(parents=True,exist_ok=True)
+          report=["# Suzuki Horse — nested archive inspection","",
+                  "The original repository archive was not modified. Nested files were unpacked only in this temporary GitHub Actions workspace.",""]
+          zips=sorted(base.rglob("*.zip"))
+          for z in zips:
+              target=nested / z.stem
+              target.mkdir(parents=True,exist_ok=True)
+              report.append(f"## ZIP: {z.relative_to(base)}")
+              try:
+                  with ZipFile(z) as archive:
+                      bad=archive.testzip()
+                      report.append(f"- Integrity: {'PASS' if bad is None else 'FAIL: '+bad}")
+                      entries=archive.infolist()
+                      report.append(f"- Entries: {len(entries)}")
+                      for e in entries:
+                          report.append(f"  - {e.filename} | {e.file_size:,} bytes")
+                      for e in entries:
+                          dest=(target/e.filename).resolve()
+                          if not dest.is_relative_to(target.resolve()):
+                              raise RuntimeError(f"Unsafe ZIP path: {e.filename}")
+                          if e.is_dir():
+                              dest.mkdir(parents=True,exist_ok=True)
+                          else:
+                              dest.parent.mkdir(parents=True,exist_ok=True)
+                              with archive.open(e) as src, dest.open("wb") as dst:
+                                  shutil.copyfileobj(src,dst)
+              except BadZipFile:
+                  report.append("- Integrity: INVALID ZIP")
+          files=[p for p in list(base.rglob("*"))+list(nested.rglob("*")) if p.is_file()]
+          report += ["","## Extracted inventory",f"- Files: {len(files)}",f"- Total size: {sum(p.stat().st_size for p in files):,} bytes",""]
           for p in sorted(files):
-              rel=p.relative_to(root).as_posix()
-              report.append(f"- {rel} | {p.stat().st_size:,} bytes | SHA256 {hashlib.sha256(p.read_bytes()).hexdigest()}")
-          report.append("")
-          report.append("## 3D model summary")
+              report.append(f"- {p.relative_to(Path('suzuki-horse-review'))} | {p.stat().st_size:,} bytes | SHA256 {hashlib.sha256(p.read_bytes()).hexdigest()}")
+          report += ["","## 3D geometry and material files",""]
           for p in sorted(files):
               ext=p.suffix.lower()
               if ext==".obj":
-                  text=p.read_text(errors="replace")
-                  counts=Counter(line.split()[0] for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#") and line.split())
-                  tris=0
-                  for line in text.splitlines():
-                      s=line.strip()
-                      if s.startswith("f "):
-                          n=len(s.split())-1
-                          if n>=3: tris+=n-2
-                  libs=re.findall(r"^\s*mtllib\s+(.+?)\s*$",text,re.M)
-                  report.append(f"- OBJ {p.relative_to(root)}: {counts['v']:,} vertices; {counts['vt']:,} UVs; {counts['vn']:,} normals; {counts['f']:,} polygon faces; approx {tris:,} triangles; MTL: {', '.join(libs) if libs else 'none'}")
+                  t=p.read_text(errors="replace")
+                  c=Counter(line.split()[0] for line in t.splitlines() if line.strip() and not line.lstrip().startswith("#") and line.split())
+                  tris=sum(max(0,len(s.split())-3) for line in t.splitlines() if (s:=line.strip()).startswith("f "))
+                  libs=re.findall(r"^\s*mtllib\s+(.+?)\s*$",t,re.M)
+                  report.append(f"- OBJ {p.relative_to(Path('suzuki-horse-review'))}: vertices={c['v']:,}, UVs={c['vt']:,}, normals={c['vn']:,}, faces={c['f']:,}, approx_triangles={tris:,}, MTL={', '.join(libs) if libs else 'none'}")
               elif ext==".mtl":
-                  text=p.read_text(errors="replace")
-                  mats=re.findall(r"^\s*newmtl\s+(.+?)\s*$",text,re.M)
-                  maps=re.findall(r"^\s*(?:map_Kd|map_Ka|map_Ks|bump|map_Bump|norm|disp)\s+(.+?)\s*$",text,re.M|re.I)
-                  report.append(f"- MTL {p.relative_to(root)}: {len(mats)} materials; texture references: {len(maps)}")
-                  for m in mats: report.append(f"  - material: {m}")
-                  for m in maps: report.append(f"  - texture: {m}")
+                  t=p.read_text(errors="replace")
+                  mats=re.findall(r"^\s*newmtl\s+(.+?)\s*$",t,re.M)
+                  maps=re.findall(r"^\s*(?:map_Kd|map_Ka|map_Ks|bump|map_Bump|norm|disp)\s+(.+?)\s*$",t,re.M|re.I)
+                  report.append(f"- MTL {p.relative_to(Path('suzuki-horse-review'))}: {len(mats)} materials, {len(maps)} texture references")
+                  report.extend(f"  - material: {m}" for m in mats)
+                  report.extend(f"  - texture: {m}" for m in maps)
               elif ext in (".fbx",".glb",".gltf",".blend",".dae",".3ds"):
-                  report.append(f"- 3D asset {p.relative_to(root)}: {ext[1:].upper()} file, {p.stat().st_size:,} bytes (requires scene import for mesh/material metrics)")
-          report.append("")
-          report.append("## Image assets")
+                  report.append(f"- {ext[1:].upper()} {p.relative_to(Path('suzuki-horse-review'))}: {p.stat().st_size:,} bytes")
+          report += ["","## Textures",""]
           for p in sorted(files):
-              if p.suffix.lower() in (".png",".jpg",".jpeg",".tga",".bmp",".webp"):
-                  report.append(f"- {p.relative_to(root)} | {p.stat().st_size:,} bytes")
+              if p.suffix.lower() in (".png",".jpg",".jpeg",".tga",".bmp",".webp",".dds"):
+                  report.append(f"- {p.relative_to(Path('suzuki-horse-review'))} | {p.stat().st_size:,} bytes")
           Path("suzuki-horse-review/report.md").write_text("\n".join(report)+"\n",encoding="utf-8")
           print("\n".join(report))
           PY
-      - name: Upload inspection report and extracted source for review
+      - name: Upload inspection report and review files
         uses: actions/upload-artifact@v4
         with:
-          name: suzuki-horse-readonly-inspection
+          name: suzuki-horse-nested-inspection
           path: suzuki-horse-review/
           if-no-files-found: error
           retention-days: 14
