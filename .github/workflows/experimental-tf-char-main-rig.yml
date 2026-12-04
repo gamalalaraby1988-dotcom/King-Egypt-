@@ -75,10 +75,11 @@ jobs:
               unresolved.append(basename)
           all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
-          # Diagnostic-only variant: omit the suspected dangling bag mesh from the
-          # isolated rig copy while retaining bag_low_display and every original source object.
-          suspected_bag_meshes=[o.name for o in all_meshes if o.name.casefold()=="bag_low_"]
-          meshes=[o for o in all_meshes if o.name.casefold() not in {"cube","bag_low_"}]
+          # Diagnostic-only variant: omit bag_low_display from the isolated rig copy
+          # to test whether it creates the dangling item between the legs.
+          # Original FBX objects and source files remain untouched.
+          suspected_bag_meshes=[o.name for o in all_meshes if o.name.casefold()=="bag_low_display"]
+          meshes=[o for o in all_meshes if o.name.casefold() not in {"cube","bag_low_display"}]
           if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube and diagnostic bag candidate")
           print("DIAGNOSTICALLY_EXCLUDED_BAG_MESHES:", suspected_bag_meshes)
           bpy.context.view_layer.update()
