@@ -236,12 +236,7 @@ jobs:
           scene.display.shading.color_type="MATERIAL"
           scene.display.shading.show_shadows=True
           scene.display.shading.show_cavity=True
-          # Workbench floor is a world-space ground plane and can slice imported FBX
-          # characters when their source origin is below Z=0. Disable it for clean
-          # full-body inspection; the camera is framed from the mesh bounds.
-          scene.display.shading.show_floor=False
-          scene.display.shading.show_axis_x=False
-          scene.display.shading.show_axis_y=False
+          # Keep Workbench shading settings limited to properties supported by Blender 5.
           scene.render.resolution_x=900
           scene.render.resolution_y=1100
           scene.render.resolution_percentage=100
