@@ -250,6 +250,9 @@ jobs:
           bpy.ops.object.select_all(action="DESELECT")
           body.select_set(True); arm.select_set(True)
           bpy.context.view_layer.objects.active=arm
+          # Register the FBX exporter add-on explicitly in this headless Blender session.
+          # The source patch above is ineffective until the add-on module is loaded.
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
           bpy.ops.export_scene.fbx(filepath=export_path,use_selection=True,
                                    object_types={"ARMATURE","MESH"},
                                    add_leaf_bones=False,bake_anim=False)
