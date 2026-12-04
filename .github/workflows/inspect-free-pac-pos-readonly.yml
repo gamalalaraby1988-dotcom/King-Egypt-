@@ -1,0 +1,66 @@
+name: Inspect FREE PAC and POS headers read-only
+on:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - .github/workflows/inspect-free-pac-pos-readonly.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Inspect PAC and POS metadata in memory
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          python3 - <<'PY'
+          import zipfile, subprocess, io, hashlib, json, math, re, zlib, gzip
+          with zipfile.ZipFile("assets/FREE.zip") as outer:
+              zprj = outer.read("ZPRJ/PROJECT FILE.zprj")
+          p = subprocess.run(["7z","x","-y","-so","-"], input=zprj, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+          # Read the ZPAC stream from the original ZPRJ using 7-Zip's stream extraction.
+          if p.returncode not in (0, 1):
+              raise SystemExit("Could not read ZPRJ container")
+          # 7z stdout for a multi-entry archive is ambiguous; target the named entry via a temporary
+          # in-memory stdin is not supported by 7z, so use a short-lived runner temp file.
+          open("/tmp/free.zprj","wb").write(zprj)
+          q = subprocess.run(["7z","x","-y","-so","/tmp/free.zprj","PROJECT FILE.zpac"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
+          with zipfile.ZipFile(io.BytesIO(q.stdout)) as z:
+              pac = z.read("PROJECT FILE.pac")
+              pos = z.read("PROJECT FILE.pos")
+          def inspect(name, b):
+              sigs = {
+                "ZIP_LOCAL": b"PK\\x03\\x04", "GZIP": b"\\x1f\\x8b",
+                "PNG": b"\\x89PNG\\r\\n\\x1a\\n", "JPEG": b"\\xff\\xd8\\xff",
+                "FBX_BINARY": b"Kaydara FBX Binary", "GLB": b"glTF",
+                "ZLIB_789c": b"\\x78\\x9c", "ZLIB_78da": b"\\x78\\xda",
+              }
+              counts = {k:b.count(v) for k,v in sigs.items()}
+              strings = re.findall(rb"[ -~]{8,}", b)
+              return {
+                "name":name, "bytes":len(b), "sha256":hashlib.sha256(b).hexdigest(),
+                "first_64_bytes_hex":b[:64].hex(),
+                "first_64_bytes_ascii":"".join(chr(c) if 32 <= c < 127 else "." for c in b[:64]),
+                "signature_counts":counts,
+                "printable_ascii_strings_count":len(strings),
+                "sample_strings":[s[:120].decode("ascii","replace") for s in strings[:35]],
+                "entropy_bits_per_byte":round(-sum((b.count(bytes([i]))/len(b))*math.log2(b.count(bytes([i]))/len(b)) for i in range(256) if b.count(bytes([i]))),3) if b else 0
+              }
+          report={"pac":inspect("PROJECT FILE.pac",pac),"pos":inspect("PROJECT FILE.pos",pos),
+                  "note":"Read-only metadata/signature inspection. No garment assets exported; signature matches alone do not prove mesh compatibility."}
+          print(json.dumps(report,indent=2))
+          open("/tmp/free-pac-pos-report.json","w").write(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: free-pac-pos-read-only-report
+          path: /tmp/free-pac-pos-report.json
+          retention-days: 14
