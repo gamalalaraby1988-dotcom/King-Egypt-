@@ -277,6 +277,49 @@ jobs:
               assert p.stat().st_size>50000, f'Image too small: {p}'
           print('Validated eight full-size character preview files (four front and four rear).')
           PY
+      - name: Render close-up shoe views for sole and metal-ring inspection
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/render_shoes.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          scene=bpy.context.scene
+          boots=[o for o in scene.objects if o.type=='MESH' and o.name.startswith('boot_low')]
+          if len(boots)!=2: raise RuntimeError(f'Expected two shoe meshes, found {len(boots)}')
+          pts=[o.matrix_world @ Vector(c) for o in boots for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          target=(lo+hi)*0.5
+          span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          bpy.ops.object.camera_add(location=target+Vector((0,-span*3,span*0.8)))
+          cam=bpy.context.object
+          def aim(obj,point): obj.rotation_euler=(Vector(point)-obj.location).to_track_quat('-Z','Y').to_euler()
+          aim(cam,target); cam.data.type='ORTHO'; cam.data.ortho_scale=span*2.4; scene.camera=cam
+          bpy.ops.object.light_add(type='AREA',location=target+Vector((0,-span*2,span*2)))
+          key=bpy.context.object; key.data.energy=320; key.data.shape='DISK'; key.data.size=span*3; aim(key,target)
+          bpy.ops.object.light_add(type='AREA',location=target+Vector((span*2,span,span)))
+          fill=bpy.context.object; fill.data.energy=180; fill.data.size=span*2; aim(fill,target)
+          scene.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in scene.render.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_WORKBENCH'
+          scene.render.resolution_x=1200; scene.render.resolution_y=800; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGBA'
+          scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
+          scene.view_settings.exposure=-0.5
+          for view,offset in [('front',(0,-span*3,span*0.8)),('back',(0,span*3,span*0.8))]:
+              cam.location=target+Vector(offset); aim(cam,target)
+              scene.render.filepath=str(root/f'SHOES_CLOSEUP_{view}.png')
+              bpy.ops.render.render(write_still=True)
+          print('Rendered close-up of both original shoe meshes from front and rear.')
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/render_shoes.py
       - name: Export UV maps for precise jacket and inner-shirt edits
         run: |
           set -euo pipefail
@@ -298,6 +341,7 @@ jobs:
             'shirt_low_fishnet':'shirt_fn_color.png',
             'pant_low_':'lowerbody_color.png',
             'body_low':'body_low-color_.png',
+            'boot_low':None,
           }
           for obj in [o for o in bpy.context.scene.objects if o.type=='MESH']:
               key=next((k for k in targets if obj.name==k or obj.name.startswith(k)),None)
@@ -328,7 +372,7 @@ jobs:
                   if len(coords)>=3:
                       mask_draw.polygon(coords,fill=255)
                       draw.line(coords+[coords[0]],fill=(255,70,40,235),width=2)
-              base=Image.open(tex/targets[key]).convert('RGBA').resize((size,size))
+              base=(Image.open(tex/targets[key]).convert('RGBA').resize((size,size)) if targets[key] else Image.new('RGBA',(size,size),(225,225,225,255)))
               base.alpha_composite(lines)
               base.convert('RGB').save(overlay)
               mask_path=root/('MASK_'+obj.name+'.png')
