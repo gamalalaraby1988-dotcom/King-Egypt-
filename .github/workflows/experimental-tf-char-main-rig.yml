@@ -49,11 +49,20 @@ jobs:
           # Keep original imported objects untouched; combine only duplicates for a single skin mesh.
           bpy.ops.object.select_all(action="DESELECT")
           for ob in dupes: ob.select_set(True)
+          # Normalize every duplicate into world-space vertex coordinates BEFORE joining.
+          # This prevents Blender join from expressing all parts in the first boot mesh's local space.
+          for ob in dupes:
+            bpy.ops.object.select_all(action="DESELECT")
+            ob.select_set(True)
+            bpy.context.view_layer.objects.active=ob
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+          bpy.ops.object.select_all(action="DESELECT")
+          for ob in dupes: ob.select_set(True)
           bpy.context.view_layer.objects.active=dupes[0]
           if len(dupes)>1: bpy.ops.object.join()
           body=bpy.context.view_layer.objects.active
           body.name="TF_char_main_RIG_TEST_MESH"
-          bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+          # Mesh vertices and armature bones now share the same world-coordinate frame.
           # Conservative humanoid skeleton proportions inferred from bounding box.
           x=center.x; y=center.y; z0=lo.z; z1=hi.z
           def zf(f): return z0+height*f
@@ -99,13 +108,40 @@ jobs:
           try:
             bpy.ops.object.parent_set(type="ARMATURE_AUTO")
             result["automatic_weights"]="completed"
-            # A temporary pose test on the arm only; reset pose before saving.
+            # Confirm that the arm group actually received non-zero weights.
+            vg=body.vertex_groups.get("upper_arm.L")
+            weighted=0
+            if vg:
+              for v in body.data.vertices:
+                try:
+                  if vg.weight(v.index)>0.0001: weighted+=1
+                except RuntimeError:
+                  pass
+            result["upper_arm_L_weighted_vertices"]=weighted
+            # Measure the evaluated mesh before/after posing; do not trust operator success alone.
+            deps=bpy.context.evaluated_depsgraph_get()
+            eval_body=body.evaluated_get(deps)
+            eval_mesh=eval_body.to_mesh()
+            before=[v.co.copy() for v in eval_mesh.vertices]
+            eval_body.to_mesh_clear()
             pb=arm.pose.bones.get("upper_arm.L")
             if pb:
-              pb.rotation_mode="XYZ"; pb.rotation_euler[1]=math.radians(12)
+              pb.rotation_mode="XYZ"; pb.rotation_euler[1]=math.radians(35)
               bpy.context.view_layer.update()
-              result["deformation_test"]="pose applied; visual inspection required"
+              deps=bpy.context.evaluated_depsgraph_get()
+              eval_body=body.evaluated_get(deps)
+              eval_mesh=eval_body.to_mesh()
+              after=[v.co.copy() for v in eval_mesh.vertices]
+              eval_body.to_mesh_clear()
+              displacement=max(((a-b).length for a,b in zip(after,before)),default=0.0)
+              result["max_evaluated_vertex_displacement"]=displacement
+              result["deformation_test"]="passed" if displacement>1e-5 and weighted>0 else "failed"
               pb.rotation_euler=(0,0,0); bpy.context.view_layer.update()
+            else:
+              result["deformation_test"]="failed: upper_arm.L missing"
+            if result["deformation_test"]!="passed":
+              result["warnings"].append("Rig did not produce measurable evaluated-mesh deformation; do not integrate.")
+            
           except Exception as e:
             result["automatic_weights"]="failed: "+str(e)
             result["warnings"].append("Automatic skinning failed; manual weights are required.")
