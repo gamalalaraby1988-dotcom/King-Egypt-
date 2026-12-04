@@ -173,31 +173,32 @@ jobs:
           scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
           scene.view_settings.exposure=-1.0; scene.world.color=(0.12,0.12,0.12)
           variants=[
-            ('00_original',None,None),
-            ('01_royal_navy',(0.12,0.20,0.42,1.0),(0.38,0.43,0.48,1.0)),
-            ('02_deep_burgundy',(0.34,0.10,0.17,1.0),(0.25,0.27,0.30,1.0)),
-            ('03_dark_teal',(0.08,0.27,0.25,1.0),(0.48,0.46,0.40,1.0)),
+            ('00_original',None,None,None),
+            # shoe, trouser, inner-shirt colors; shirt is deliberately distinct from trousers
+            ('01_royal_navy',(0.12,0.20,0.42,1.0),(0.62,0.64,0.67,1.0),(0.48,0.78,0.88,1.0)),
+            ('02_deep_burgundy',(0.34,0.10,0.17,1.0),(0.24,0.25,0.28,1.0),(0.78,0.66,0.49,1.0)),
+            ('03_dark_teal',(0.08,0.27,0.25,1.0),(0.48,0.46,0.40,1.0),(0.08,0.13,0.25,1.0)),
           ]
           def tinted_copy(original,label,tint):
+              # Duplicate the material so the source asset and its shared texture stay untouched.
               mat=original.copy(); mat.name=original.name+'_PREVIEW_'+label
               mat.use_nodes=True
               nodes=mat.node_tree.nodes; links=mat.node_tree.links
               bs=next((n for n in nodes if n.type=='BSDF_PRINCIPLED'),None)
               if bs:
-                  source=next((l.from_node for l in list(links) if l.to_node==bs and l.to_socket==bs.inputs['Base Color']),None)
+                  incoming=[l for l in list(links) if l.to_node==bs and l.to_socket==bs.inputs['Base Color']]
+                  source_socket=incoming[0].from_socket if incoming else None
+                  for link in incoming: links.remove(link)
                   mix=nodes.new('ShaderNodeMixRGB'); mix.blend_type='MULTIPLY'
-                  mix.inputs[0].default_value=0.62
+                  mix.inputs[0].default_value=1.0
                   mix.inputs[2].default_value=tint
-                  if source:
-                      links.new(source.outputs['Color'],mix.inputs[1])
+                  if source_socket:
+                      links.new(source_socket,mix.inputs[1])
                   else:
                       mix.inputs[1].default_value=(1,1,1,1)
-                  for link in list(links):
-                      if link.to_node==bs and link.to_socket==bs.inputs['Base Color']:
-                          links.remove(link)
                   links.new(mix.outputs['Color'],bs.inputs['Base Color'])
               return mat
-          for label,shoe_tint,pants_tint in variants:
+          for label,shoe_tint,pants_tint,shirt_tint in variants:
               # Reset every mesh to its untouched source materials for each render.
               for ob,i,original in original_slots:
                   ob.material_slots[i].material=original
@@ -212,17 +213,20 @@ jobs:
                           if bs: bs.inputs['Base Color'].default_value=shoe_tint
                           shoe_copies[key]=mat
                       ob.material_slots[i].material=shoe_copies[key]
-                  # The pants and the colored jacket under-panels share one source texture
-                  # but are separate material slots, so tint them independently per preview.
+                  # pant_low_ is trousers; shirt_low (material Skirt) is the inner shirt.
+                  # They share a source bitmap, therefore each receives its own copied material
+                  # and an independent tint. Fishnet, body, hair and bag remain unchanged.
                   outfit_copies={}
+                  tint_by_material={'pant':pants_tint,'Skirt':shirt_tint}
                   for ob in meshes:
                       for i,slot in enumerate(ob.material_slots):
                           original=slot.material
-                          if original and original.name in {'pant','Skirt'}:
+                          if original and original.name in tint_by_material:
                               key=original.name
                               if key not in outfit_copies:
-                                  outfit_copies[key]=tinted_copy(original,label,pants_tint)
+                                  outfit_copies[key]=tinted_copy(original,label,tint_by_material[key])
                               ob.material_slots[i].material=outfit_copies[key]
+                  print('Applied separate outfit tints:',label,'pant=',pants_tint,'inner-shirt=',shirt_tint,'materials=',sorted(outfit_copies))
               scene.render.filepath=str(root/(label+'.png'))
               bpy.ops.render.render(write_still=True)
               out=root/(label+'.png')
