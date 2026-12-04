@@ -1,0 +1,58 @@
+name: List FREE ZPAC embedded entries read-only
+on:
+  push:
+    branches:
+      - inspect-free-zip
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Inspect internal ZIP entries without extracting assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          python3 - <<'PY'
+          import zipfile, json, hashlib, subprocess, re
+          with zipfile.ZipFile("assets/FREE.zip") as outer:
+              zprj = outer.read("ZPRJ/PROJECT FILE.zprj")
+          open("/tmp/project.zprj","wb").write(zprj)
+          r = subprocess.run(["7z","x","-y","-so","/tmp/project.zprj","PROJECT FILE.zpac"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
+          data = r.stdout
+          open("/tmp/project.zpac","wb").write(data)
+          report = {"zpac_bytes":len(data),"zpac_sha256":hashlib.sha256(data).hexdigest(),"zip_parse":"not_attempted","entries":[]}
+          try:
+              import io
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  report["zip_parse"]="success"
+                  for i in z.infolist():
+                      item={"name":i.filename,"compressed_bytes":i.compress_size,"uncompressed_bytes":i.file_size,"compression_method":i.compress_type,"crc32":f"{i.CRC:08x}","encrypted":bool(i.flag_bits & 1)}
+                      try:
+                          b=z.read(i)
+                          item["crc_test"]="pass"
+                          item["content_bytes_read"]=len(b)
+                          item["content_sha256"]=hashlib.sha256(b).hexdigest()
+                          item["likely_type"]="PNG" if b.startswith(b"\\x89PNG\\r\\n\\x1a\\n") else "JPEG" if b.startswith(b"\\xff\\xd8\\xff") else "FBX" if b.startswith(b"Kaydara FBX Binary") else "GLB" if b.startswith(b"glTF") else "OBJ-like" if re.search(rb"(?m)^v\\s",b[:200000]) else "unknown"
+                      except Exception as e:
+                          item["crc_test"]="failed: "+str(e)[:180]
+                      report["entries"].append(item)
+          except Exception as e:
+              report["zip_parse"]="failed: "+str(e)[:240]
+          print(json.dumps(report,indent=2))
+          open("/tmp/zpac-entry-report.json","w").write(json.dumps(report,indent=2))
+          PY
+      - name: Upload entry report
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-zpac-entry-list-read-only
+          path: /tmp/zpac-entry-report.json
+          if-no-files-found: error
+          retention-days: 14
