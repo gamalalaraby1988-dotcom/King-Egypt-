@@ -14,7 +14,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - name: Checkout approved development branch
         uses: actions/checkout@v4
@@ -120,19 +120,19 @@ jobs:
           area('Rim',(center.x+span*.8,center.y,center.z-span),span*span*7,span*.9)
           scene=bpy.context.scene
           scene.render.engine='BLENDER_EEVEE'
-          scene.eevee.taa_render_samples=48
-          scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.eevee.taa_render_samples=20
+          scene.render.resolution_x=1100; scene.render.resolution_y=720; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           scene.world.color=(.22,.22,.22)
           scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
           radius=span*1.45
           # X is vertical in this imported OBJ; orbit cameras in the YZ ground plane.
           # Use diagonal positions for front/rear three-quarter views and true side views.
+          # Rear-only pass: produce a clear direct rear view and a rear three-quarter view.
+          # Keep the camera above the ground plane; X is the vertical axis in this OBJ.
           views=[
-            ('front_three_quarter',-0.55,-0.84),
-            ('rear_three_quarter',0.55,0.84),
-            ('left_side',-1.0,0.0),
-            ('right_side',1.0,0.0),
+            ('rear_direct',0.0,1.0),
+            ('rear_three_quarter',0.48,0.88),
           ]
           body_variants=[
             ('silver',(.56,.61,.68),.72,.22),
@@ -162,7 +162,7 @@ jobs:
             'body_color_variants':[{'name':v[0],'rgb':v[1]} for v in body_variants],
             'note':'Inspection-only preview from the separate Horus 7 OBJ archive. Body colors are preview variants; materials remain provisional semantic assignments. Proprietary 3ds Max/V-Ray .mat values and original Audi A7 MAX texture mappings are not decoded or certified. No source asset is modified and nothing is integrated into the game.'
           },indent=2))
-          print('Rendered corrected front and rear inspection angles for',len(meshes),'mesh objects.')
+          print('Rendered rear inspection views for all three body colors:',len(meshes),'mesh objects.')
           PY
           blender -b -t 2 --python /tmp/a7/multi_angle.py
 
