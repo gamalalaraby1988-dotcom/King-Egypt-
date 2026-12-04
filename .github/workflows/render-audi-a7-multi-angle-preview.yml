@@ -129,7 +129,7 @@ jobs:
           # X is vertical in this imported OBJ; orbit cameras in the YZ ground plane.
           # Use diagonal positions for front/rear three-quarter views and true side views.
           # Rear-only pass: produce a clear direct rear view and a rear three-quarter view.
-          # Keep the camera above the ground plane; X is the vertical axis in this OBJ.
+          # Keep the camera close to vehicle height; X is the vertical axis in this OBJ.
           views=[
             ('rear_direct',0.0,1.0),
             ('rear_three_quarter',0.48,0.88),
@@ -147,7 +147,7 @@ jobs:
               body_bs.inputs['Metallic'].default_value=metallic
               body_bs.inputs['Roughness'].default_value=roughness
               for label,side_factor,long_factor in views:
-                  loc=Vector((center.x+span*.58,center.y+side_factor*radius,center.z+long_factor*radius))
+                  loc=Vector((center.x+span*.12,center.y+side_factor*radius,center.z+long_factor*radius))
                   bpy.ops.object.camera_add(location=loc)
                   cam=bpy.context.object; cam.name='CAM_'+color_name+'_'+label
                   cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
@@ -166,10 +166,10 @@ jobs:
           PY
           blender -b -t 2 --python /tmp/a7/multi_angle.py
 
-      - name: Upload four renders and assignment report
+      - name: Upload six rear renders and assignment report
         uses: actions/upload-artifact@v4
         with:
-          name: audi-a7-four-angle-inspection-preview
+          name: audi-a7-rear-angle-inspection-preview
           path: |
             /tmp/a7/out/audi-a7-*.png
             /tmp/a7/out/audi-a7-material-assignment-report.json
