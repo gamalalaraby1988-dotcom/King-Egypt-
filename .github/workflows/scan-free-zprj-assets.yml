@@ -1,0 +1,57 @@
+name: Scan FREE ZPRJ embedded asset signatures
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - inspect-free-zip
+    paths:
+      - '.github/workflows/scan-free-zprj-assets.yml'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Scan ZPRJ in memory only
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile, re, hashlib
+          path = "assets/FREE.zip"
+          member = "ZPRJ/PROJECT FILE.zprj"
+          signatures = {
+              "FBX binary": b"Kaydara FBX Binary",
+              "glTF binary": b"glTF",
+              "OBJ vertex record": b"\nv ",
+              "PNG": b"\x89PNG\r\n\x1a\n",
+              "JPEG": b"\xff\xd8\xff",
+              "ZIP local header": b"PK\x03\x04",
+              "GZIP": b"\x1f\x8b",
+              "7Z": b"7z\xbc\xaf\x27\x1c",
+              "Zstandard": b"\x28\xb5\x2f\xfd",
+              "SQLite": b"SQLite format 3\x00",
+          }
+          with zipfile.ZipFile(path) as z:
+              data = z.read(member)
+          print("SCAN_MODE: in-memory; no extraction; no writes")
+          print("BYTE_LENGTH:", len(data))
+          print("SHA256:", hashlib.sha256(data).hexdigest())
+          for name, sig in signatures.items():
+              offsets = []
+              start = 0
+              while True:
+                  pos = data.find(sig, start)
+                  if pos < 0: break
+                  offsets.append(pos)
+                  start = pos + 1
+                  if len(offsets) >= 20: break
+              print(f"{name}_MATCHES:", len(offsets), "OFFSETS:", offsets)
+          strings = re.findall(rb"[\x20-\x7e]{8,}", data)
+          print("PRINTABLE_STRING_COUNT:", len(strings))
+          for s in strings[:60]:
+              print("STRING:", s[:160].decode("ascii", "replace"))
+          print("CONCLUSION_LIMIT: signature absence cannot prove no assets exist; encrypted/compressed payloads may hide signatures.")
+          PY
