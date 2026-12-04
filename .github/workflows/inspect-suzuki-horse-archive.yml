@@ -93,6 +93,86 @@ jobs:
           Path("suzuki-horse-review/report.md").write_text("\n".join(report)+"\n",encoding="utf-8")
           print("\n".join(report))
           PY
+      - name: Render Suzuki Carry preview from FBX with Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y blender
+          mkdir -p suzuki-horse-review/previews
+          cat > suzuki-horse-review/render_preview.py <<'PY'
+          import bpy, math, json
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path("suzuki-horse-review")
+          model=root/"nested/Files/Suzuki Carry.FBX"
+          out=root/"previews"
+          if not model.is_file():
+              raise SystemExit(f"FBX not found: {model}")
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath=str(model), use_image_search=True)
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not meshes:
+              raise SystemExit("FBX imported but no mesh objects were found")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+hi)/2
+          size=hi-lo
+          span=max(size.x,size.y,size.z,1.0)
+          # Ground plane beneath the imported vehicle.
+          bpy.ops.mesh.primitive_plane_add(size=span*4, location=(center.x,center.y,lo.z-span*0.015))
+          floor=bpy.context.object
+          floor.name="Preview_Ground"
+          mat=bpy.data.materials.new("Neutral preview ground")
+          mat.diffuse_color=(0.12,0.14,0.17,1)
+          floor.data.materials.append(mat)
+          world=bpy.context.scene.world
+          if world is None:
+              world=bpy.data.worlds.new("World"); bpy.context.scene.world=world
+          world.color=(0.18,0.18,0.18)
+          def area(name,loc,power,size_light):
+              data=bpy.data.lights.new(name,'AREA'); data.energy=power; data.shape='DISK'; data.size=size_light
+              obj=bpy.data.objects.new(name,data); bpy.context.collection.objects.link(obj); obj.location=loc
+              obj.rotation_euler=(Vector(center)-obj.location).to_track_quat('-Z','Y').to_euler()
+          area("Key",center+Vector((span*1.5,-span*1.8,span*2.2)),1800,span*1.2)
+          area("Fill",center+Vector((-span*1.8,-span*0.4,span*1.0)),1100,span*1.4)
+          area("Rim",center+Vector((span*0.4,span*1.8,span*1.8)),1500,span)
+          cam_data=bpy.data.cameras.new("PreviewCamera"); cam=bpy.data.objects.new("PreviewCamera",cam_data); bpy.context.collection.objects.link(cam)
+          bpy.context.scene.camera=cam
+          cam_data.type='ORTHO'; cam_data.ortho_scale=span*2.0
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE'
+          scene.eevee.use_gtao=True
+          scene.eevee.gtao_distance=span*0.15
+          scene.eevee.gtao_factor=1.25
+          scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
+          scene.view_settings.view_transform='Standard'
+          scene.display.shading.light='STUDIO'
+          views={
+            'front':(0,-1,0.28),
+            'rear':(0,1,0.28),
+            'left':(-1,0,0.25),
+            'three_quarter':(-1,-1,0.38),
+          }
+          for name,direction in views.items():
+              d=Vector(direction).normalized()
+              cam.location=center+d*span*3.2
+              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+              scene.render.filepath=str(out/f"suzuki-carry-{name}.png")
+              bpy.ops.render.render(write_still=True)
+          mats=[]
+          for m in bpy.data.materials:
+              if m.name.startswith("Preview_"): continue
+              mats.append({"name":m.name,"diffuse_color":list(m.diffuse_color),"nodes":bool(m.use_nodes)})
+          summary={"source":str(model),"mesh_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"polygons":sum(len(o.data.polygons) for o in meshes),"bounds":{"x":size.x,"y":size.y,"z":size.z},"materials":mats}
+          (out/"material-object-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
+          print(json.dumps(summary,indent=2))
+          PY
+          blender -b -t 2 --python suzuki-horse-review/render_preview.py 2>&1 | tee suzuki-horse-review/blender-render.log
       - name: Upload inspection report and review files
         uses: actions/upload-artifact@v4
         with:
