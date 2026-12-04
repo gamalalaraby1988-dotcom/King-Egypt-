@@ -308,9 +308,41 @@ jobs:
               print('Exported UV map and filled region mask:',obj.name,'texture:',targets[key], 'mask:',mask_path)
           PY
           blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/export_uv.py
+      - name: Inspect character mesh and material assignments
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/inspect_meshes.py <<'PY'
+          import bpy
+          from pathlib import Path
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          out=[]
+          for ob in sorted((o for o in bpy.context.scene.objects if o.type=='MESH'),key=lambda x:x.name):
+              out.append(f'OBJECT {ob.name} vertices={len(ob.data.vertices)} faces={len(ob.data.polygons)}')
+              counts={}
+              for p in ob.data.polygons:
+                  name=ob.material_slots[p.material_index].material.name if p.material_index<len(ob.material_slots) and ob.material_slots[p.material_index].material else 'NONE'
+                  counts[name]=counts.get(name,0)+1
+              for name,count in sorted(counts.items()): out.append(f'  MATERIAL {name}: {count} faces')
+              if ob.data.uv_layers:
+                  uv=ob.data.uv_layers.active.data
+                  us=[x.uv.x for x in uv]; vs=[x.uv.y for x in uv]
+                  out.append(f'  UV bounds u={min(us):.5f}..{max(us):.5f} v={min(vs):.5f}..{max(vs):.5f}')
+              else: out.append('  UV NONE')
+          report='\\n'.join(out)+'\\n'
+          (root/'mesh_material_report.txt').write_text(report)
+          print(report)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/inspect_meshes.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-character-outfit-color-previews
-          path: shoe-color-previews/*.png
+          path: |\n            shoe-color-previews/*.png\n            shoe-color-previews/mesh_material_report.txt
           if-no-files-found: error
           retention-days: 14
