@@ -363,6 +363,27 @@ jobs:
                   us=[x.uv.x for x in uv]; vs=[x.uv.y for x in uv]
                   out.append(f'  UV bounds u={min(us):.5f}..{max(us):.5f} v={min(vs):.5f}..{max(vs):.5f}')
               else: out.append('  UV NONE')
+          # Diagnose connected shoe parts so sole and metal rings can be recolored independently.
+          for ob in sorted((o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith('boot_low')),key=lambda x:x.name):
+              mesh=ob.data
+              adjacency=[set() for _ in mesh.vertices]
+              for edge in mesh.edges:
+                  a,b=edge.vertices; adjacency[a].add(b); adjacency[b].add(a)
+              unseen=set(range(len(mesh.vertices))); components=[]
+              while unseen:
+                  seed=unseen.pop(); stack=[seed]; comp={seed}
+                  while stack:
+                      v=stack.pop()
+                      for n in adjacency[v]:
+                          if n in unseen: unseen.remove(n); comp.add(n); stack.append(n)
+                  if len(comp)>=3:
+                      faces=[p for p in mesh.polygons if all(i in comp for i in p.vertices)]
+                      coords=[ob.matrix_world @ mesh.vertices[i].co for i in comp]
+                      mins=[min(v[k] for v in coords) for k in range(3)]; maxs=[max(v[k] for v in coords) for k in range(3)]
+                      components.append((len(faces),len(comp),mins,maxs))
+              out.append(f'SHOE_COMPONENTS {ob.name} count={len(components)}')
+              for idx,(fc,vc,mins,maxs) in enumerate(sorted(components,key=lambda x:x[0],reverse=True)):
+                  out.append(f'  PART {idx}: faces={fc} vertices={vc} bounds=({mins[0]:.4f},{mins[1]:.4f},{mins[2]:.4f})..({maxs[0]:.4f},{maxs[1]:.4f},{maxs[2]:.4f})')
           report='\\n'.join(out)+'\\n'
           (root/'mesh_material_report.txt').write_text(report)
           print(report)
