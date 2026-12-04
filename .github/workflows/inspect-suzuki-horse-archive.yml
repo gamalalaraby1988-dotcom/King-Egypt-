@@ -93,7 +93,7 @@ jobs:
           Path("suzuki-horse-review/report.md").write_text("\n".join(report)+"\n",encoding="utf-8")
           print("\n".join(report))
           PY
-      - name: Render Suzuki Carry preview from FBX with Blender
+      - name: Render Suzuki Carry preview from OBJ with Blender
         shell: bash
         run: |
           set -euo pipefail
@@ -106,13 +106,13 @@ jobs:
           from pathlib import Path
           from mathutils import Vector
           root=Path("suzuki-horse-review")
-          model=root/"nested/Files/Suzuki Carry.FBX"
+          model=root/"nested/Files/Suzuki Carry.obj"
           out=root/"previews"
           if not model.is_file():
               raise SystemExit(f"FBX not found: {model}")
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=str(model))
+          bpy.ops.wm.obj_import(filepath=str(model))
           meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
           if not meshes:
               raise SystemExit("FBX imported but no mesh objects were found")
