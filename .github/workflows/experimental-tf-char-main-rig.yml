@@ -28,7 +28,7 @@ jobs:
           cd "$RUNNER_TEMP/blender-pinned"
           curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$ARCHIVE"
           curl -fL --retry 3 --retry-delay 2 "$BASE/blender-4.2.23.sha256" -o "$ARCHIVE.sha256"
-          sha256sum -c "$ARCHIVE.sha256"
+          grep -F "  $ARCHIVE" "$ARCHIVE.sha256" | sha256sum -c -
           tar -xJf "$ARCHIVE"
           BLENDER_BIN="$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64/blender"
           test -x "$BLENDER_BIN"
