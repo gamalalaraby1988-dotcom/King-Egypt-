@@ -243,11 +243,14 @@ jobs:
                                   outfit_copies[key]=tinted_copy(original,label,tint_by_material[key])
                               ob.material_slots[i].material=outfit_copies[key]
                   print('Applied outfit tints:',label,'trousers=',pants_tint,'jacket-trim-and-hood=',shoe_tint,'inner-shirt=original','materials=',sorted(outfit_copies))
-              scene.render.filepath=str(root/(label+'.png'))
-              bpy.ops.render.render(write_still=True)
-              out=root/(label+'.png')
-              if not out.exists() or out.stat().st_size<50000:
-                  raise RuntimeError('Preview is missing or suspiciously small: '+str(out))
+              # Save both front and rear views with identical framing and lighting.
+              for view,offset in [('front',(span*1.8,-span*2.8,span*0.25)),('back',(-span*1.8,span*2.8,span*0.25))]:
+                  cam.location=center+Vector(offset); aim(cam,center)
+                  scene.render.filepath=str(root/(label+'_'+view+'.png'))
+                  bpy.ops.render.render(write_still=True)
+                  out=root/(label+'_'+view+'.png')
+                  if not out.exists() or out.stat().st_size<50000:
+                      raise RuntimeError('Preview is missing or suspiciously small: '+str(out))
           print('Rendered full character meshes:',len(meshes),'shoe meshes:',len(boots))
           PY
           blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/render.py
@@ -258,7 +261,7 @@ jobs:
           from PIL import Image, ImageChops
           from pathlib import Path
           files=sorted(Path('shoe-color-previews').glob('*.png'))
-          assert len(files)==4, f'Expected 4 renders, got {len(files)}'
+          assert len(files)==8, f'Expected 8 renders (4 outfits x front/back), got {len(files)}'
           for p in files:
               im=Image.open(p).convert('RGB')
               assert im.size==(1100,1100), (p,im.size)
@@ -267,7 +270,7 @@ jobs:
               diff=ImageChops.difference(im,bg)
               assert diff.getbbox(), f'Blank render: {p}'
               assert p.stat().st_size>50000, f'Image too small: {p}'
-          print('Validated four full-size character preview files.')
+          print('Validated eight full-size character preview files (four front and four rear).')
           PY
       - name: Export UV maps for precise jacket and inner-shirt edits
         run: |
