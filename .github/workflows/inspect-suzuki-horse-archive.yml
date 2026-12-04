@@ -133,7 +133,7 @@ jobs:
           world=bpy.context.scene.world
           if world is None:
               world=bpy.data.worlds.new("World"); bpy.context.scene.world=world
-          world.color=(0.18,0.18,0.18)
+          world.color=(0.42,0.42,0.42)
           def area(name,loc,power,size_light):
               data=bpy.data.lights.new(name,'AREA'); data.energy=power; data.shape='DISK'; data.size=size_light
               obj=bpy.data.objects.new(name,data); bpy.context.collection.objects.link(obj); obj.location=loc
@@ -147,13 +147,18 @@ jobs:
           scene=bpy.context.scene
           scene.render.engine='BLENDER_WORKBENCH'
           scene.display.shading.light='STUDIO'
+          scene.display.shading.studiolight_rotate_z=math.radians(25)
+          scene.display.shading.studiolight_intensity=1.7
           scene.display.shading.color_type='MATERIAL'
-          scene.display.shading.show_shadows=True
+          scene.display.shading.background_type='WORLD'
+          scene.display.shading.show_shadows=False
           scene.display.shading.show_cavity=True
+          scene.display.shading.cavity_type='BOTH'
+          scene.display.shading.curvature_ridge_factor=1.35
+          scene.display.shading.curvature_valley_factor=1.0
           scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
           scene.view_settings.view_transform='Standard'
-          scene.display.shading.light='STUDIO'
           views={
             'front':(0,-1,0.28),
             'rear':(0,1,0.28),
