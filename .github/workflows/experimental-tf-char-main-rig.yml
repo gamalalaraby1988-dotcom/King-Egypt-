@@ -19,6 +19,18 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender and inspection dependencies
         uses: ./.github/actions/setup-blender
+      - name: Extract character texture archives for isolated inspection
+        run: |
+          set -euo pipefail
+          if ! command -v 7zz >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y 7zip || sudo apt-get install -y p7zip-full
+          fi
+          mkdir -p tf-char-rig-test/textures/TF_char_Textures tf-char-rig-test/textures/TF_char_Textures_2
+          7zz l "assets/TF_char_Textures.7z"
+          7zz l "assets/TF_char_Textures 2.7z"
+          7zz x -y "assets/TF_char_Textures.7z" "-otf-char-rig-test/textures/TF_char_Textures"
+          7zz x -y "assets/TF_char_Textures 2.7z" "-otf-char-rig-test/textures/TF_char_Textures_2"
       - name: Build isolated experimental rig and run deformation checks
         run: |
           set -euo pipefail
@@ -27,7 +39,27 @@ jobs:
           import bpy, os, json, math
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
-          bpy.ops.wm.fbx_import(filepath=src, use_image_search=False)
+          bpy.ops.wm.fbx_import(filepath=src)
+          # Resolve FBX image references against the two supplied texture archives.
+          texture_roots=[os.path.abspath("tf-char-rig-test/textures/TF_char_Textures"),
+                         os.path.abspath("tf-char-rig-test/textures/TF_char_Textures_2")]
+          texture_by_name={}
+          for root in texture_roots:
+            for walk_root, _, files in os.walk(root):
+              for filename in files:
+                if filename.lower().endswith((".png",".jpg",".jpeg",".tga",".bmp",".tif",".tiff",".webp")):
+                  texture_by_name.setdefault(filename.casefold(),os.path.join(walk_root,filename))
+          relinked=[]; unresolved=[]
+          for image in bpy.data.images:
+            if image.source not in {"FILE","TILED"}: continue
+            basename=os.path.basename(bpy.path.abspath(image.filepath)).casefold()
+            candidate=texture_by_name.get(basename)
+            if candidate:
+              image.filepath=candidate
+              try: image.reload(); relinked.append(os.path.basename(candidate))
+              except Exception: unresolved.append(os.path.basename(candidate))
+            elif basename:
+              unresolved.append(basename)
           all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
           meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
@@ -99,6 +131,9 @@ jobs:
           bpy.ops.object.mode_set(mode="OBJECT")
           # Automatic weights are experimental only; record failures instead of altering source.
           result={"source":"assets/TF_char_main.fbx","source_modified":False,
+                  "texture_files_found":len(texture_by_name),
+                  "textures_relinked":len(relinked),
+                  "unresolved_texture_names":unresolved,
                   "excluded_helper_meshes":excluded_meshes,
                   "included_source_meshes":[o.name for o in meshes],
                   "test_mesh":body.name,"bones":[b[0] for b in bones],
