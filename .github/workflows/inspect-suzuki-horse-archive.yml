@@ -320,6 +320,15 @@ jobs:
               cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
               scene.render.filepath=str(out/f"suzuki-carry-fbx-{name}.png")
               bpy.ops.render.render(write_still=True)
+          # Diagnostic only: record how FBX polygon faces use each material slot.
+          for o in meshes:
+              counts={}
+              for poly in o.data.polygons:
+                  idx=poly.material_index
+                  name=o.material_slots[idx].material.name if idx < len(o.material_slots) and o.material_slots[idx].material else "UNASSIGNED"
+                  counts[name]=counts.get(name,0)+1
+              if o.name in {"Body","Back  Door"}:
+                  print("BODY_MATERIAL_FACE_COUNTS", json.dumps({"object":o.name,"faces_by_material":counts},sort_keys=True))
           materials=[]
           for m in bpy.data.materials:
               materials.append({"name":m.name,"diffuse_color":list(m.diffuse_color),"use_nodes":bool(m.use_nodes),
