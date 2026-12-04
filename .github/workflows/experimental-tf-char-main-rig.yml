@@ -231,46 +231,69 @@ jobs:
           blend=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend")
           bpy.ops.wm.open_mainfile(filepath=blend)
           scene=bpy.context.scene
-          # Use Cycles so FBX material nodes and the relinked image textures are visible.
-          # Workbench only showed flat material swatches, making the character look gray.
           scene.render.engine="CYCLES"
-          scene.cycles.samples=16
+          scene.cycles.samples=24
           scene.cycles.use_denoising=True
-          scene.render.resolution_percentage=100
           scene.render.resolution_x=900
           scene.render.resolution_y=1100
           scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
           scene.render.film_transparent=False
-          scene.world.color=(0.035,0.035,0.045)
+          # Set an actual dark world shader background (world.color alone is viewport-only).
+          if scene.world is None: scene.world=bpy.data.worlds.new("PreviewWorld")
+          scene.world.use_nodes=True
+          bg=scene.world.node_tree.nodes.get("Background")
+          bg.inputs["Color"].default_value=(0.018,0.022,0.032,1)
+          bg.inputs["Strength"].default_value=0.8
           meshes=[o for o in scene.objects if o.type=="MESH" and o.name=="TF_char_main_RIG_TEST_MESH"]
           if not meshes: raise RuntimeError("Rig test mesh not found")
           body=meshes[0]
           arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
           if arm is None: raise RuntimeError("Experimental armature not found")
           bpy.context.view_layer.update()
-          corners=[body.matrix_world @ Vector(c) for c in body.bound_box]
-          lo=Vector(tuple(min(p[i] for p in corners) for i in range(3)))
-          hi=Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+          # Use evaluated vertex coordinates, not the object's possibly stale local bound_box.
+          deps=bpy.context.evaluated_depsgraph_get()
+          evaluated=body.evaluated_get(deps)
+          eval_mesh=evaluated.to_mesh()
+          points=[evaluated.matrix_world @ v.co for v in eval_mesh.vertices]
+          evaluated.to_mesh_clear()
+          if not points: raise RuntimeError("Evaluated character mesh has no vertices")
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
           center=(lo+hi)*0.5
-          height=hi.z-lo.z
-          # Camera and soft studio lighting; no source mesh/material edits.
+          height=max(hi.z-lo.z,1e-4)
+          width=max(hi.x-lo.x,1e-4)
+          depth=max(hi.y-lo.y,1e-4)
           cam_data=bpy.data.cameras.new("PreviewCamera")
           cam=bpy.data.objects.new("PreviewCamera",cam_data)
           scene.collection.objects.link(cam)
           scene.camera=cam
-          cam.location=center+Vector((height*0.10,-height*2.7,height*0.10))
-          direction=center-cam.location
-          cam.rotation_euler=direction.to_track_quat("-Z","Y").to_euler()
           cam_data.type="ORTHO"
-          cam_data.ortho_scale=height*1.18
-          def area(name,loc,power,size):
-            data=bpy.data.lights.new(name,"AREA"); data.energy=power; data.shape="DISK"; data.size=size
-            obj=bpy.data.objects.new(name,data); scene.collection.objects.link(obj); obj.location=center+Vector(loc)
+          aspect=scene.render.resolution_x/scene.render.resolution_y
+          def aim_and_fit(direction):
+            direction=Vector(direction).normalized()
+            distance=max(height,width,depth)*3.0
+            cam.location=center+direction*distance
+            cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+            bpy.context.view_layer.update()
+            inv=cam.matrix_world.inverted()
+            projected=[inv @ p for p in points]
+            half_x=max(abs(p.x) for p in projected)
+            half_y=max(abs(p.y) for p in projected)
+            cam_data.ortho_scale=max(2*half_y,2*half_x/aspect)*1.24
+          def area(name,offset,power,size):
+            data=bpy.data.lights.new(name,"AREA")
+            data.energy=power
+            data.shape="DISK"
+            data.size=max(size,0.1)
+            obj=bpy.data.objects.new(name,data)
+            scene.collection.objects.link(obj)
+            obj.location=center+Vector(offset)
             obj.rotation_euler=(center-obj.location).to_track_quat("-Z","Y").to_euler()
-          area("KeySoftbox",(height*1.5,-height*1.8,height*1.6),1500,height*1.0)
-          area("FillSoftbox",(-height*1.4,-height*1.2,height*.7),900,height*1.2)
-          area("RimSoftbox",(0,height*1.0,height*1.5),1700,height*.8)
+          scale=max(height,width,depth,0.1)
+          area("KeySoftbox",(scale*1.2,-scale*1.8,scale*1.4),1100,scale*1.1)
+          area("FillSoftbox",(-scale*1.4,-scale*1.0,scale*.6),650,scale*1.3)
+          area("RimSoftbox",(0,scale*1.2,scale*1.3),900,scale*.9)
           scene.view_settings.view_transform="Standard"
           scene.view_settings.look="Medium High Contrast"
           scene.view_settings.exposure=0
@@ -278,9 +301,11 @@ jobs:
           os.makedirs("tf-char-rig-test/previews",exist_ok=True)
           pb=arm.pose.bones.get("upper_arm.L")
           if pb: pb.rotation_mode="XYZ"
-          scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/01-neutral.png")
+          aim_and_fit((0,-1,0))
           if pb: pb.rotation_euler=(0,0,0)
-          bpy.context.view_layer.update(); bpy.ops.render.render(write_still=True)
+          bpy.context.view_layer.update()
+          scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/01-neutral.png")
+          bpy.ops.render.render(write_still=True)
           if pb:
             pb.rotation_euler=(math.radians(-55),0,0)
             bpy.context.view_layer.update()
@@ -288,11 +313,10 @@ jobs:
           bpy.ops.render.render(write_still=True)
           if pb: pb.rotation_euler=(0,0,0)
           bpy.context.view_layer.update()
+          aim_and_fit((1,0,0))
           scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/03-side-view.png")
-          cam.location=center+Vector((height*2.7,0,height*.10))
-          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
           bpy.ops.render.render(write_still=True)
-          print("VISUAL_PREVIEWS_CREATED: 3")
+          print("VISUAL_PREVIEWS_CREATED: 3; EVALUATED_BOUNDS:",tuple(lo),tuple(hi))
           PY
           blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_previews.py
       - uses: actions/upload-artifact@v4
