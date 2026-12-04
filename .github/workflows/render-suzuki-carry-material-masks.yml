@@ -1,0 +1,117 @@
+name: Render Suzuki Carry material region masks
+run-name: Render Suzuki Carry material region masks
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/render-suzuki-carry-material-masks.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender
+      - name: Extract original FBX
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested /tmp/suzuki/masks
+          7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root=Path("/tmp/suzuki")
+          for z in Path("/tmp/suzuki/source").rglob("*.zip"):
+              dest=root/"nested"/z.stem
+              dest.mkdir(parents=True,exist_ok=True)
+              with ZipFile(z) as f: f.extractall(dest)
+          model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          if not model.is_file(): raise SystemExit(f"Missing original FBX: {model}")
+          print(f"Using original FBX: {model}")
+          PY
+      - name: Render material masks from original geometry
+        run: |
+          cat > /tmp/suzuki/masks.py <<'PY'
+          import bpy, math, re
+          from pathlib import Path
+          from mathutils import Vector
+          src=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/masks")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.wm.fbx_import(filepath=str(src))
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise SystemExit("No mesh objects imported")
+          # Preserve original geometry; only temporary render materials are assigned in this disposable CI process.
+          points=[]
+          for o in meshes:
+              for c in o.bound_box: points.append(o.matrix_world @ Vector(c))
+          mn=Vector((min(p.x for p in points),min(p.y for p in points),min(p.z for p in points)))
+          mx=Vector((max(p.x for p in points),max(p.y for p in points),max(p.z for p in points)))
+          center=(mn+mx)*0.5
+          span=max((mx-mn).length,1.0)
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=1000
+          scene.render.resolution_y=700
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.render.film_transparent=False
+          scene.world.color=(0.025,0.025,0.025)
+          def emission(name, color):
+              m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
+              m.use_nodes=True
+              n=m.node_tree.nodes; n.clear()
+              e=n.new("ShaderNodeEmission"); e.inputs["Color"].default_value=(*color,1)
+              o=n.new("ShaderNodeOutputMaterial"); m.node_tree.links.new(e.outputs[0],o.inputs["Surface"])
+              return m
+          dark=emission("MASK_BACKGROUND",(0.025,0.025,0.025))
+          white=emission("MASK_TARGET",(1.0,1.0,1.0))
+          for o in meshes:
+              o.data.materials.clear()
+              o.data.materials.append(dark)
+          cam_data=bpy.data.cameras.new("MaskCamera"); cam=bpy.data.objects.new("MaskCamera",cam_data); scene.collection.objects.link(cam)
+          scene.camera=cam; cam.data.type='ORTHO'; cam.data.ortho_scale=span*1.45
+          def aim(obj, target):
+              obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
+          views={"three-quarter":Vector((1.7,-2.8,1.25)),"side":Vector((0,-3.5,0.55))}
+          for obj in meshes:
+              original_slots=list(obj.material_slots)
+              # Rebuild material slots with dark placeholder while retaining polygon material indices.
+              slot_count=max(len(original_slots), max((p.material_index for p in obj.data.polygons),default=0)+1)
+              obj.data.materials.clear()
+              for _ in range(slot_count): obj.data.materials.append(dark)
+              for mi in range(slot_count):
+                  mat_name=(original_slots[mi].name if mi<len(original_slots) else f"slot_{mi}")
+                  safe=re.sub(r'[^A-Za-z0-9_.-]+','_',mat_name)[:48]
+                  slug=re.sub(r'[^A-Za-z0-9_.-]+','_',obj.name)[:48]
+                  for p in obj.data.polygons: p.material_index=0 if p.material_index==mi else 0
+                  # Assign target faces to white, all other scene faces remain dark.
+                  obj.data.materials.clear(); obj.data.materials.append(dark); obj.data.materials.append(white)
+                  for p in obj.data.polygons: p.material_index=1 if p.material_index==mi else 0
+                  for direction,vec in views.items():
+                      cam.location=center+vec.normalized()*span*2.8
+                      aim(cam,center)
+                      scene.render.filepath=str(out/f"{slug}__{safe}__{direction}.png")
+                      bpy.ops.render.render(write_still=True)
+                  # reset target mesh before the next region
+                  for p in obj.data.polygons: p.material_index=0
+                  obj.data.materials.clear()
+                  for _ in range(slot_count): obj.data.materials.append(dark)
+          print(f"Rendered masks for {len(meshes)} mesh objects")
+          PY
+          blender -b -t 2 --python /tmp/suzuki/masks.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-material-region-masks
+          path: /tmp/suzuki/masks/*.png
+          if-no-files-found: error
+          retention-days: 14
