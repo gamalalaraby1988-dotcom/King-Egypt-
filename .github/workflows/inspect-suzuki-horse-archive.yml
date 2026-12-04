@@ -216,6 +216,67 @@ jobs:
           PY
           set -o pipefail
           blender -b -t 2 --python suzuki-horse-review/render_preview.py 2>&1 | tee suzuki-horse-review/blender-render.log
+      - name: Compare FBX import materials and render preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > suzuki-horse-review/render_fbx_preview.py <<'PY'
+          import bpy, json, math
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path("suzuki-horse-review")
+          model=root/"nested/Files/Suzuki Carry.FBX"
+          out=root/"previews"
+          if not model.is_file(): raise SystemExit(f"FBX missing: {model}")
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath=str(model),use_image_search=True)
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not meshes: raise SystemExit("FBX import produced no mesh objects")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+hi)/2; size=hi-lo; span=max(size.x,size.y,size.z,1.0)
+          world=bpy.context.scene.world
+          if world is None: world=bpy.data.worlds.new("World"); bpy.context.scene.world=world
+          world.color=(0.5,0.5,0.5)
+          def area(name,offset,power):
+              data=bpy.data.lights.new(name,'AREA'); data.energy=power; data.shape='DISK'; data.size=span*1.3
+              obj=bpy.data.objects.new(name,data); bpy.context.collection.objects.link(obj)
+              obj.location=center+Vector(offset)*span
+              obj.rotation_euler=(center-obj.location).to_track_quat('-Z','Y').to_euler()
+          area("Key",(1.5,-1.8,2.2),1800); area("Fill",(-1.8,-0.4,1.0),1100); area("Rim",(0.4,1.8,1.8),1500)
+          cd=bpy.data.cameras.new("FBXPreviewCamera"); cam=bpy.data.objects.new("FBXPreviewCamera",cd); bpy.context.collection.objects.link(cam)
+          bpy.context.scene.camera=cam; cd.type='ORTHO'; cd.ortho_scale=span*2.0
+          scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
+          scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
+          scene.display.shading.background_type='WORLD'; scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True; scene.display.shading.cavity_type='BOTH'
+          scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'
+          views={'front':(0,-1,0.28),'three_quarter':(-1,-1,0.38),'rear':(0,1,0.28)}
+          for name,direction in views.items():
+              d=Vector(direction).normalized(); cam.location=center+d*span*3.2
+              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+              scene.render.filepath=str(out/f"suzuki-carry-fbx-{name}.png")
+              bpy.ops.render.render(write_still=True)
+          materials=[]
+          for m in bpy.data.materials:
+              materials.append({"name":m.name,"diffuse_color":list(m.diffuse_color),"use_nodes":bool(m.use_nodes),
+                "images":[n.image.filepath for n in m.node_tree.nodes if n.type=='TEX_IMAGE' and n.image] if m.use_nodes and m.node_tree else []})
+          objects=[]
+          for o in meshes:
+              objects.append({"name":o.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),
+                "material_slots":[s.material.name if s.material else None for s in o.material_slots]})
+          summary={"source":str(model),"mesh_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),
+            "polygons":sum(len(o.data.polygons) for o in meshes),"bounds":{"x":size.x,"y":size.y,"z":size.z},
+            "materials":materials,"objects":objects}
+          (out/"fbx-material-object-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
+          print(json.dumps(summary,indent=2))
+          PY
+          set -o pipefail
+          blender -b -t 2 --python suzuki-horse-review/render_fbx_preview.py 2>&1 | tee suzuki-horse-review/fbx-render.log
       - name: Verify preview images exist
         shell: bash
         run: |
@@ -224,6 +285,8 @@ jobs:
             test -s "suzuki-horse-review/previews/suzuki-carry-${view}.png"
           done
           test -s suzuki-horse-review/previews/material-object-summary.json
+          test -s suzuki-horse-review/previews/fbx-material-object-summary.json
+          for view in front three_quarter rear; do test -s "suzuki-horse-review/previews/suzuki-carry-fbx-${view}.png"; done
       - name: Upload inspection report and review files
         uses: actions/upload-artifact@v4
         with:
