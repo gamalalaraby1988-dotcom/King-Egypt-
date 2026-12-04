@@ -36,12 +36,11 @@ jobs:
               with ZipFile(z) as f: f.extractall(dest)
           model=root/"nested"/"Files"/"Suzuki Carry.FBX"
           if not model.is_file(): raise SystemExit(f"Missing original FBX: {model}")
-          print(f"Using original FBX: {model}")
           PY
       - name: Render material masks from original geometry
         run: |
           cat > /tmp/suzuki/masks.py <<'PY'
-          import bpy, math, re
+          import bpy, re
           from pathlib import Path
           from mathutils import Vector
           src=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
@@ -50,63 +49,48 @@ jobs:
           bpy.ops.wm.fbx_import(filepath=str(src))
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise SystemExit("No mesh objects imported")
-          # Preserve original geometry; only temporary render materials are assigned in this disposable CI process.
-          points=[]
-          for o in meshes:
-              for c in o.bound_box: points.append(o.matrix_world @ Vector(c))
-          mn=Vector((min(p.x for p in points),min(p.y for p in points),min(p.z for p in points)))
-          mx=Vector((max(p.x for p in points),max(p.y for p in points),max(p.z for p in points)))
-          center=(mn+mx)*0.5
-          span=max((mx-mn).length,1.0)
+          points=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          mn=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          mx=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center=(mn+mx)*0.5; span=max((mx-mn).length,1.0)
           scene=bpy.context.scene
           scene.render.engine='BLENDER_EEVEE_NEXT'
-          scene.render.resolution_x=1000
-          scene.render.resolution_y=700
-          scene.render.resolution_percentage=100
-          scene.render.image_settings.file_format='PNG'
-          scene.render.film_transparent=False
-          scene.world.color=(0.025,0.025,0.025)
-          def emission(name, color):
-              m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
-              m.use_nodes=True
+          scene.render.resolution_x=900; scene.render.resolution_y=650; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
+          scene.world.color=(0.02,0.02,0.02)
+          def emission(name,color):
+              m=bpy.data.materials.new(name); m.use_nodes=True
               n=m.node_tree.nodes; n.clear()
               e=n.new("ShaderNodeEmission"); e.inputs["Color"].default_value=(*color,1)
               o=n.new("ShaderNodeOutputMaterial"); m.node_tree.links.new(e.outputs[0],o.inputs["Surface"])
               return m
-          dark=emission("MASK_BACKGROUND",(0.025,0.025,0.025))
-          white=emission("MASK_TARGET",(1.0,1.0,1.0))
-          for o in meshes:
-              o.data.materials.clear()
-              o.data.materials.append(dark)
+          dark=emission("MASK_DARK",(0.02,0.02,0.02)); white=emission("MASK_TARGET",(1,1,1))
+          for ob in meshes:
+              for p in ob.data.polygons: p.use_smooth=False
           cam_data=bpy.data.cameras.new("MaskCamera"); cam=bpy.data.objects.new("MaskCamera",cam_data); scene.collection.objects.link(cam)
-          scene.camera=cam; cam.data.type='ORTHO'; cam.data.ortho_scale=span*1.45
-          def aim(obj, target):
-              obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
-          views={"three-quarter":Vector((1.7,-2.8,1.25)),"side":Vector((0,-3.5,0.55))}
+          scene.camera=cam; cam.data.type='ORTHO'; cam.data.ortho_scale=span*1.5
+          def aim(target): cam.rotation_euler=(Vector(target)-cam.location).to_track_quat('-Z','Y').to_euler()
+          views={"three-quarter":Vector((1.7,-2.8,1.2)),"side":Vector((0,-3.5,0.5))}
           for obj in meshes:
-              original_slots=list(obj.material_slots)
-              # Rebuild material slots with dark placeholder while retaining polygon material indices.
-              slot_count=max(len(original_slots), max((p.material_index for p in obj.data.polygons),default=0)+1)
+              # Snapshot original material labels and per-face indices before changing temporary render materials.
+              labels=[slot.material.name if slot.material else f"slot_{i}" for i,slot in enumerate(obj.material_slots)]
+              face_indices=[p.material_index for p in obj.data.polygons]
+              count=max(len(labels),max(face_indices,default=0)+1)
+              labels += [f"slot_{i}" for i in range(len(labels),count)]
               obj.data.materials.clear()
-              for _ in range(slot_count): obj.data.materials.append(dark)
-              for mi in range(slot_count):
-                  mat_name=(original_slots[mi].name if mi<len(original_slots) else f"slot_{mi}")
-                  safe=re.sub(r'[^A-Za-z0-9_.-]+','_',mat_name)[:48]
-                  slug=re.sub(r'[^A-Za-z0-9_.-]+','_',obj.name)[:48]
-                  for p in obj.data.polygons: p.material_index=0 if p.material_index==mi else 0
-                  # Assign target faces to white, all other scene faces remain dark.
-                  obj.data.materials.clear(); obj.data.materials.append(dark); obj.data.materials.append(white)
-                  for p in obj.data.polygons: p.material_index=1 if p.material_index==mi else 0
+              obj.data.materials.append(dark); obj.data.materials.append(white)
+              slug=re.sub(r'[^A-Za-z0-9_.-]+','_',obj.name)[:40]
+              for mi,label in enumerate(labels):
+                  safe=re.sub(r'[^A-Za-z0-9_.-]+','_',label)[:40]
+                  for p,old_index in zip(obj.data.polygons,face_indices):
+                      p.material_index=1 if old_index==mi else 0
                   for direction,vec in views.items():
-                      cam.location=center+vec.normalized()*span*2.8
-                      aim(cam,center)
+                      cam.location=center+vec.normalized()*span*2.8; aim(center)
                       scene.render.filepath=str(out/f"{slug}__{safe}__{direction}.png")
                       bpy.ops.render.render(write_still=True)
-                  # reset target mesh before the next region
-                  for p in obj.data.polygons: p.material_index=0
-                  obj.data.materials.clear()
-                  for _ in range(slot_count): obj.data.materials.append(dark)
-          print(f"Rendered masks for {len(meshes)} mesh objects")
+              # Keep this object's entire silhouette dark for subsequent object masks.
+              for p in obj.data.polygons: p.material_index=0
+          print(f"Rendered masks for {len(meshes)} original mesh objects")
           PY
           blender -b -t 2 --python /tmp/suzuki/masks.py
       - uses: actions/upload-artifact@v4
