@@ -1,4 +1,4 @@
-name: Experimental TF Character Shoe Color Previews
+name: Experimental TF Character Outfit Color Previews
 on:
   workflow_dispatch:
   push:
@@ -89,7 +89,7 @@ jobs:
           map_Kd textures/bag_low-color.png
           bump -bm 0.3 textures/bag_low-normal.png
           MTL
-      - name: Render full-character previews with isolated shoe tints
+      - name: Render full-character previews with coordinated outfit colors
         run: |
           set -euo pipefail
           cat > shoe-color-previews/render.py <<'PY'
@@ -141,6 +141,11 @@ jobs:
                   mat.surface_render_method='DITHERED'
               bs.inputs['Roughness'].default_value=0.72
           boot_slots=[]
+          original_slots=[]
+          for ob in meshes:
+              for i,slot in enumerate(ob.material_slots):
+                  if slot.material:
+                      original_slots.append((ob,i,slot.material))
           for ob in boots:
               for i,slot in enumerate(ob.material_slots):
                   if slot.material:
@@ -168,27 +173,56 @@ jobs:
           scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
           scene.view_settings.exposure=-1.0; scene.world.color=(0.12,0.12,0.12)
           variants=[
-            ('00_original',None),
-            ('01_royal_navy',(0.12,0.20,0.42,1.0)),
-            ('02_deep_burgundy',(0.34,0.10,0.17,1.0)),
-            ('03_dark_teal',(0.08,0.27,0.25,1.0)),
+            ('00_original',None,None),
+            ('01_royal_navy',(0.12,0.20,0.42,1.0),(0.38,0.43,0.48,1.0)),
+            ('02_deep_burgundy',(0.34,0.10,0.17,1.0),(0.25,0.27,0.30,1.0)),
+            ('03_dark_teal',(0.08,0.27,0.25,1.0),(0.48,0.46,0.40,1.0)),
           ]
-          for label,tint in variants:
-              # Reset shoe slots to the original source material for every render.
-              for ob,i,original in boot_slots:
+          def tinted_copy(original,label,tint):
+              mat=original.copy(); mat.name=original.name+'_PREVIEW_'+label
+              mat.use_nodes=True
+              nodes=mat.node_tree.nodes; links=mat.node_tree.links
+              bs=next((n for n in nodes if n.type=='BSDF_PRINCIPLED'),None)
+              if bs:
+                  source=next((l.from_node for l in list(links) if l.to_node==bs and l.to_socket==bs.inputs['Base Color']),None)
+                  mix=nodes.new('ShaderNodeMixRGB'); mix.blend_type='MULTIPLY'
+                  mix.inputs[0].default_value=0.62
+                  mix.inputs[2].default_value=tint
+                  if source:
+                      links.new(source.outputs['Color'],mix.inputs[1])
+                  else:
+                      mix.inputs[1].default_value=(1,1,1,1)
+                  for link in list(links):
+                      if link.to_node==bs and link.to_socket==bs.inputs['Base Color']:
+                          links.remove(link)
+                  links.new(mix.outputs['Color'],bs.inputs['Base Color'])
+              return mat
+          for label,shoe_tint,pants_tint in variants:
+              # Reset every mesh to its untouched source materials for each render.
+              for ob,i,original in original_slots:
                   ob.material_slots[i].material=original
-              if tint is not None:
-                  copies={}
+              if shoe_tint is not None:
+                  shoe_copies={}
                   for ob,i,original in boot_slots:
                       key=original.name
-                      if key not in copies:
+                      if key not in shoe_copies:
                           mat=original.copy(); mat.name=key+'_PREVIEW_'+label
                           mat.use_nodes=True
                           bs=next((n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
-                          if bs:
-                              bs.inputs['Base Color'].default_value=tint
-                          copies[key]=mat
-                      ob.material_slots[i].material=copies[key]
+                          if bs: bs.inputs['Base Color'].default_value=shoe_tint
+                          shoe_copies[key]=mat
+                      ob.material_slots[i].material=shoe_copies[key]
+                  # The pants and the colored jacket under-panels share one source texture
+                  # but are separate material slots, so tint them independently per preview.
+                  outfit_copies={}
+                  for ob in meshes:
+                      for i,slot in enumerate(ob.material_slots):
+                          original=slot.material
+                          if original and original.name in {'pant','Skirt'}:
+                              key=original.name
+                              if key not in outfit_copies:
+                                  outfit_copies[key]=tinted_copy(original,label,pants_tint)
+                              ob.material_slots[i].material=outfit_copies[key]
               scene.render.filepath=str(root/(label+'.png'))
               bpy.ops.render.render(write_still=True)
               out=root/(label+'.png')
@@ -217,7 +251,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: tf-character-shoe-color-previews
+          name: tf-character-outfit-color-previews
           path: shoe-color-previews/*.png
           if-no-files-found: error
           retention-days: 14
