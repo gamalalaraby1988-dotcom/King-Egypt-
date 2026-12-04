@@ -105,7 +105,12 @@ jobs:
           else:
               bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
           scene=bpy.context.scene
-          meshes=[o for o in scene.objects if o.type=='MESH']
+          # Remove the unwanted bag from the character preview; preserve the source OBJ untouched.
+          for ob in scene.objects:
+              if ob.type=='MESH' and ob.name.startswith('bag_low'):
+                  ob.hide_render=True
+                  ob.hide_viewport=True
+          meshes=[o for o in scene.objects if o.type=='MESH' and not o.name.startswith('bag_low')]
           if not meshes:
               raise RuntimeError('OBJ import produced no character meshes')
           boots=[o for o in meshes if o.name in {'boot_low','boot_low_2'} or o.name.startswith('boot_low')]
