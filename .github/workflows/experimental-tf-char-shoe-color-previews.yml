@@ -180,9 +180,9 @@ jobs:
           variants=[
             ('00_original',None,None,None),
             # shoe and trouser colors; jacket trims/head cover follow shoe, inner shirt stays original
-            ('01_royal_navy',(0.035,0.075,0.24,1.0),(0.62,0.64,0.67,1.0),None),
-            ('02_deep_burgundy',(0.20,0.035,0.075,1.0),(0.24,0.25,0.28,1.0),None),
-            ('03_dark_teal',(0.025,0.16,0.15,1.0),(0.48,0.46,0.40,1.0),None),
+            ('01_royal_navy',(0.025,0.12,0.48,1.0),(0.68,0.70,0.74,1.0),None),
+            ('02_deep_burgundy',(0.42,0.015,0.075,1.0),(0.27,0.28,0.31,1.0),None),
+            ('03_dark_teal',(0.0,0.30,0.27,1.0),(0.56,0.53,0.46,1.0),None),
           ]
           def tinted_copy(original,label,tint):
               # Duplicate the material so the source asset and its shared texture stay untouched.
