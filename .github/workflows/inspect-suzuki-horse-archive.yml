@@ -98,12 +98,9 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           mkdir -p suzuki-horse-review/previews
-          BLENDER_PYTHON="$(blender -b --python-expr 'import sys; print(sys.executable)' 2>&1 | grep -E '^/' | tail -n 1)"
-          test -x "$BLENDER_PYTHON"
-          "$BLENDER_PYTHON" -m ensurepip --upgrade
-          "$BLENDER_PYTHON" -m pip install --no-cache-dir numpy
+          blender -b --python-expr "import numpy; print('NUMPY_OK', numpy.__version__)"
           cat > suzuki-horse-review/render_preview.py <<'PY'
           import bpy, math, json
           from pathlib import Path
