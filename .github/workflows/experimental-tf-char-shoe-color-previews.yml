@@ -174,10 +174,10 @@ jobs:
           scene.view_settings.exposure=-1.0; scene.world.color=(0.12,0.12,0.12)
           variants=[
             ('00_original',None,None,None),
-            # shoe, trouser, inner-shirt colors; shirt is deliberately distinct from trousers
-            ('01_royal_navy',(0.035,0.075,0.24,1.0),(0.62,0.64,0.67,1.0),(0.48,0.78,0.88,1.0)),
-            ('02_deep_burgundy',(0.20,0.035,0.075,1.0),(0.24,0.25,0.28,1.0),(0.78,0.66,0.49,1.0)),
-            ('03_dark_teal',(0.025,0.16,0.15,1.0),(0.48,0.46,0.40,1.0),(0.08,0.13,0.25,1.0)),
+            # shoe and trouser colors; jacket trims/head cover follow shoe, inner shirt stays original
+            ('01_royal_navy',(0.035,0.075,0.24,1.0),(0.62,0.64,0.67,1.0),None),
+            ('02_deep_burgundy',(0.20,0.035,0.075,1.0),(0.24,0.25,0.28,1.0),None),
+            ('03_dark_teal',(0.025,0.16,0.15,1.0),(0.48,0.46,0.40,1.0),None),
           ]
           def tinted_copy(original,label,tint):
               # Duplicate the material so the source asset and its shared texture stay untouched.
@@ -228,11 +228,12 @@ jobs:
                           if bs: bs.inputs['Base Color'].default_value=shoe_tint
                           shoe_copies[key]=mat
                       ob.material_slots[i].material=shoe_copies[key]
-                  # pant_low_ is trousers; shirt_low (material Skirt) is the inner shirt.
-                  # They share a source bitmap, therefore each receives its own copied material
-                  # and an independent tint. Fishnet, body, hair and bag remain unchanged.
+                  # pant_low_ is the trousers. The Skirt material on shirt_low
+                  # covers the jacket trim and hood in this supplied OBJ; match it
+                  # to the shoe color. The visible black inner top is not recolored.
+                  # Fishnet, body, hair and bag remain unchanged.
                   outfit_copies={}
-                  tint_by_material={'pant':pants_tint,'Skirt':shirt_tint}
+                  tint_by_material={'pant':pants_tint,'Skirt':shoe_tint}
                   for ob in meshes:
                       for i,slot in enumerate(ob.material_slots):
                           original=slot.material
@@ -241,7 +242,7 @@ jobs:
                               if key not in outfit_copies:
                                   outfit_copies[key]=tinted_copy(original,label,tint_by_material[key])
                               ob.material_slots[i].material=outfit_copies[key]
-                  print('Applied separate outfit tints:',label,'pant=',pants_tint,'inner-shirt=',shirt_tint,'materials=',sorted(outfit_copies))
+                  print('Applied outfit tints:',label,'trousers=',pants_tint,'jacket-trim-and-hood=',shoe_tint,'inner-shirt=original','materials=',sorted(outfit_copies))
               scene.render.filepath=str(root/(label+'.png'))
               bpy.ops.render.render(write_still=True)
               out=root/(label+'.png')
