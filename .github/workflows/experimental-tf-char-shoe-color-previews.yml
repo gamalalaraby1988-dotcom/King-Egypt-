@@ -24,7 +24,7 @@ jobs:
       - name: Install NumPy for Blender Python
         run: |
           set -euo pipefail
-          sudo apt-get install -y python3-numpy
+          sudo apt-get install -y python3-numpy python3-pil
           blender -b --python-expr "import numpy; print(numpy.__version__)"
       - name: Stage original character OBJ and its supplied textures
         run: |
@@ -46,6 +46,49 @@ jobs:
           cp "shoe-color-previews/a2/TF_char_Textures 2/body_low-color_.png" shoe-color-previews/source/textures/
           cp "shoe-color-previews/a2/TF_char_Textures 2/body_normal_.png" shoe-color-previews/source/textures/
           cp "shoe-color-previews/a2/TF_char_Textures 2/eye_color.jpg" shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/hair_color.png" shoe-color-previews/source/textures/
+          cat > shoe-color-previews/source/TF_char_main.mtl <<'MTL'
+          newmtl boot
+          Ka 0.12 0.12 0.12
+          Kd 0.28 0.25 0.22
+          Ks 0.18 0.18 0.18
+          Ns 24
+          newmtl pant
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/lowerbody_color.png
+          bump -bm 0.35 textures/lowerbody_normal.png
+          newmtl Skirt
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/lowerbody_color.png
+          bump -bm 0.35 textures/lowerbody_normal.png
+          newmtl body_
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/body_low-color_.png
+          bump -bm 0.3 textures/body_normal_.png
+          newmtl eye
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/eye_color.jpg
+          newmtl Hair_main
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/hair_color.png
+          bump -bm 0.25 textures/hair_normal.png
+          newmtl Fishnet
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/shirt_fn_color.png
+          map_d textures/shirt_fn_alpha.png
+          bump -bm 0.3 textures/shirt_normal.png
+          newmtl bag
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/bag_low-color.png
+          bump -bm 0.3 textures/bag_low-normal.png
+          MTL
       - name: Render full-character previews with isolated shoe tints
         run: |
           set -euo pipefail
@@ -78,7 +121,7 @@ jobs:
             'Skirt':('lowerbody_color.png','lowerbody_normal.png',None),
             'body_':('body_low-color_.png','body_normal_.png',None),
             'eye':('eye_color.jpg',None,None),
-            'Hair_main':(None,'hair_normal.png',None),
+            'Hair_main':('hair_color.png','hair_normal.png',None),
             'Fishnet':('shirt_fn_color.png','shirt_normal.png','shirt_fn_alpha.png'),
             'bag':('bag_low-color.png','bag_low-normal.png',None),
           }
