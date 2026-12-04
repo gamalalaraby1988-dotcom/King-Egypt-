@@ -54,12 +54,17 @@ jobs:
           def image_by_name(fragment):
               hits=[p for p in root.rglob('*') if p.is_file() and fragment.lower() in p.name.lower()]
               return str(hits[0]) if hits else None
-          def mat(name,color,metal=0,rough=.4,trans=0,image=None):
+          def mat(name,color,metal=0,rough=.4,trans=0,image=None,emission=None,emission_strength=0,coat=0):
               m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
               bs=m.node_tree.nodes.get('Principled BSDF')
               bs.inputs['Base Color'].default_value=(*color,1); bs.inputs['Metallic'].default_value=metal
               bs.inputs['Roughness'].default_value=rough
               if 'Transmission' in bs.inputs: bs.inputs['Transmission'].default_value=trans
+              if 'Coat Weight' in bs.inputs: bs.inputs['Coat Weight'].default_value=coat
+              if emission is not None:
+                  if 'Emission Color' in bs.inputs: bs.inputs['Emission Color'].default_value=(*emission,1)
+                  elif 'Emission' in bs.inputs: bs.inputs['Emission'].default_value=(*emission,1)
+                  if 'Emission Strength' in bs.inputs: bs.inputs['Emission Strength'].default_value=emission_strength
               if image and Path(image).exists():
                   tex=bpy.data.images.load(image,check_existing=True)
                   node=m.node_tree.nodes.new('ShaderNodeTexImage'); node.image=tex
@@ -67,12 +72,16 @@ jobs:
               return m
           mats={
             'body':mat('PREVIEW_Body_Silver',(.56,.61,.68),.72,.22),
-            'glass':mat('PREVIEW_Tinted_Glass',(.035,.075,.10),.18,.12,.22),
+            'glass':mat('PREVIEW_Smoked_Window_Glass',(.012,.028,.040),.12,.075,.48,coat=.42),
+            'lamp_clear':mat('PREVIEW_Clear_Headlamp_Cover',(.72,.82,.92),.08,.055,.62,coat=.55),
+            'lamp_white':mat('PREVIEW_LED_Headlamp_Detail',(.72,.86,1.0),.12,.12,emission=(.58,.78,1.0),emission_strength=.45,coat=.25),
+            'lamp_red':mat('PREVIEW_Red_Tail_Lamp_Lens',(.42,.006,.012),.12,.09,.28,emission=(.8,.008,.015),emission_strength=.22,coat=.4),
+            'mirror':mat('PREVIEW_Silver_Mirror_Glass',(.42,.48,.55),.82,.065,coat=.5),
             'rubber':mat('PREVIEW_Tire_Rubber',(.018,.021,.025),0,.82,image=image_by_name('Tire.png')),
             'rim':mat('PREVIEW_Rim_Chrome',(.58,.62,.68),.88,.2),
             'brake':mat('PREVIEW_Brake_Disc',(.32,.34,.36),.82,.32,image=image_by_name('Brake Disc.jpg')),
-            'light':mat('PREVIEW_Light_Lens',(.72,.82,.9),.12,.16,.28),
-            'redlight':mat('PREVIEW_Red_Light',(.55,.012,.018),.15,.2),
+            'light':mat('PREVIEW_Light_Lens',(.72,.82,.96),.16,.08,.35,emission=(.42,.62,.9),emission_strength=.18,coat=.5),
+            'redlight':mat('PREVIEW_Red_Light',(.48,.008,.016),.18,.085,.25,emission=(.72,.006,.012),emission_strength=.3,coat=.45),
             'interior':mat('PREVIEW_Interior_Charcoal',(.045,.038,.034),0,.68),
             'chrome':mat('PREVIEW_Chrome_Details',(.72,.75,.78),.92,.18),
             'plate':mat('PREVIEW_License_Plate',(.8,.8,.78),0,.5,image=image_by_name('AudiLicense.png')),
@@ -83,9 +92,13 @@ jobs:
               if 'tire' in n: key='rubber'
               elif 'disc_brake' in n: key='brake'
               elif 'rim' in n or 'wheel_steeler' in n: key='rim'
+              elif 'back_light_glass' in n: key='redlight'
               elif 'back_light' in n: key='redlight'
+              elif 'front_light_glass' in n: key='lamp_clear'
+              elif 'front_light' in n: key='lamp_white'
               elif 'license' in n or 'licanse' in n: key='plate'
-              elif 'glass' in n or 'glasses' in n or 'mirror' in n: key='glass'
+              elif 'mirror' in n: key='mirror'
+              elif 'glass' in n or 'glasses' in n: key='glass'
               elif 'light' in n: key='light'
               elif any(k in n for k in ['logo','grid','exhaust','antenna','handle','parks']): key='chrome'
               elif any(k in n for k in ['seat','inter','arm_rest','foot_area','luggage_cover','back_in']): key='interior'
