@@ -31,7 +31,9 @@ jobs:
       - name: Install NumPy for Blender Python
         run: |
           set -euo pipefail
-          blender -b --python-expr "import sys, subprocess; subprocess.check_call([sys.executable, '-m', 'ensurepip', '--upgrade']); subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', 'numpy'])"
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-numpy
+          blender -b --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
       - name: Inspect imported mesh materials and UV assignments
         run: |
           set -euo pipefail
