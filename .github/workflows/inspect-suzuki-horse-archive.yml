@@ -100,6 +100,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender
           mkdir -p suzuki-horse-review/previews
+          BLENDER_PYTHON="$(blender -b --python-expr 'import sys; print(sys.executable)' 2>&1 | grep -E '^/' | tail -n 1)"
+          test -x "$BLENDER_PYTHON"
+          "$BLENDER_PYTHON" -m ensurepip --upgrade
+          "$BLENDER_PYTHON" -m pip install --no-cache-dir numpy
           cat > suzuki-horse-review/render_preview.py <<'PY'
           import bpy, math, json
           from pathlib import Path
@@ -171,6 +175,14 @@ jobs:
           PY
           set -o pipefail
           blender -b -t 2 --python suzuki-horse-review/render_preview.py 2>&1 | tee suzuki-horse-review/blender-render.log
+      - name: Verify preview images exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          for view in front rear left three_quarter; do
+            test -s "suzuki-horse-review/previews/suzuki-carry-${view}.png"
+          done
+          test -s suzuki-horse-review/previews/material-object-summary.json
       - name: Upload inspection report and review files
         uses: actions/upload-artifact@v4
         with:
