@@ -282,11 +282,24 @@ jobs:
               bpy.ops.mesh.select_all(action='SELECT')
               bpy.ops.object.mode_set(mode='OBJECT')
               overlay=root/('UV_'+obj.name+'.png')
-              bpy.ops.uv.export_layout(filepath=str(overlay),size=(1024,1024),opacity=0.95)
-              base=Image.open(tex/targets[key]).convert('RGBA').resize((1024,1024))
-              lines=Image.open(overlay).convert('RGBA')
+              # Rasterize UV polygon edges directly with Pillow. Blender's built-in
+              # export_layout requires a GPU context and fails in headless CI.
+              from PIL import ImageDraw
+              overlay=root/('UV_'+obj.name+'.png')
+              size=1024
+              lines=Image.new('RGBA',(size,size),(0,0,0,0))
+              draw=ImageDraw.Draw(lines)
+              uv_layer=obj.data.uv_layers.active
+              for poly in obj.data.polygons:
+                  coords=[]
+                  for loop_index in poly.loop_indices:
+                      uv=uv_layer.data[loop_index].uv
+                      coords.append((int(uv.x*(size-1)),int((1.0-uv.y)*(size-1))))
+                  if len(coords)>=2:
+                      draw.line(coords+[coords[0]],fill=(255,70,40,235),width=2)
+              base=Image.open(tex/targets[key]).convert('RGBA').resize((size,size))
               base.alpha_composite(lines)
-              base.convert('RGB').save(overlay,quality=95)
+              base.convert('RGB').save(overlay)
               print('Exported UV map:',obj.name,'texture:',targets[key])
           PY
           blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/export_uv.py
