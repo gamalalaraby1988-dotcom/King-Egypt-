@@ -41,10 +41,11 @@ jobs:
           import bpy, os, json
           src=os.path.abspath("assets/TF_char_main.fbx")
           bpy.ops.preferences.addon_enable(module="io_scene_fbx")
-          if hasattr(bpy.ops.import_scene,"fbx"):
-            bpy.ops.import_scene.fbx(filepath=src)
-          else:
+          # Blender 5 uses the native wm.fbx_import operator.
+          if hasattr(bpy.ops.wm,"fbx_import"):
             bpy.ops.wm.fbx_import(filepath=src)
+          else:
+            bpy.ops.import_scene.fbx(filepath=src)
           roots=["shoe-inspection/textures/TF_char_Textures","shoe-inspection/textures/TF_char_Textures_2"]
           byname={}
           for root in roots:
