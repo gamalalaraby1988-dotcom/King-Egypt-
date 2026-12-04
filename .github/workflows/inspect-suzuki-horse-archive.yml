@@ -1,0 +1,85 @@
+name: Inspect Suzuki Horse archive read-only
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-suzuki-horse-archive.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install 7-Zip
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - name: Test and inspect archive without modifying source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Suzuki Horse.7z"
+          test -f "$ARCHIVE"
+          mkdir -p suzuki-horse-review/extracted
+          sha256sum "$ARCHIVE" | tee suzuki-horse-review/archive-sha256.txt
+          7z t "$ARCHIVE" | tee suzuki-horse-review/archive-test.txt
+          7z l -slt "$ARCHIVE" > suzuki-horse-review/archive-list.txt
+          7z x "$ARCHIVE" -osuzuki-horse-review/extracted -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import hashlib, json, re
+          root=Path("suzuki-horse-review/extracted")
+          report=[]
+          files=[p for p in root.rglob("*") if p.is_file()]
+          report.append("# Suzuki Horse archive inspection")
+          report.append(f"- Extracted files: {len(files)}")
+          report.append(f"- Total extracted size: {sum(p.stat().st_size for p in files):,} bytes")
+          report.append("")
+          report.append("## File inventory")
+          for p in sorted(files):
+              rel=p.relative_to(root).as_posix()
+              report.append(f"- {rel} | {p.stat().st_size:,} bytes | SHA256 {hashlib.sha256(p.read_bytes()).hexdigest()}")
+          report.append("")
+          report.append("## 3D model summary")
+          for p in sorted(files):
+              ext=p.suffix.lower()
+              if ext==".obj":
+                  text=p.read_text(errors="replace")
+                  counts=Counter(line.split()[0] for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#") and line.split())
+                  tris=0
+                  for line in text.splitlines():
+                      s=line.strip()
+                      if s.startswith("f "):
+                          n=len(s.split())-1
+                          if n>=3: tris+=n-2
+                  libs=re.findall(r"^\s*mtllib\s+(.+?)\s*$",text,re.M)
+                  report.append(f"- OBJ {p.relative_to(root)}: {counts['v']:,} vertices; {counts['vt']:,} UVs; {counts['vn']:,} normals; {counts['f']:,} polygon faces; approx {tris:,} triangles; MTL: {', '.join(libs) if libs else 'none'}")
+              elif ext==".mtl":
+                  text=p.read_text(errors="replace")
+                  mats=re.findall(r"^\s*newmtl\s+(.+?)\s*$",text,re.M)
+                  maps=re.findall(r"^\s*(?:map_Kd|map_Ka|map_Ks|bump|map_Bump|norm|disp)\s+(.+?)\s*$",text,re.M|re.I)
+                  report.append(f"- MTL {p.relative_to(root)}: {len(mats)} materials; texture references: {len(maps)}")
+                  for m in mats: report.append(f"  - material: {m}")
+                  for m in maps: report.append(f"  - texture: {m}")
+              elif ext in (".fbx",".glb",".gltf",".blend",".dae",".3ds"):
+                  report.append(f"- 3D asset {p.relative_to(root)}: {ext[1:].upper()} file, {p.stat().st_size:,} bytes (requires scene import for mesh/material metrics)")
+          report.append("")
+          report.append("## Image assets")
+          for p in sorted(files):
+              if p.suffix.lower() in (".png",".jpg",".jpeg",".tga",".bmp",".webp"):
+                  report.append(f"- {p.relative_to(root)} | {p.stat().st_size:,} bytes")
+          Path("suzuki-horse-review/report.md").write_text("\n".join(report)+"\n",encoding="utf-8")
+          print("\n".join(report))
+          PY
+      - name: Upload inspection report and extracted source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-horse-readonly-inspection
+          path: suzuki-horse-review/
+          if-no-files-found: error
+          retention-days: 14
