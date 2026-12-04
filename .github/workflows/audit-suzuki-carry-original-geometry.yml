@@ -1,0 +1,99 @@
+name: Audit Suzuki Carry original geometry
+run-name: Audit Suzuki Carry original geometry
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/audit-suzuki-carry-original-geometry.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender
+      - name: Extract original FBX
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested /tmp/suzuki/audit
+          7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root=Path("/tmp/suzuki")
+          for z in Path("/tmp/suzuki/source").rglob("*.zip"):
+              dest=root/"nested"/z.stem
+              dest.mkdir(parents=True,exist_ok=True)
+              with ZipFile(z) as f: f.extractall(dest)
+          model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          if not model.is_file(): raise SystemExit(f"Missing original FBX: {model}")
+          print(f"Original FBX: {model} ({model.stat().st_size} bytes)")
+          PY
+      - name: Audit mesh geometry without modifying source
+        run: |
+          cat > /tmp/suzuki/audit.py <<'PY'
+          import bpy, bmesh, json
+          from pathlib import Path
+          from mathutils import Vector
+          model=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/audit")
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.fbx_import(filepath=str(model))
+          bpy.context.view_layer.update()
+          report={"source":"Suzuki Carry.FBX (original, read-only audit)","objects":[],"summary":{}}
+          totals={"vertices":0,"edges":0,"faces":0,"boundary_edges":0,"nonmanifold_edges":0}
+          for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
+              me=obj.data
+              bm=bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+              comps=0
+              unseen=set(bm.verts)
+              while unseen:
+                  comps+=1; stack=[unseen.pop()]
+                  while stack:
+                      v=stack.pop()
+                      for e in v.link_edges:
+                          w=e.other_vert(v)
+                          if w in unseen: unseen.remove(w); stack.append(w)
+              boundary=sum(1 for e in bm.edges if e.is_boundary)
+              nonmanifold=sum(1 for e in bm.edges if not e.is_manifold)
+              loose=sum(1 for v in bm.verts if not v.link_edges)
+              mats=[]
+              for slot in obj.material_slots:
+                  mats.append(slot.material.name if slot.material else None)
+              dims=[round(float(x),4) for x in obj.dimensions]
+              item={"name":obj.name,"vertices":len(me.vertices),"edges":len(me.edges),"faces":len(me.polygons),
+                    "dimensions":dims,"location":[round(float(x),4) for x in obj.matrix_world.translation],
+                    "connected_components":comps,"boundary_edges":boundary,"nonmanifold_edges":nonmanifold,
+                    "loose_vertices":loose,"materials":mats}
+              report["objects"].append(item)
+              for k in totals: totals[k]+=item.get(k,0)
+              bm.free()
+          report["summary"]={"mesh_objects":len(report["objects"]),"totals":totals}
+          report["objects"].sort(key=lambda x:(-x["faces"],x["name"]))
+          (out/"geometry-audit.json").write_text(json.dumps(report,indent=2))
+          lines=["# Suzuki Carry original FBX — geometry audit","", "Read-only inspection. No source geometry or materials were modified.","",
+                 f"Mesh objects: {report['summary']['mesh_objects']}", "",
+                 "| Object | Faces | Components | Boundary edges | Non-manifold | Dimensions | Materials |",
+                 "|---|---:|---:|---:|---:|---|---|"]
+          for x in report["objects"]:
+              lines.append(f"| {x['name']} | {x['faces']} | {x['connected_components']} | {x['boundary_edges']} | {x['nonmanifold_edges']} | {x['dimensions']} | {', '.join(str(m) for m in x['materials'])} |")
+          (out/"geometry-audit.md").write_text("\n".join(lines)+"\n")
+          print((out/"geometry-audit.md").read_text())
+          PY
+          blender -b -t 2 --python /tmp/suzuki/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-original-geometry-audit
+          path: /tmp/suzuki/audit/
+          if-no-files-found: error
+          retention-days: 14
