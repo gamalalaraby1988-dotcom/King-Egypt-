@@ -1,0 +1,147 @@
+name: Render Audi A7 multi-angle material preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/render-audi-a7-multi-angle-preview.yml
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout approved development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender p7zip-full unzip libegl1 libgl1 libgles2
+
+      - name: Extract Horus 7 preview source (read-only)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/a7/source /tmp/a7/out
+          7z x "assets/Horus 7.7z" -o/tmp/a7/source -y
+          find /tmp/a7/source -type f -iname '*.zip' -print0 | while IFS= read -r -d '' z; do unzip -oq "$z" -d /tmp/a7/source; done
+          OBJ="$(find /tmp/a7/source -type f -iname '*.obj' -printf '%s %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
+          test -n "$OBJ"
+          printf '%s\n' "$OBJ" > /tmp/a7/obj_path.txt
+
+      - name: Render four inspection angles with provisional materials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/a7/multi_angle.py <<'PY'
+          import bpy, json, math
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path('/tmp/a7/source')
+          obj_path=Path(open('/tmp/a7/obj_path.txt').read().strip())
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.obj_import(filepath=str(obj_path), forward_axis='NEGATIVE_Z', up_axis='Y', use_split_objects=True, use_split_groups=True)
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if len(meshes)<20: raise RuntimeError(f'Expected separated OBJ groups, got {len(meshes)}')
+          def image_by_name(fragment):
+              hits=[p for p in root.rglob('*') if p.is_file() and fragment.lower() in p.name.lower()]
+              return str(hits[0]) if hits else None
+          def mat(name,color,metal=0,rough=.4,trans=0,image=None):
+              m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
+              bs=m.node_tree.nodes.get('Principled BSDF')
+              bs.inputs['Base Color'].default_value=(*color,1); bs.inputs['Metallic'].default_value=metal
+              bs.inputs['Roughness'].default_value=rough
+              if 'Transmission' in bs.inputs: bs.inputs['Transmission'].default_value=trans
+              if image and Path(image).exists():
+                  tex=bpy.data.images.load(image,check_existing=True)
+                  node=m.node_tree.nodes.new('ShaderNodeTexImage'); node.image=tex
+                  m.node_tree.links.new(node.outputs['Color'],bs.inputs['Base Color'])
+              return m
+          mats={
+            'body':mat('PREVIEW_Body_Silver',(0.42,.48,.55),.78,.24),
+            'glass':mat('PREVIEW_Tinted_Glass',(.035,.075,.10),.18,.12,.22),
+            'rubber':mat('PREVIEW_Tire_Rubber',(.018,.021,.025),0,.82,image=image_by_name('Tire.png')),
+            'rim':mat('PREVIEW_Rim_Chrome',(.58,.62,.68),.88,.2),
+            'brake':mat('PREVIEW_Brake_Disc',(.32,.34,.36),.82,.32,image=image_by_name('Brake Disc.jpg')),
+            'light':mat('PREVIEW_Light_Lens',(.72,.82,.9),.12,.16,.28),
+            'redlight':mat('PREVIEW_Red_Light',(.55,.012,.018),.15,.2),
+            'interior':mat('PREVIEW_Interior_Charcoal',(.045,.038,.034),0,.68),
+            'chrome':mat('PREVIEW_Chrome_Details',(.72,.75,.78),.92,.18),
+            'plate':mat('PREVIEW_License_Plate',(.8,.8,.78),0,.5,image=image_by_name('AudiLicense.png')),
+          }
+          report=[]
+          for o in meshes:
+              n=o.name.lower()
+              if 'tire' in n: key='rubber'
+              elif 'disc_brake' in n: key='brake'
+              elif 'rim' in n or 'wheel_steeler' in n: key='rim'
+              elif 'back_light' in n: key='redlight'
+              elif 'license' in n or 'licanse' in n: key='plate'
+              elif 'glass' in n or 'glasses' in n or 'mirror' in n: key='glass'
+              elif 'light' in n: key='light'
+              elif any(k in n for k in ['logo','grid','exhaust','antenna','handle','parks']): key='chrome'
+              elif any(k in n for k in ['seat','inter','arm_rest','foot_area','luggage_cover','back_in']): key='interior'
+              elif any(k in n for k in ['bonnet','bumper','door','roof','body_frame','front_side','up_chase']): key='body'
+              else: key='interior'
+              o.data.materials.clear(); o.data.materials.append(mats[key])
+              report.append({'object':o.name,'material':mats[key].name,'classification':key,'faces':len(o.data.polygons)})
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          mn=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          mx=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(mn+mx)/2; span=max((mx-mn).length,1.0)
+          def area(name,loc,power,size):
+              bpy.ops.object.light_add(type='AREA',location=loc)
+              l=bpy.context.object; l.name=name; l.data.energy=power; l.data.shape='DISK'; l.data.size=size
+              l.rotation_euler=(center-l.location).to_track_quat('-Z','Y').to_euler()
+          area('Key',(center.x+span,center.y+span,center.z+span),span*span*7,span)
+          area('Fill',(center.x-span,center.y+span*.4,center.z),span*span*4,span*.8)
+          area('Rim',(center.x,center.y+span,center.z-span),span*span*5,span*.7)
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE'
+          scene.eevee.taa_render_samples=48
+          scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.world.color=(.22,.22,.22)
+          scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
+          radius=span*1.35
+          views=[('front_three_quarter',0),('rear_three_quarter',180),('left_side',90),('right_side',270)]
+          for label,deg in views:
+              a=math.radians(deg)
+              loc=Vector((center.x+math.sin(a)*radius,center.y+span*.48,center.z+math.cos(a)*radius))
+              bpy.ops.object.camera_add(location=loc)
+              cam=bpy.context.object; cam.name='CAM_'+label
+              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+              cam.data.lens=55; scene.camera=cam
+              scene.render.filepath=f'/tmp/a7/out/audi-a7-{label}.png'
+              bpy.ops.render.render(write_still=True)
+              bpy.data.objects.remove(cam,do_unlink=True)
+          Path('/tmp/a7/out/audi-a7-material-assignment-report.json').write_text(json.dumps({
+            'mesh_objects':len(meshes),'assignments':report,
+            'source_images':{k:image_by_name(k) for k in ['Tire.png','Brake Disc.jpg','AudiLicense.png']},
+            'views':[v[0] for v in views],
+            'note':'Inspection-only preview from the separate Horus 7 OBJ archive. Materials are provisional semantic assignments; silver body and several finishes are approximations. Proprietary 3ds Max/V-Ray .mat values and original Audi A7 MAX texture mappings are not decoded or certified. No source asset is modified and nothing is integrated into the game.'
+          },indent=2))
+          print('Rendered four inspection angles for',len(meshes),'mesh objects.')
+          PY
+          blender -b -t 2 --python /tmp/a7/multi_angle.py
+
+      - name: Upload four renders and assignment report
+        uses: actions/upload-artifact@v4
+        with:
+          name: audi-a7-four-angle-inspection-preview
+          path: |
+            /tmp/a7/out/audi-a7-front_three_quarter.png
+            /tmp/a7/out/audi-a7-rear_three_quarter.png
+            /tmp/a7/out/audi-a7-left_side.png
+            /tmp/a7/out/audi-a7-right_side.png
+            /tmp/a7/out/audi-a7-material-assignment-report.json
+          if-no-files-found: error
+          retention-days: 14
