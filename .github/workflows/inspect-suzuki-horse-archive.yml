@@ -111,7 +111,7 @@ jobs:
               raise SystemExit(f"FBX not found: {model}")
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=str(model), use_image_search=True)
+          bpy.ops.import_scene.fbx(filepath=str(model))
           meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
           if not meshes:
               raise SystemExit("FBX imported but no mesh objects were found")
@@ -172,7 +172,8 @@ jobs:
           (out/"material-object-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
           print(json.dumps(summary,indent=2))
           PY
-          blender -b -t 2 --python suzuki-horse-review/render_preview.py 2>&1 | tee suzuki-horse-review/blender-render.log
+          set -o pipefail
+blender -b -t 2 --python suzuki-horse-review/render_preview.py 2>&1 | tee suzuki-horse-review/blender-render.log
       - name: Upload inspection report and review files
         uses: actions/upload-artifact@v4
         with:
