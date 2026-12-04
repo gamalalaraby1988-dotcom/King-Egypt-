@@ -1,0 +1,69 @@
+name: Inspect Audi A7 2017 MAX internals read-only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-max:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full file binutils
+
+      - name: Inspect MAX file in temporary runner directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Audi+A7+2017.7z"
+          test -f "$ARCHIVE"
+          WORK="$(mktemp -d)"
+          OUT="$RUNNER_TEMP/audi-max-report"
+          mkdir -p "$OUT"
+          7z x -y "-o$WORK" "$ARCHIVE" >/dev/null
+          MAX="$WORK/Audi+A7+2017.max"
+          test -f "$MAX"
+          file "$MAX" | tee "$OUT/file-type.txt"
+          stat -c 'Size: %s bytes' "$MAX" | tee "$OUT/file-size.txt"
+          head -c 128 "$MAX" | od -An -tx1c > "$OUT/header-hex.txt"
+          strings -a -n 5 "$MAX" > "$OUT/all-strings.txt"
+          grep -Eai '3ds.?max|autodesk|version|material|map|bitmap|texture|\.jpg|\.jpeg|\.png|\.tif|\.tga|\.dds|\.exr|\.vray|corona|physical.?material|standard.?material|\.max' "$OUT/all-strings.txt" > "$OUT/relevant-strings.txt" || true
+          {
+            echo "# Audi A7 2017 MAX — read-only binary inspection"
+            echo
+            echo "- Source: assets/Audi+A7+2017.7z"
+            echo "- Original archive was not modified."
+            echo "- MAX file was extracted only into a temporary GitHub Actions runner directory."
+            echo "- No conversion, rendering, or project integration was performed."
+            echo
+            echo "## File identification"
+            cat "$OUT/file-type.txt"
+            cat "$OUT/file-size.txt"
+            echo
+            echo "## Relevant string matches"
+            if test -s "$OUT/relevant-strings.txt"; then
+              sed -n '1,250p' "$OUT/relevant-strings.txt"
+            else
+              echo "No matching readable strings found."
+            fi
+            echo
+            echo "## Header bytes"
+            sed -n '1,12p' "$OUT/header-hex.txt"
+          } > "$OUT/inspection-report.md"
+          rm -rf "$WORK"
+
+      - name: Upload read-only MAX inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: audi-a7-2017-max-readonly-inspection
+          path: ${{ runner.temp }}/audi-max-report/
+          if-no-files-found: error
