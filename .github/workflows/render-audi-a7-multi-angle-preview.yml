@@ -72,10 +72,11 @@ jobs:
               return m
           mats={
             'body':mat('PREVIEW_Body_Silver',(.56,.61,.68),.72,.22),
-            'glass':mat('PREVIEW_Smoked_Window_Glass',(.012,.028,.040),.12,.075,.48,coat=.42),
+            'glass':mat('PREVIEW_Tinted_Glass_Refined',(.075,.115,.145),.08,.12,.22,coat=.5),
             'lamp_clear':mat('PREVIEW_Clear_Headlamp_Cover',(.72,.82,.92),.08,.055,.62,coat=.55),
             'lamp_white':mat('PREVIEW_LED_Headlamp_Detail',(.72,.86,1.0),.12,.12,emission=(.58,.78,1.0),emission_strength=.45,coat=.25),
-            'lamp_red':mat('PREVIEW_Red_Tail_Lamp_Lens',(.42,.006,.012),.12,.09,.28,emission=(.8,.008,.015),emission_strength=.22,coat=.4),
+            'lamp_red':mat('PREVIEW_Red_Tail_Lamp_Lens',(.30,.008,.018),.12,.10,.32,emission=(.48,.004,.012),emission_strength=.12,coat=.5),
+            'tail_led':mat('PREVIEW_Tail_Lamp_LED_Detail',(.85,.025,.035),.18,.13,.08,emission=(1.0,.012,.022),emission_strength=.75,coat=.35),
             'mirror':mat('PREVIEW_Silver_Mirror_Glass',(.42,.48,.55),.82,.065,coat=.5),
             'rubber':mat('PREVIEW_Tire_Rubber',(.018,.021,.025),0,.82,image=image_by_name('Tire.png')),
             'rim':mat('PREVIEW_Rim_Chrome',(.58,.62,.68),.88,.2),
@@ -93,7 +94,7 @@ jobs:
               elif 'disc_brake' in n: key='brake'
               elif 'rim' in n or 'wheel_steeler' in n: key='rim'
               elif 'back_light_glass' in n: key='redlight'
-              elif 'back_light' in n: key='redlight'
+              elif 'back_light' in n: key='tail_led'
               elif 'front_light_glass' in n: key='lamp_clear'
               elif 'front_light' in n: key='lamp_white'
               elif 'license' in n or 'licanse' in n: key='plate'
@@ -101,7 +102,8 @@ jobs:
               elif 'glass' in n or 'glasses' in n: key='glass'
               elif 'light' in n: key='light'
               elif any(k in n for k in ['logo','grid','exhaust','antenna','handle','parks']): key='chrome'
-              elif any(k in n for k in ['seat','inter','arm_rest','foot_area','luggage_cover','back_in']): key='interior'
+              elif 'back_in' in n: key='body'
+              elif any(k in n for k in ['seat','inter','arm_rest','foot_area','luggage_cover']): key='interior'
               elif any(k in n for k in ['bonnet','bumper','door','roof','body_frame','front_side','up_chase']): key='body'
               else: key='interior'
               o.data.materials.clear(); o.data.materials.append(mats[key])
@@ -166,7 +168,7 @@ jobs:
           PY
           blender -b -t 2 --python /tmp/a7/multi_angle.py
 
-      - name: Upload six rear renders and assignment report
+      - name: Upload six rear renders and updated material report
         uses: actions/upload-artifact@v4
         with:
           name: audi-a7-rear-angle-inspection-preview
