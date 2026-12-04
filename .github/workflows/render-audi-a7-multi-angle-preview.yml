@@ -150,8 +150,8 @@ jobs:
               body_bs.inputs['Roughness'].default_value=roughness
               for label,side_factor,long_factor in views:
                   # Place the camera at lower body height using the actual X-axis vehicle height, not the full diagonal span.
-              camera_height=mn.x+(mx.x-mn.x)*.38
-              loc=Vector((camera_height,center.y+side_factor*radius,center.z+long_factor*radius))
+                  camera_height=mn.x+(mx.x-mn.x)*.38
+                  loc=Vector((camera_height,center.y+side_factor*radius,center.z+long_factor*radius))
                   bpy.ops.object.camera_add(location=loc)
                   cam=bpy.context.object; cam.name='CAM_'+color_name+'_'+label
                   cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
