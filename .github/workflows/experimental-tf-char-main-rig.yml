@@ -66,10 +66,15 @@ jobs:
           src=os.path.abspath("assets/TF_char_main.fbx")
           import_error=None
           try:
-            if hasattr(bpy.ops.wm, "fbx_import"):
+            # Blender 4.2 ships the legacy FBX add-on; enable it before
+            # checking operators. Newer Blender builds may expose wm.fbx_import.
+            bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+            if hasattr(bpy.ops.import_scene, "fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+            elif hasattr(bpy.ops.wm, "fbx_import"):
               bpy.ops.wm.fbx_import(filepath=src)
             else:
-              bpy.ops.import_scene.fbx(filepath=src)
+              raise RuntimeError("No FBX import operator is available after enabling io_scene_fbx")
           except Exception as e:
             # Some FBX files contain stale Windows texture paths. Blender may report
             # those image failures after it has already imported the mesh objects.
