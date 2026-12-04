@@ -134,20 +134,33 @@ jobs:
             ('left_side',-1.0,0.0),
             ('right_side',1.0,0.0),
           ]
-          for label,side_factor,long_factor in views:
-              loc=Vector((center.x+span*.10,center.y+side_factor*radius,center.z+long_factor*radius))
-              bpy.ops.object.camera_add(location=loc)
-              cam=bpy.context.object; cam.name='CAM_'+label
-              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
-              cam.data.lens=58; scene.camera=cam
-              scene.render.filepath=f'/tmp/a7/out/audi-a7-{label}.png'
-              bpy.ops.render.render(write_still=True)
-              bpy.data.objects.remove(cam,do_unlink=True)
+          body_variants=[
+            ('silver',(.56,.61,.68),.72,.22),
+            ('pearl_black',(.018,.023,.032),.82,.19),
+            ('royal_navy',(.018,.075,.19),.78,.20),
+          ]
+          for color_name,color,metallic,roughness in body_variants:
+              body_mat=mats['body']
+              body_mat.diffuse_color=(*color,1)
+              body_bs=body_mat.node_tree.nodes.get('Principled BSDF')
+              body_bs.inputs['Base Color'].default_value=(*color,1)
+              body_bs.inputs['Metallic'].default_value=metallic
+              body_bs.inputs['Roughness'].default_value=roughness
+              for label,side_factor,long_factor in views:
+                  loc=Vector((center.x+span*.10,center.y+side_factor*radius,center.z+long_factor*radius))
+                  bpy.ops.object.camera_add(location=loc)
+                  cam=bpy.context.object; cam.name='CAM_'+color_name+'_'+label
+                  cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+                  cam.data.lens=58; scene.camera=cam
+                  scene.render.filepath=f'/tmp/a7/out/audi-a7-{color_name}-{label}.png'
+                  bpy.ops.render.render(write_still=True)
+                  bpy.data.objects.remove(cam,do_unlink=True)
           Path('/tmp/a7/out/audi-a7-material-assignment-report.json').write_text(json.dumps({
             'mesh_objects':len(meshes),'assignments':report,
             'source_images':{k:image_by_name(k) for k in ['Tire.png','Brake Disc.jpg','AudiLicense.png']},
             'views':[v[0] for v in views],
-            'note':'Inspection-only preview from the separate Horus 7 OBJ archive. Materials are provisional semantic assignments; silver body and several finishes are approximations. Proprietary 3ds Max/V-Ray .mat values and original Audi A7 MAX texture mappings are not decoded or certified. No source asset is modified and nothing is integrated into the game.'
+            'body_color_variants':[{'name':v[0],'rgb':v[1]} for v in body_variants],
+            'note':'Inspection-only preview from the separate Horus 7 OBJ archive. Body colors are preview variants; materials remain provisional semantic assignments. Proprietary 3ds Max/V-Ray .mat values and original Audi A7 MAX texture mappings are not decoded or certified. No source asset is modified and nothing is integrated into the game.'
           },indent=2))
           print('Rendered four inspection angles for',len(meshes),'mesh objects.')
           PY
@@ -158,10 +171,7 @@ jobs:
         with:
           name: audi-a7-four-angle-inspection-preview
           path: |
-            /tmp/a7/out/audi-a7-front_three_quarter.png
-            /tmp/a7/out/audi-a7-rear_three_quarter.png
-            /tmp/a7/out/audi-a7-left_side.png
-            /tmp/a7/out/audi-a7-right_side.png
+            /tmp/a7/out/audi-a7-*.png
             /tmp/a7/out/audi-a7-material-assignment-report.json
           if-no-files-found: error
           retention-days: 14
