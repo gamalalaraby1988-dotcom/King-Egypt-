@@ -33,6 +33,34 @@ jobs:
           "$SEVENZIP" l "assets/TF_char_Textures 2.7z"
           "$SEVENZIP" x -y "assets/TF_char_Textures.7z" "-otf-char-rig-test/textures/TF_char_Textures"
           "$SEVENZIP" x -y "assets/TF_char_Textures 2.7z" "-otf-char-rig-test/textures/TF_char_Textures_2"
+      - name: Patch Blender 5.0.1 FBX exporter compatibility
+        run: |
+          set -euo pipefail
+          ADDON="$(find /usr/lib/blender -path '*/io_scene_fbx/__init__.py' -print -quit)"
+          if [ -z "$ADDON" ]; then
+            echo "FBX exporter add-on source not found"
+            exit 1
+          fi
+          python3 - "$ADDON" <<'PY'
+          import sys
+          path=sys.argv[1]
+          with open(path,encoding="utf-8") as f: source=f.read()
+          start=source.find("class ExportFBX")
+          if start < 0: raise SystemExit("ExportFBX class not found")
+          end=source.find("\nclass ",start+1)
+          if end < 0: end=len(source)
+          block=source[start:end]
+          if "use_space_transform:" not in block:
+            marker="    use_selection: BoolProperty("
+            pos=block.find(marker)
+            if pos < 0: raise SystemExit("FBX exporter selection property not found")
+            block=block[:pos] + '    use_space_transform: BoolProperty(name="Use Space Transform", default=True)\n' + block[pos:]
+            source=source[:start]+block+source[end:]
+            with open(path,"w",encoding="utf-8") as f: f.write(source)
+            print("Patched Blender 5.0.1 FBX exporter: restored missing use_space_transform property")
+          else:
+            print("FBX exporter already has use_space_transform; no patch needed")
+          PY
       - name: Build isolated experimental rig and run deformation checks
         run: |
           set -euo pipefail
@@ -222,7 +250,7 @@ jobs:
           bpy.ops.object.select_all(action="DESELECT")
           body.select_set(True); arm.select_set(True)
           bpy.context.view_layer.objects.active=arm
-          bpy.ops.export_scene.fbx(filepath=export_path,export_selected_objects=True,
+          bpy.ops.export_scene.fbx(filepath=export_path,use_selection=True,
                                    object_types={"ARMATURE","MESH"},
                                    add_leaf_bones=False,bake_anim=False)
           result["experimental_fbx_export"]="created"
