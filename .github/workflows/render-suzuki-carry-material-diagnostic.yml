@@ -141,3 +141,71 @@ jobs:
           path: /tmp/suzuki/output/
           if-no-files-found: error
           retention-days: 14
+      - name: Render temporary smoked-glass candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/suzuki/glass_candidate.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from mathutils import Vector
+          model=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/output")
+          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.fbx_import(filepath=str(model))
+          bpy.context.view_layer.update()
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise SystemExit("No mesh objects imported")
+          glass=bpy.data.materials.new("PREVIEW_ONLY_Smoked_Glass_Candidate")
+          glass.diffuse_color=(0.035,0.075,0.105,0.42); glass.use_nodes=True
+          bs=glass.node_tree.nodes.get("Principled BSDF")
+          bs.inputs["Base Color"].default_value=(0.035,0.075,0.105,1)
+          bs.inputs["Metallic"].default_value=0.22; bs.inputs["Roughness"].default_value=0.16
+          if "Alpha" in bs.inputs: bs.inputs["Alpha"].default_value=0.42
+          if "Transmission Weight" in bs.inputs: bs.inputs["Transmission Weight"].default_value=0.18
+          found=0
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  if slot.material and slot.material.name=="Material #326":
+                      slot.material=glass; found+=1
+          if not found: raise SystemExit("Material #326 candidate not found")
+          corners=[]
+          for obj in meshes: corners.extend([obj.matrix_world @ Vector(c) for c in obj.bound_box])
+          lo=Vector((min(v.x for v in corners),min(v.y for v in corners),min(v.z for v in corners)))
+          hi=Vector((max(v.x for v in corners),max(v.y for v in corners),max(v.z for v in corners)))
+          center=(lo+hi)/2; span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE"
+          scene.render.resolution_x=1400; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"; scene.render.film_transparent=False
+          scene.world.color=(0.12,0.12,0.12); scene.view_settings.view_transform="AgX"
+          def area(name,loc,power,size):
+              d=bpy.data.lights.new(name,"AREA"); d.energy=power; d.shape="DISK"; d.size=size
+              o=bpy.data.objects.new(name,d); scene.collection.objects.link(o); o.location=loc
+              o.rotation_euler=(Vector(center)-o.location).to_track_quat("-Z","Y").to_euler()
+          area("Studio_Key",(center.x-4,center.y-5,center.z+5),1700,5)
+          area("Studio_Fill",(center.x+4,center.y+3,center.z+3),1100,4)
+          area("Studio_Rim",(center.x-2,center.y+5,center.z+4),1400,3)
+          cd=bpy.data.cameras.new("PreviewCamera"); cam=bpy.data.objects.new("PreviewCamera",cd)
+          scene.collection.objects.link(cam); scene.camera=cam; cd.type="ORTHO"; cd.ortho_scale=span*1.75
+          for name,loc in {
+            "three_quarter":(center.x-span*1.55,center.y-span*1.75,center.z+span*.9),
+            "front":(center.x,lo.y-span*2.5,center.z+span*.35),
+            "side":(hi.x+span*2.5,center.y,center.z+span*.35)
+          }.items():
+              cam.location=loc; cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath=str(out/f"{name}-glass-candidate.png"); bpy.ops.render.render(write_still=True)
+          (out/"GLASS-CANDIDATE-NOTES.txt").write_text(
+            "Temporary preview only: Material #326 replaced by smoked-glass candidate. "
+            "Original FBX and game assets unchanged; body paint colors were not recolored. "
+            "Candidate surfaces must be visually confirmed as windows before adoption.\n",encoding="utf-8")
+          PY
+          blender -b -t 2 --python /tmp/suzuki/glass_candidate.py 2>&1 | tee /tmp/suzuki/glass_candidate.log
+      - name: Upload smoked-glass candidate previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-glass-candidate-preview
+          path: |
+            /tmp/suzuki/output/*-glass-candidate.png
+            /tmp/suzuki/output/GLASS-CANDIDATE-NOTES.txt
+          if-no-files-found: error
+          retention-days: 14
