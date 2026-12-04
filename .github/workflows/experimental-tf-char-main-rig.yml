@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           VERIFY='import bpy; bpy.ops.preferences.addon_enable(module="io_scene_fbx"); p={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}; print("VERIFIED_FBX_EXPORT_PROPERTIES:", sorted(p)); assert {"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}.issubset(p), "FBX exporter is missing required properties"'
-          if command -v blender >/dev/null 2>&1 && blender -b --python-expr "$VERIFY"; then
+          if command -v blender >/dev/null 2>&1 && blender -b --python-exit-code 1 --python-expr "$VERIFY"; then
             echo "Using the already-installed Blender; no second Blender archive download is needed."
             blender --version
           else
@@ -40,7 +40,7 @@ jobs:
             test -x "$BLENDER_BIN"
             echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
             "$BLENDER_BIN" --version
-            "$BLENDER_BIN" -b --python-expr "$VERIFY"
+            "$BLENDER_BIN" -b --python-exit-code 1 --python-expr "$VERIFY"
           fi
       - name: Extract character texture archives for isolated inspection
         run: |
