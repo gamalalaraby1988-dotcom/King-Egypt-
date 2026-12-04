@@ -248,6 +248,15 @@ jobs:
           meshes=[o for o in scene.objects if o.type=="MESH" and o.name=="TF_char_main_RIG_TEST_MESH"]
           if not meshes: raise RuntimeError("Rig test mesh not found")
           body=meshes[0]
+          # Hide every imported source mesh (including the excluded helper Cube) from the preview.
+          # The isolated rig-test mesh is the only mesh that should be visible in renders.
+          hidden_source_meshes=[]
+          for ob in scene.objects:
+            if ob.type=="MESH" and ob != body:
+              ob.hide_render=True
+              hidden_source_meshes.append(ob.name)
+          body.hide_render=False
+          print("HIDDEN_SOURCE_MESHES_FROM_PREVIEW:", hidden_source_meshes)
           arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
           if arm is None: raise RuntimeError("Experimental armature not found")
           bpy.context.view_layer.update()
