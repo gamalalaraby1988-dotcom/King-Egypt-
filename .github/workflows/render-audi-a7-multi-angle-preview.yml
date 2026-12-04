@@ -36,7 +36,7 @@ jobs:
           test -n "$OBJ"
           printf '%s\n' "$OBJ" > /tmp/a7/obj_path.txt
 
-      - name: Render four inspection angles with provisional materials
+      - name: Render corrected front and rear inspection angles with provisional materials
         shell: bash
         run: |
           set -euo pipefail
@@ -125,12 +125,12 @@ jobs:
           scene.render.image_settings.file_format='PNG'
           scene.world.color=(.22,.22,.22)
           scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
-          radius=span*1.55
+          radius=span*1.45
           # X is vertical in this imported OBJ; orbit cameras in the YZ ground plane.
           # Use diagonal positions for front/rear three-quarter views and true side views.
           views=[
-            ('front_three_quarter',-0.55,0.84),
-            ('rear_three_quarter',0.55,-0.84),
+            ('front_three_quarter',-0.55,-0.84),
+            ('rear_three_quarter',0.55,0.84),
             ('left_side',-1.0,0.0),
             ('right_side',1.0,0.0),
           ]
@@ -147,7 +147,7 @@ jobs:
               body_bs.inputs['Metallic'].default_value=metallic
               body_bs.inputs['Roughness'].default_value=roughness
               for label,side_factor,long_factor in views:
-                  loc=Vector((center.x+span*.10,center.y+side_factor*radius,center.z+long_factor*radius))
+                  loc=Vector((center.x+span*.58,center.y+side_factor*radius,center.z+long_factor*radius))
                   bpy.ops.object.camera_add(location=loc)
                   cam=bpy.context.object; cam.name='CAM_'+color_name+'_'+label
                   cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
@@ -162,7 +162,7 @@ jobs:
             'body_color_variants':[{'name':v[0],'rgb':v[1]} for v in body_variants],
             'note':'Inspection-only preview from the separate Horus 7 OBJ archive. Body colors are preview variants; materials remain provisional semantic assignments. Proprietary 3ds Max/V-Ray .mat values and original Audi A7 MAX texture mappings are not decoded or certified. No source asset is modified and nothing is integrated into the game.'
           },indent=2))
-          print('Rendered four inspection angles for',len(meshes),'mesh objects.')
+          print('Rendered corrected front and rear inspection angles for',len(meshes),'mesh objects.')
           PY
           blender -b -t 2 --python /tmp/a7/multi_angle.py
 
