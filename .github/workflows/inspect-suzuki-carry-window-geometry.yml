@@ -1,0 +1,99 @@
+name: Inspect Suzuki Carry window geometry
+run-name: Inspect Suzuki Carry window geometry
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-suzuki-carry-window-geometry.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender libegl1 libgl1
+      - name: Extract original model to temporary runner
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested /tmp/suzuki/output
+          7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root=Path("/tmp/suzuki")
+          for z in Path("/tmp/suzuki/source").rglob("*.zip"):
+              dest=root/"nested"/z.stem
+              dest.mkdir(parents=True,exist_ok=True)
+              with ZipFile(z) as f: f.extractall(dest)
+          model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          if not model.is_file(): raise SystemExit(f"Missing model: {model}")
+          print("Original FBX ready:",model)
+          PY
+      - name: Analyze mesh geometry and candidate window panels
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/suzuki/geometry.py <<'PY'
+          import bpy,json,math
+          from pathlib import Path
+          from mathutils import Vector
+          model=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/output")
+          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.fbx_import(filepath=str(model))
+          bpy.context.view_layer.update()
+          meshes=sorted([o for o in bpy.context.scene.objects if o.type=="MESH"],key=lambda o:o.name)
+          rows=[]
+          for obj in meshes:
+              pts=[obj.matrix_world @ v.co for v in obj.data.vertices]
+              if not pts: continue
+              lo=[min(p[i] for p in pts) for i in range(3)]
+              hi=[max(p[i] for p in pts) for i in range(3)]
+              dims=[hi[i]-lo[i] for i in range(3)]
+              axes=sorted(range(3),key=lambda i:dims[i])
+              thin=dims[axes[0]]
+              faces=[]
+              for poly in obj.data.polygons:
+                  c=obj.matrix_world @ poly.center
+                  n=(obj.matrix_world.to_3x3() @ poly.normal).normalized()
+                  faces.append({"center":[round(c[i],4) for i in range(3)],
+                    "normal":[round(n[i],4) for i in range(3)],
+                    "area":round(poly.area,6),"material":(obj.material_slots[poly.material_index].material.name if poly.material_index<len(obj.material_slots) and obj.material_slots[poly.material_index].material else "UNASSIGNED")})
+              mats=sorted({f["material"] for f in faces})
+              rows.append({"object":obj.name,"vertices":len(obj.data.vertices),"faces":len(obj.data.polygons),
+                "bounds_min":[round(x,5) for x in lo],"bounds_max":[round(x,5) for x in hi],
+                "dimensions":[round(x,5) for x in dims],"thin_axis":axes[0],"thin_dimension":round(thin,5),
+                "materials":mats,"face_samples":faces[:5000]})
+          rows.sort(key=lambda r:(r["thin_dimension"],-r["faces"]))
+          (out/"window-geometry-candidates.json").write_text(json.dumps(rows,indent=2),encoding="utf-8")
+          candidates=[r for r in rows if r["thin_dimension"]<0.08 and max(r["dimensions"])>0.35 and r["faces"]>=4]
+          lines=["# Suzuki Carry geometric surface inspection","",
+            f"Mesh objects inspected: {len(meshes)}",f"Thin-panel candidates (<0.08 model units): {len(candidates)}","",
+            "Candidate list is geometric only; thin geometry is not automatically glass.","",
+            "| Object | Dimensions | Faces | Materials |","|---|---:|---:|---|"]
+          for r in candidates:
+              lines.append(f"| {r['object']} | {r['dimensions']} | {r['faces']} | {', '.join(r['materials'])} |")
+          lines += ["","## Full mesh inventory",""]
+          for r in sorted(rows,key=lambda x:x["object"]):
+              lines.append(f"- {r['object']}: dimensions={r['dimensions']}, faces={r['faces']}, materials={r['materials']}")
+          (out/"window-geometry-report.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          if not rows: raise SystemExit("No mesh geometry found")
+          PY
+          blender -b -t 2 --python /tmp/suzuki/geometry.py 2>&1 | tee /tmp/suzuki/geometry.log
+      - name: Upload geometry report
+        uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-window-geometry
+          path: /tmp/suzuki/output/
+          if-no-files-found: error
+          retention-days: 14
