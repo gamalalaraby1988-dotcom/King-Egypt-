@@ -142,7 +142,7 @@ jobs:
             if parent: b.parent=created[parent]
             created[name]=b
           bpy.ops.object.mode_set(mode="OBJECT")
-          # Automatic weights are experimental only; record failures instead of altering source.
+          # Create deterministic proximity weights on the duplicate mesh only.
           result={"source":"assets/TF_char_main.fbx","source_modified":False,"fbx_import_warning":import_error,
                   "texture_files_found":len(texture_by_name),
                   "textures_relinked":len(relinked),
@@ -150,49 +150,67 @@ jobs:
                   "excluded_helper_meshes":excluded_meshes,
                   "included_source_meshes":[o.name for o in meshes],
                   "test_mesh":body.name,"bones":[b[0] for b in bones],
-                  "automatic_weights":"not attempted","deformation_test":"not run",
-                  "warnings":["Skeleton placement is estimated from the character bounding box; visual review is required."]}
-          bpy.ops.object.select_all(action="DESELECT"); body.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active=arm
-          try:
-            bpy.ops.object.parent_set(type="ARMATURE_AUTO")
-            result["automatic_weights"]="completed"
-            # Confirm that the arm group actually received non-zero weights.
-            vg=body.vertex_groups.get("upper_arm.L")
-            weighted=0
-            if vg:
-              for v in body.data.vertices:
-                try:
-                  if vg.weight(v.index)>0.0001: weighted+=1
-                except RuntimeError:
-                  pass
-            result["upper_arm_L_weighted_vertices"]=weighted
-            # Measure the evaluated mesh before/after posing; do not trust operator success alone.
-            deps=bpy.context.evaluated_depsgraph_get()
-            eval_body=body.evaluated_get(deps)
-            eval_mesh=eval_body.to_mesh()
-            before=[v.co.copy() for v in eval_mesh.vertices]
-            eval_body.to_mesh_clear()
-            pb=arm.pose.bones.get("upper_arm.L")
-            if pb:
-              pb.rotation_mode="XYZ"; pb.rotation_euler[1]=math.radians(35)
+                  "automatic_weights":"replaced_by_manual_proximity_weights","deformation_test":"not run",
+                  "warnings":["Experimental weights are geometric estimates; visual review is required."]}
+          def segment_distance(p,a,b):
+            ab=b-a
+            denom=ab.length_squared
+            if denom<1e-12: return (p-a).length
+            t=max(0.0,min(1.0,(p-a).dot(ab)/denom))
+            return (p-(a+ab*t)).length
+          groups={}
+          bone_segments={}
+          for name,head,tail,parent in bones:
+            groups[name]=body.vertex_groups.new(name=name)
+            bone_segments[name]=(Vector(head),Vector(tail))
+          radius=max(height*0.14,0.001)
+          assigned_counts={name:0 for name,_,_,_ in bones}
+          for vertex in body.data.vertices:
+            p=vertex.co
+            ranked=sorted((segment_distance(p,a,b),name) for name,(a,b) in bone_segments.items())
+            # Blend the two nearest segments, with a bounded influence radius.
+            chosen=[item for item in ranked if item[0] <= ranked[0][0]+radius][:2]
+            raw=[math.exp(-((dist/radius)**2)*2.0) for dist,name in chosen]
+            total=sum(raw) or 1.0
+            for (dist,name),weight in zip(chosen,raw):
+              w=weight/total
+              if w>1e-5:
+                groups[name].add([vertex.index],w,"REPLACE")
+                assigned_counts[name]+=1
+          # Add armature modifier explicitly; keep all source FBX objects untouched.
+          mod=body.modifiers.new("ExperimentalArmatureDeform","ARMATURE")
+          mod.object=arm
+          result["manual_weighted_vertices"]=assigned_counts
+          result["upper_arm_L_weighted_vertices"]=assigned_counts.get("upper_arm.L",0)
+          result["automatic_weights"]="manual_proximity_weights_completed"
+          # Evaluate a clean baseline, then test rotations around both local transverse axes.
+          bpy.context.view_layer.update()
+          deps=bpy.context.evaluated_depsgraph_get()
+          eval_body=body.evaluated_get(deps); eval_mesh=eval_body.to_mesh()
+          before=[v.co.copy() for v in eval_mesh.vertices]; eval_body.to_mesh_clear()
+          pb=arm.pose.bones.get("upper_arm.L")
+          best_displacement=0.0; best_axis=None
+          if pb:
+            pb.rotation_mode="XYZ"
+            for axis in (0,2):
+              pb.rotation_euler=(0.0,0.0,0.0)
+              angles=[0.0,0.0,0.0]; angles[axis]=math.radians(35)
+              pb.rotation_euler=angles
               bpy.context.view_layer.update()
               deps=bpy.context.evaluated_depsgraph_get()
-              eval_body=body.evaluated_get(deps)
-              eval_mesh=eval_body.to_mesh()
-              after=[v.co.copy() for v in eval_mesh.vertices]
-              eval_body.to_mesh_clear()
+              eval_body=body.evaluated_get(deps); eval_mesh=eval_body.to_mesh()
+              after=[v.co.copy() for v in eval_mesh.vertices]; eval_body.to_mesh_clear()
               displacement=max(((a-b).length for a,b in zip(after,before)),default=0.0)
-              result["max_evaluated_vertex_displacement"]=displacement
-              result["deformation_test"]="passed" if displacement>1e-5 and weighted>0 else "failed"
-              pb.rotation_euler=(0,0,0); bpy.context.view_layer.update()
-            else:
-              result["deformation_test"]="failed: upper_arm.L missing"
-            if result["deformation_test"]!="passed":
-              result["warnings"].append("Rig did not produce measurable evaluated-mesh deformation; do not integrate.")
-            
-          except Exception as e:
-            result["automatic_weights"]="failed: "+str(e)
-            result["warnings"].append("Automatic skinning failed; manual weights are required.")
+              if displacement>best_displacement:
+                best_displacement=displacement; best_axis=axis
+            pb.rotation_euler=(0.0,0.0,0.0); bpy.context.view_layer.update()
+            result["max_evaluated_vertex_displacement"]=best_displacement
+            result["best_pose_test_axis"]="XYZ"[best_axis] if best_axis is not None else None
+            result["deformation_test"]="passed" if best_displacement>1e-5 and assigned_counts.get("upper_arm.L",0)>0 else "failed"
+          else:
+            result["deformation_test"]="failed: upper_arm.L missing"
+          if result["deformation_test"]!="passed":
+            result["warnings"].append("Manual proximity weights did not produce measurable arm deformation; do not integrate.")
           with open("tf-char-rig-test/experimental-rig-report.json","w") as f: json.dump(result,f,indent=2)
           with open("tf-char-rig-test/experimental-rig-report.txt","w") as f:
             f.write("EXPERIMENTAL RIG — NOT APPROVED FOR GAME INTEGRATION\n")
