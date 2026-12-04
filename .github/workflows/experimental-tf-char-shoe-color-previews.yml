@@ -1,0 +1,124 @@
+name: Experimental TF Character Shoe Color Previews
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/experimental-tf-char-shoe-color-previews.yml
+permissions:
+  contents: read
+jobs:
+  render-shoe-color-previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Install NumPy for Blender Python
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-numpy
+          blender -b --python-expr "import numpy; print(numpy.__version__)"
+      - name: Render original and three isolated shoe color variants
+        run: |
+          set -euo pipefail
+          mkdir -p shoe-color-previews
+          cat > shoe-color-previews/render.py <<'PY'
+          import bpy, os, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.wm.fbx_import(filepath=src) if hasattr(bpy.ops.wm,"fbx_import") else bpy.ops.import_scene.fbx(filepath=src)
+          scene=bpy.context.scene
+          meshes=[o for o in scene.objects if o.type=="MESH"]
+          boots=[o for o in meshes if o.name in {"boot_low","boot_low_2"} or o.name.startswith("boot_low")]
+          if not boots:
+              raise RuntimeError("Could not find boot_low meshes")
+          # Relink extracted source textures without changing repository assets.
+          import subprocess, shutil
+          if not shutil.which("7z") and not shutil.which("7zz"):
+              subprocess.run(["sudo","apt-get","update","-qq"],check=True)
+              subprocess.run(["sudo","apt-get","install","-y","7zip"],check=True)
+          seven=shutil.which("7z") or shutil.which("7zz")
+          os.makedirs("shoe-color-previews/textures",exist_ok=True)
+          subprocess.run([seven,"x","-y","assets/TF_char_Textures.7z","-oshoe-color-previews/textures"],check=True,stdout=subprocess.DEVNULL)
+          texroot=os.path.abspath("shoe-color-previews/textures")
+          for im in bpy.data.images:
+              if im.source not in {"FILE","TILED"}: continue
+              base=os.path.basename(bpy.path.abspath(im.filepath))
+              for root,_,files in os.walk(texroot):
+                  if base in files:
+                      im.filepath=os.path.join(root,base)
+                      try: im.reload()
+                      except: pass
+                      break
+          # Make boot-only material copies; preserve the original image and normal maps.
+          originals={}
+          for ob in boots:
+              for slot in ob.material_slots:
+                  if slot.material:
+                      originals[slot.material.name]=slot.material.copy()
+          variants=[
+            ("00_original",None),
+            ("01_royal_navy",(0.12,0.20,0.42,1.0)),
+            ("02_deep_burgundy",(0.34,0.10,0.17,1.0)),
+            ("03_dark_teal",(0.08,0.27,0.25,1.0)),
+          ]
+          # Camera and studio lighting fitted to the full character.
+          bpy.context.view_layer.update()
+          pts=[ob.matrix_world @ Vector(corner) for ob in meshes for corner in ob.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+hi)*0.5
+          span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          camdata=bpy.data.cameras.new("PreviewCamera"); cam=bpy.data.objects.new("PreviewCamera",camdata); scene.collection.objects.link(cam)
+          cam.location=center+Vector((span*1.8,-span*2.8,span*0.9))
+          direction=center-cam.location; cam.rotation_euler=direction.to_track_quat('-Z','Y').to_euler()
+          camdata.type='ORTHO'; camdata.ortho_scale=span*1.55; scene.camera=cam
+          def area(name,loc,power,size):
+              data=bpy.data.lights.new(name,'AREA'); data.energy=power; data.shape='DISK'; data.size=size
+              ob=bpy.data.objects.new(name,data); scene.collection.objects.link(ob); ob.location=center+Vector(loc)
+              ob.rotation_euler=(center-ob.location).to_track_quat('-Z','Y').to_euler()
+          area("Key",(span*1.5,-span*2,span*2),1800,span*1.2)
+          area("Fill",(-span*1.8,-span,span*0.8),1000,span)
+          area("Rim",(span,span*1.5,span*1.5),1400,span)
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=1100; scene.render.resolution_y=1100; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.render.film_transparent=False
+          scene.world.color=(0.08,0.08,0.08)
+          for label,tint in variants:
+              for ob in boots:
+                  for idx,slot in enumerate(ob.material_slots):
+                      if not slot.material: continue
+                      # Restore a fresh material copy for each pass.
+                      base=originals.get(slot.material.name,slot.material)
+                      mat=base.copy()
+                      ob.material_slots[idx].material=mat
+                      if tint is not None and mat.use_nodes:
+                          nt=mat.node_tree
+                          principled=next((n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'),None)
+                          if principled:
+                              link=next((l for l in nt.links if l.to_node==principled and l.to_socket==principled.inputs['Base Color']),None)
+                              if link:
+                                  source_node,source_socket=link.from_node,link.from_socket
+                                  nt.links.remove(link)
+                                  mix=nt.nodes.new('ShaderNodeMixRGB'); mix.blend_type='MULTIPLY'; mix.inputs[0].default_value=1.0
+                                  mix.inputs[2].default_value=tint
+                                  nt.links.new(source_socket,mix.inputs[1])
+                                  nt.links.new(mix.outputs[0],principled.inputs['Base Color'])
+                              else:
+                                  principled.inputs['Base Color'].default_value=tint
+              scene.render.filepath=os.path.abspath("shoe-color-previews/"+label+".png")
+              bpy.ops.render.render(write_still=True)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-shoe-color-previews
+          path: shoe-color-previews/*.png
+          if-no-files-found: error
+          retention-days: 14
