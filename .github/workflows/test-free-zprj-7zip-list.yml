@@ -1,0 +1,38 @@
+name: Test FREE ZPRJ with 7-Zip (list only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Test archive listing without extraction
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("assets/FREE.zip") as z:
+              data = z.read("ZPRJ/PROJECT FILE.zprj")
+          with open("/tmp/FREE-project.zprj", "wb") as f:
+              f.write(data)
+          print("ZPRJ_BYTES:", len(data))
+          PY
+          set +e
+          7z l -slt /tmp/FREE-project.zprj
+          code=$?
+          echo "7Z_LIST_EXIT_CODE: $code"
+          if [ "$code" -eq 0 ]; then
+            echo "ARCHIVE_LISTING_SUCCEEDED"
+          else
+            echo "ARCHIVE_LISTING_FAILED_OR_UNSUPPORTED"
+          fi
+          exit 0
