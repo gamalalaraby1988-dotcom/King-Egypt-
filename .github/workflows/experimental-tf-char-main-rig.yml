@@ -216,6 +216,18 @@ jobs:
             result["deformation_test"]="failed: upper_arm.L missing"
           if result["deformation_test"]!="passed":
             result["warnings"].append("Manual proximity weights did not produce measurable arm deformation; do not integrate.")
+          # Export a separate diagnostic FBX containing only the isolated rig mesh
+          # (which omits bag_low_display) and its armature. Never overwrite source assets.
+          export_path=os.path.abspath("tf-char-rig-test/TF_char_main_without_bag_low_display_EXPERIMENTAL.fbx")
+          bpy.ops.object.select_all(action="DESELECT")
+          body.select_set(True); arm.select_set(True)
+          bpy.context.view_layer.objects.active=arm
+          bpy.ops.export_scene.fbx(filepath=export_path,use_selection=True,
+                                   object_types={"ARMATURE","MESH"},
+                                   add_leaf_bones=False,bake_anim=False)
+          result["experimental_fbx_export"]="created"
+          result["experimental_fbx_path"]="TF_char_main_without_bag_low_display_EXPERIMENTAL.fbx"
+          result["source_modified"]=False
           with open("tf-char-rig-test/experimental-rig-report.json","w") as f: json.dump(result,f,indent=2)
           with open("tf-char-rig-test/experimental-rig-report.txt","w") as f:
             f.write("EXPERIMENTAL RIG — NOT APPROVED FOR GAME INTEGRATION\n")
