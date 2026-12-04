@@ -1,0 +1,80 @@
+name: Inspect FREE ZPRJ embedded containers
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-free-zprj-containers.yml"
+      - "assets/FREE.zip"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Inventory embedded ZIP and GZIP streams in memory
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import io, zipfile, zlib, struct, hashlib
+          path = "assets/FREE.zip"
+          member = "ZPRJ/PROJECT FILE.zprj"
+          with zipfile.ZipFile(path) as outer:
+              data = outer.read(member)
+          print("MODE: read-only in-memory; no extraction; no file writes")
+          print("ZPRJ_BYTES:", len(data))
+          print("ZPRJ_SHA256:", hashlib.sha256(data).hexdigest())
+
+          # Parse local ZIP headers conservatively; report metadata only.
+          sig = b"PK\\x03\\x04"
+          pos = 0
+          zip_count = 0
+          while True:
+              pos = data.find(sig, pos)
+              if pos < 0:
+                  break
+              if pos + 30 <= len(data):
+                  fields = struct.unpack_from("<IHHHHHIIIHH", data, pos)
+                  _, ver, flags, method, mt, md, crc, csize, usize, nlen, elen = fields
+                  end_name = pos + 30 + nlen
+                  end_extra = end_name + elen
+                  if end_extra <= len(data):
+                      raw_name = data[pos + 30:end_name]
+                      name = raw_name.decode("utf-8", "replace")
+                      print("ZIP_HEADER:", {"offset": pos, "name": name[:180], "method": method,
+                            "flags": flags, "compressed_size": csize, "uncompressed_size": usize,
+                            "data_descriptor": bool(flags & 8)})
+                      zip_count += 1
+              pos += 4
+          print("ZIP_LOCAL_HEADERS:", zip_count)
+
+          # Try GZIP streams in-memory. Do not write decompressed payloads.
+          gzsig = b"\\x1f\\x8b"
+          pos = 0
+          gz_count = 0
+          while True:
+              pos = data.find(gzsig, pos)
+              if pos < 0:
+                  break
+              try:
+                  dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                  out = dec.decompress(data[pos:])
+                  if dec.eof and len(out):
+                      gz_count += 1
+                      print("GZIP_STREAM:", {"offset": pos, "decoded_bytes": len(out),
+                            "sha256": hashlib.sha256(out).hexdigest(),
+                            "fbx": out.find(b"Kaydara FBX Binary"),
+                            "gltf": out.find(b"glTF"),
+                            "obj_vertex": out.find(b"\\nv "),
+                            "png": out.find(b"\\x89PNG\\r\\n\\x1a\\n"),
+                            "jpeg": out.find(b"\\xff\\xd8\\xff"),
+                            "zip_header": out.find(b"PK\\x03\\x04")})
+              except Exception:
+                  pass
+              pos += 2
+          print("VALID_GZIP_STREAMS:", gz_count)
+          print("LIMIT: this inventories recognized local headers and valid GZIP streams; encrypted, proprietary, or differently compressed CLO payloads may remain opaque.")
+          PY
