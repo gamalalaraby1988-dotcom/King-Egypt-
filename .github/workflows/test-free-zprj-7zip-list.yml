@@ -1,5 +1,8 @@
 name: Test FREE ZPRJ with 7-Zip (list only)
 on:
+  push:
+    branches:
+      - inspect-free-zip
   workflow_dispatch:
 permissions:
   contents: read
