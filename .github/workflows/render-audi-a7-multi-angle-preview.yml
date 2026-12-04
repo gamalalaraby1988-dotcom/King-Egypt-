@@ -66,7 +66,7 @@ jobs:
                   m.node_tree.links.new(node.outputs['Color'],bs.inputs['Base Color'])
               return m
           mats={
-            'body':mat('PREVIEW_Body_Silver',(0.42,.48,.55),.78,.24),
+            'body':mat('PREVIEW_Body_Silver',(.56,.61,.68),.72,.22),
             'glass':mat('PREVIEW_Tinted_Glass',(.035,.075,.10),.18,.12,.22),
             'rubber':mat('PREVIEW_Tire_Rubber',(.018,.021,.025),0,.82,image=image_by_name('Tire.png')),
             'rim':mat('PREVIEW_Rim_Chrome',(.58,.62,.68),.88,.2),
@@ -101,9 +101,9 @@ jobs:
               bpy.ops.object.light_add(type='AREA',location=loc)
               l=bpy.context.object; l.name=name; l.data.energy=power; l.data.shape='DISK'; l.data.size=size
               l.rotation_euler=(center-l.location).to_track_quat('-Z','Y').to_euler()
-          area('Key',(center.x+span,center.y+span,center.z+span),span*span*7,span)
-          area('Fill',(center.x-span,center.y+span*.4,center.z),span*span*4,span*.8)
-          area('Rim',(center.x,center.y+span,center.z-span),span*span*5,span*.7)
+          area('Key',(center.x+span,center.y+span*1.25,center.z+span),span*span*10,span*1.15)
+          area('Fill',(center.x-span,center.y+span*.8,center.z),span*span*7,span)
+          area('Rim',(center.x,center.y+span*.9,center.z-span),span*span*7,span*.9)
           scene=bpy.context.scene
           scene.render.engine='BLENDER_EEVEE'
           scene.eevee.taa_render_samples=48
@@ -111,15 +111,16 @@ jobs:
           scene.render.image_settings.file_format='PNG'
           scene.world.color=(.22,.22,.22)
           scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
-          radius=span*1.35
-          views=[('front_three_quarter',0),('rear_three_quarter',180),('left_side',90),('right_side',270)]
+          radius=span*1.55
+          # Imported OBJ uses Y as its up axis; keep cameras near the car's mid-height.
+          views=[('front_three_quarter',270),('rear_three_quarter',90),('left_side',0),('right_side',180)]
           for label,deg in views:
               a=math.radians(deg)
-              loc=Vector((center.x+math.sin(a)*radius,center.y+span*.48,center.z+math.cos(a)*radius))
+              loc=Vector((center.x+math.sin(a)*radius,center.y+span*.10,center.z+math.cos(a)*radius))
               bpy.ops.object.camera_add(location=loc)
               cam=bpy.context.object; cam.name='CAM_'+label
               cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
-              cam.data.lens=55; scene.camera=cam
+              cam.data.lens=58; scene.camera=cam
               scene.render.filepath=f'/tmp/a7/out/audi-a7-{label}.png'
               bpy.ops.render.render(write_still=True)
               bpy.data.objects.remove(cam,do_unlink=True)
