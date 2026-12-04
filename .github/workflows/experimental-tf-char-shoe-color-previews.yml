@@ -288,19 +288,24 @@ jobs:
               overlay=root/('UV_'+obj.name+'.png')
               size=1024
               lines=Image.new('RGBA',(size,size),(0,0,0,0))
+              mask=Image.new('L',(size,size),0)
               draw=ImageDraw.Draw(lines)
+              mask_draw=ImageDraw.Draw(mask)
               uv_layer=obj.data.uv_layers.active
               for poly in obj.data.polygons:
                   coords=[]
                   for loop_index in poly.loop_indices:
                       uv=uv_layer.data[loop_index].uv
                       coords.append((int(uv.x*(size-1)),int((1.0-uv.y)*(size-1))))
-                  if len(coords)>=2:
+                  if len(coords)>=3:
+                      mask_draw.polygon(coords,fill=255)
                       draw.line(coords+[coords[0]],fill=(255,70,40,235),width=2)
               base=Image.open(tex/targets[key]).convert('RGBA').resize((size,size))
               base.alpha_composite(lines)
               base.convert('RGB').save(overlay)
-              print('Exported UV map:',obj.name,'texture:',targets[key])
+              mask_path=root/('MASK_'+obj.name+'.png')
+              mask.save(mask_path)
+              print('Exported UV map and filled region mask:',obj.name,'texture:',targets[key], 'mask:',mask_path)
           PY
           blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/export_uv.py
       - uses: actions/upload-artifact@v4
