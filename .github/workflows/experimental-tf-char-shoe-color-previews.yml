@@ -249,6 +249,47 @@ jobs:
               assert p.stat().st_size>50000, f'Image too small: {p}'
           print('Validated four full-size character preview files.')
           PY
+      - name: Export UV maps for precise jacket and inner-shirt edits
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/export_uv.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from PIL import Image
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          tex=root/'source'/'textures'
+          targets={
+            'shirt_low':'lowerbody_color.png',
+            'shirt_low_fishnet':'shirt_fn_color.png',
+            'pant_low_':'lowerbody_color.png',
+            'body_low':'body_low-color_.png',
+          }
+          for obj in [o for o in bpy.context.scene.objects if o.type=='MESH']:
+              key=next((k for k in targets if obj.name==k or obj.name.startswith(k)),None)
+              if not key or not obj.data.uv_layers:
+                  continue
+              bpy.ops.object.select_all(action='DESELECT')
+              obj.select_set(True)
+              bpy.context.view_layer.objects.active=obj
+              bpy.ops.object.mode_set(mode='EDIT')
+              bpy.ops.mesh.select_all(action='SELECT')
+              bpy.ops.object.mode_set(mode='OBJECT')
+              overlay=root/('UV_'+obj.name+'.png')
+              bpy.ops.uv.export_layout(filepath=str(overlay),size=(1024,1024),opacity=0.95)
+              base=Image.open(tex/targets[key]).convert('RGBA').resize((1024,1024))
+              lines=Image.open(overlay).convert('RGBA')
+              base.alpha_composite(lines)
+              base.convert('RGB').save(overlay,quality=95)
+              print('Exported UV map:',obj.name,'texture:',targets[key])
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/export_uv.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-character-outfit-color-previews
