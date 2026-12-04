@@ -19,6 +19,7 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Install only required tools
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends blender p7zip-full libegl1 libgl1
           blender --version
           7z
