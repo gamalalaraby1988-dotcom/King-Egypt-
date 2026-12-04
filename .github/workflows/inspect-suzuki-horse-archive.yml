@@ -128,6 +128,65 @@ jobs:
           Path("suzuki-horse-review/usd-mdl-material-inspection.md").write_text("\\n".join(out)+"\\n",encoding="utf-8")
           print("\\n".join(out))
           PY
+      - name: Resolve USD material bindings and shader inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/usd-inspect-venv
+          /tmp/usd-inspect-venv/bin/pip install --quiet usd-core
+          /tmp/usd-inspect-venv/bin/python - <<'PY'
+          from pathlib import Path
+          from pxr import Usd, UsdGeom, UsdShade, Sdf
+          import json
+          src=Path("suzuki-horse-review/nested/Suzuki+Carry2_usd/Suzuki Carry2.usd")
+          stage=Usd.Stage.Open(str(src))
+          if not stage:
+              raise SystemExit("Could not open USD stage")
+          rows=[]
+          for prim in stage.Traverse():
+              if prim.IsA(UsdGeom.Mesh):
+                  material, relation=UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()
+                  rows.append({
+                      "prim":str(prim.GetPath()),
+                      "material":str(material.GetPath()) if material else None,
+                      "binding_relationship":str(relation.GetPath()) if relation else None
+                  })
+          mats=[]
+          for prim in stage.Traverse():
+              if prim.IsA(UsdShade.Material):
+                  mat=UsdShade.Material(prim)
+                  item={"material":str(prim.GetPath()),"shaders":[]}
+                  for child in prim.GetChildren():
+                      if child.IsA(UsdShade.Shader):
+                          shader=UsdShade.Shader(child)
+                          sh={"shader":str(child.GetPath()),"id":str(shader.GetIdAttr().Get()),"inputs":{}}
+                          for inp in shader.GetInputs():
+                              value=inp.Get()
+                              if isinstance(value,Sdf.AssetPath):
+                                  value={"assetPath":value.path,"resolvedPath":value.resolvedPath}
+                              elif value is not None:
+                                  value=str(value)
+                              sh["inputs"][inp.GetBaseName()]=value
+                          item["shaders"].append(sh)
+                  mats.append(item)
+          result={"usd":str(src),"default_prim":str(stage.GetDefaultPrim().GetPath()) if stage.GetDefaultPrim() else None,
+                  "mesh_bindings":rows,"materials":mats}
+          out=Path("suzuki-horse-review/usd-material-bindings.json")
+          out.write_text(json.dumps(result,indent=2,default=str),encoding="utf-8")
+          lines=["# USD material bindings","",f"- USD: {src}","", "## Mesh bindings"]
+          lines += [f"- {x['prim']} -> {x['material'] or 'NO MATERIAL'}" for x in rows]
+          lines += ["","## Material shaders"]
+          for m in mats:
+              lines.append(f"### {m['material']}")
+              for sh in m["shaders"]:
+                  lines.append(f"- Shader: {sh['shader']} ({sh['id']})")
+                  for k,v in sh["inputs"].items():
+                      lines.append(f"  - {k}: {v}")
+          Path("suzuki-horse-review/usd-material-bindings.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print(json.dumps(result,indent=2,default=str))
+          if not rows:
+              raise SystemExit("USD contains no mesh material bindings")
+          PY
       - name: Render Suzuki Carry preview from OBJ with Blender
         shell: bash
         run: |
