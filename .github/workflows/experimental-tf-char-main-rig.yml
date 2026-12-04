@@ -19,22 +19,29 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender and inspection dependencies
         uses: ./.github/actions/setup-blender
-      - name: Install pinned Blender 4.2.23 with verified FBX exporter
+      - name: Reuse installed Blender when its FBX exporter is compatible
         run: |
           set -euo pipefail
-          BASE="https://mirror.blender.org/release/Blender4.2"
-          ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
-          mkdir -p "$RUNNER_TEMP/blender-pinned"
-          cd "$RUNNER_TEMP/blender-pinned"
-          curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$ARCHIVE"
-          curl -fL --retry 3 --retry-delay 2 "$BASE/blender-4.2.23.sha256" -o "$ARCHIVE.sha256"
-          grep -F "  $ARCHIVE" "$ARCHIVE.sha256" | sha256sum -c -
-          tar -xJf "$ARCHIVE"
-          BLENDER_BIN="$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64/blender"
-          test -x "$BLENDER_BIN"
-          echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
-          "$BLENDER_BIN" --version
-          "$BLENDER_BIN" -b --python-expr 'import bpy; bpy.ops.preferences.addon_enable(module="io_scene_fbx"); p={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}; print("VERIFIED_FBX_EXPORT_PROPERTIES:", sorted(p)); assert {"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}.issubset(p), "FBX exporter is missing required properties"'
+          VERIFY='import bpy; bpy.ops.preferences.addon_enable(module="io_scene_fbx"); p={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}; print("VERIFIED_FBX_EXPORT_PROPERTIES:", sorted(p)); assert {"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}.issubset(p), "FBX exporter is missing required properties"'
+          if command -v blender >/dev/null 2>&1 && blender -b --python-expr "$VERIFY"; then
+            echo "Using the already-installed Blender; no second Blender archive download is needed."
+            blender --version
+          else
+            echo "Installed Blender is missing a compatible FBX exporter; downloading the pinned fallback."
+            BASE="https://mirror.blender.org/release/Blender4.2"
+            ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
+            mkdir -p "$RUNNER_TEMP/blender-pinned"
+            cd "$RUNNER_TEMP/blender-pinned"
+            curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$ARCHIVE"
+            curl -fL --retry 3 --retry-delay 2 "$BASE/blender-4.2.23.sha256" -o "$ARCHIVE.sha256"
+            grep -F "  $ARCHIVE" "$ARCHIVE.sha256" | sha256sum -c -
+            tar -xJf "$ARCHIVE"
+            BLENDER_BIN="$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64/blender"
+            test -x "$BLENDER_BIN"
+            echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
+            "$BLENDER_BIN" --version
+            "$BLENDER_BIN" -b --python-expr "$VERIFY"
+          fi
       - name: Extract character texture archives for isolated inspection
         run: |
           set -euo pipefail
