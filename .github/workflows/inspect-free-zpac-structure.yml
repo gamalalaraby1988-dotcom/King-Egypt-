@@ -1,0 +1,67 @@
+name: Inspect FREE ZPAC internal structure read-only
+on:
+  push:
+    branches:
+      - inspect-free-zip
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Read-only ZPAC structure scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("assets/FREE.zip") as outer:
+              zprj = outer.read("ZPRJ/PROJECT FILE.zprj")
+          open("/tmp/FREE-project.zprj", "wb").write(zprj)
+          PY
+          7z x -y -so /tmp/FREE-project.zprj "PROJECT FILE.zpac" > /tmp/PROJECT-FILE.zpac
+          python3 - <<'PY'
+          import hashlib, json, re, struct
+          p="/tmp/PROJECT-FILE.zpac"
+          d=open(p,"rb").read()
+          patterns={
+            "ZIP_LOCAL_HEADER":b"PK\\x03\\x04",
+            "ZIP_END_CENTRAL_DIRECTORY":b"PK\\x05\\x06",
+            "GZIP":b"\\x1f\\x8b",
+            "PNG":b"\\x89PNG\\r\\n\\x1a\\n",
+            "JPEG":b"\\xff\\xd8\\xff",
+            "FBX_BINARY":b"Kaydara FBX Binary",
+            "GLB":b"glTF",
+            "OBJ_VERTEX":b"\\nv ",
+            "ZLIB":b"\\x78\\x9c"
+          }
+          out={
+            "file":"PROJECT FILE.zpac",
+            "bytes":len(d),
+            "sha256":hashlib.sha256(d).hexdigest(),
+            "first_32_bytes_hex":d[:32].hex(),
+            "signature_counts":{k:d.count(v) for k,v in patterns.items()},
+            "printable_ascii_strings_count":len(re.findall(rb"[ -~]{6,}",d)),
+            "inspection_mode":"read-only in-memory scan; no internal extraction"
+          }
+          strings=re.findall(rb"[ -~]{8,}",d)
+          out["sample_strings"]=[s[:160].decode("ascii","replace") for s in strings[:80]]
+          print(json.dumps(out,indent=2))
+          open("/tmp/zpac-structure-report.json","w").write(json.dumps(out,indent=2))
+          PY
+      - name: Upload read-only structure report
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-zpac-structure-report
+          path: /tmp/zpac-structure-report.json
+          if-no-files-found: error
+          retention-days: 14
