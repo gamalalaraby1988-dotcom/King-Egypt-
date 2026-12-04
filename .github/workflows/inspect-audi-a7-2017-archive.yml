@@ -1,0 +1,95 @@
+name: Inspect Audi A7 2017 archive read-only
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-audi-a7-2017-archive.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-audi-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
+      - name: Test and list archive without extracting
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Audi+A7+2017.7z"
+          test -f "$ARCHIVE" || { echo "Archive not found: $ARCHIVE"; exit 1; }
+          7z t "$ARCHIVE" | tee audi-a7-2017-integrity.txt
+          7z l -slt "$ARCHIVE" > audi-a7-2017-listing.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          raw = Path("audi-a7-2017-listing.txt").read_text(errors="replace")
+          entries = []
+          current = {}
+          for line in raw.splitlines():
+              if not line.strip():
+                  if current.get("Path") and current["Path"] != "Audi+A7+2017.7z":
+                      entries.append(current)
+                  current = {}
+                  continue
+              if " = " in line:
+                  k, v = line.split(" = ", 1)
+                  current[k] = v
+          if current.get("Path") and current["Path"] != "Audi+A7+2017.7z":
+              entries.append(current)
+          rows = []
+          for e in entries:
+              path = e.get("Path", "")
+              if path.endswith("/"):
+                  continue
+              rows.append({
+                  "path": path,
+                  "size": int(e.get("Size", "0") or 0),
+                  "packed_size": int(e.get("Packed Size", "0") or 0),
+                  "extension": Path(path).suffix.lower()
+              })
+          exts = {".max", ".mat", ".max", ".obj", ".mtl", ".fbx", ".blend", ".3ds", ".abc", ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".exr", ".vrmat"}
+          matches = [x for x in rows if x["extension"] in exts]
+          report = [
+              "# Audi A7 2017 archive — read-only inventory",
+              "",
+              f"- Archive: {Path('assets/Audi+A7+2017.7z')}",
+              f"- File entries: {len(rows)}",
+              f"- 3D/material/texture candidates: {len(matches)}",
+              "",
+              "## All files"
+          ]
+          report += [f"- `{x['path']}` — {x['size']:,} bytes" for x in rows]
+          report += ["", "## Relevant formats"]
+          report += [f"- `{x['path']}` — {x['extension']} — {x['size']:,} bytes" for x in matches]
+          max_files = [x for x in rows if x["extension"] == ".max"]
+          report += ["", "## 3ds Max result", f"- .max files found: {len(max_files)}"]
+          Path("audi-a7-2017-inspection-report.md").write_text("\n".join(report) + "\n")
+          Path("audi-a7-2017-inventory.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2))
+          print("\n".join(report))
+          PY
+
+      - name: Upload read-only inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: audi-a7-2017-readonly-inspection
+          path: |
+            audi-a7-2017-inspection-report.md
+            audi-a7-2017-inventory.json
+            audi-a7-2017-integrity.txt
+            audi-a7-2017-listing.txt
+          if-no-files-found: error
+          retention-days: 14
