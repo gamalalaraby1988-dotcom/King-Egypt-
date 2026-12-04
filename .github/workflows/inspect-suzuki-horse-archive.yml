@@ -1,4 +1,5 @@
 name: Inspect Suzuki Horse archive read-only
+run-name: Inspect Suzuki Horse archive (read-only)
 on:
   push:
     branches:
@@ -32,7 +33,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from collections import Counter
-          import hashlib, json, re
+          import hashlib, re
           root=Path("suzuki-horse-review/extracted")
           report=[]
           files=[p for p in root.rglob("*") if p.is_file()]
