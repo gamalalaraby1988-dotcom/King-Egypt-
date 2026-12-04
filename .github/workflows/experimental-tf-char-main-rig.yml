@@ -231,8 +231,11 @@ jobs:
           blend=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend")
           bpy.ops.wm.open_mainfile(filepath=blend)
           scene=bpy.context.scene
-          scene.render.engine="BLENDER_EEVEE_NEXT"
-          scene.eevee.taa_render_samples=32
+          scene.render.engine="BLENDER_WORKBENCH"
+          scene.display.shading.light="STUDIO"
+          scene.display.shading.color_type="MATERIAL"
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
           scene.render.resolution_x=900
           scene.render.resolution_y=1100
           scene.render.resolution_percentage=100
