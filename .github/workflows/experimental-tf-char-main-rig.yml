@@ -253,9 +253,20 @@ jobs:
           # Register the FBX exporter add-on explicitly in this headless Blender session.
           # The source patch above is ineffective until the add-on module is loaded.
           bpy.ops.preferences.addon_enable(module="io_scene_fbx")
-          bpy.ops.export_scene.fbx(filepath=export_path,use_selection=True,
-                                   object_types={"ARMATURE","MESH"},
-                                   add_leaf_bones=False,bake_anim=False)
+          export_op=bpy.ops.export_scene.fbx
+          export_props=sorted(p.identifier for p in export_op.get_rna_type().properties)
+          print("FBX_EXPORT_OPERATOR_PROPERTIES:", export_props)
+          # Blender 5.0.1 changed the FBX operator interface; determine the
+          # supported selection property instead of passing an obsolete keyword.
+          selection_key=next((k for k in ("use_selection","export_selected_objects","use_selected")
+                              if k in export_props),None)
+          if selection_key is None:
+            raise RuntimeError("No supported FBX selection property found; inspect FBX_EXPORT_OPERATOR_PROPERTIES")
+          export_kwargs={"filepath":export_path,selection_key:True}
+          if "object_types" in export_props: export_kwargs["object_types"]={"ARMATURE","MESH"}
+          if "add_leaf_bones" in export_props: export_kwargs["add_leaf_bones"]=False
+          if "bake_anim" in export_props: export_kwargs["bake_anim"]=False
+          export_op(**export_kwargs)
           result["experimental_fbx_export"]="created"
           result["experimental_fbx_path"]="TF_char_main_without_bag_low_display_EXPERIMENTAL.fbx"
           result["source_modified"]=False
