@@ -1,0 +1,59 @@
+name: Extract FREE ZPAC for read-only inspection
+on:
+  push:
+    branches:
+      - inspect-free-zip
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Extract only the CLO garment package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("assets/FREE.zip") as outer:
+              zprj = outer.read("ZPRJ/PROJECT FILE.zprj")
+          with open("/tmp/FREE-project.zprj", "wb") as f:
+              f.write(zprj)
+          print("SOURCE_ZPRJ_BYTES:", len(zprj))
+          PY
+          7z x -y -so /tmp/FREE-project.zprj "PROJECT FILE.zpac" > "/tmp/PROJECT FILE.zpac"
+          test -s "/tmp/PROJECT FILE.zpac"
+          python3 - <<'PY'
+          import hashlib, os, zlib, json
+          path = "/tmp/PROJECT FILE.zpac"
+          data = open(path, "rb").read()
+          report = {
+              "file": "PROJECT FILE.zpac",
+              "bytes": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "crc32": f"{zlib.crc32(data) & 0xffffffff:08X}",
+              "signature_first_16_bytes_hex": data[:16].hex(),
+              "extraction": "success"
+          }
+          print(json.dumps(report, indent=2))
+          with open("/tmp/zpac-inspection.json", "w") as f:
+              json.dump(report, f, indent=2)
+          PY
+      - name: Upload extracted ZPAC and inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: free-zpac-read-only-inspection
+          path: |
+            /tmp/PROJECT FILE.zpac
+            /tmp/zpac-inspection.json
+          if-no-files-found: error
+          retention-days: 14
