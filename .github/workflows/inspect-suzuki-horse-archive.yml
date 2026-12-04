@@ -93,6 +93,41 @@ jobs:
           Path("suzuki-horse-review/report.md").write_text("\n".join(report)+"\n",encoding="utf-8")
           print("\n".join(report))
           PY
+      - name: Inspect USD material definitions and texture links
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("suzuki-horse-review/nested")
+          usd=root/"Suzuki+Carry2_usd/Suzuki Carry2.usd"
+          mdl_dir=root/"Suzuki+Carry2_usd"
+          out=["# USD and MDL material-link inspection",""]
+          if not usd.is_file():
+              raise SystemExit(f"USD file missing: {usd}")
+          raw=usd.read_bytes()
+          out += [f"- USD file size: {len(raw):,} bytes",f"- USD header: {raw[:32]!r}",""]
+          patterns=[rb'[^\\x00\\r\\n]{0,100}\\.(?:jpg|jpeg|png|tif|tiff|exr|mdl)[^\\x00\\r\\n]{0,100}',
+                    rb'(?:diffuseColor|baseColor|roughness|metallic|normal|opacity)',
+                    rb'(?:\\.mdl|\\.jpg|\\.png|\\.tga)']
+          for pat in patterns:
+              hits=sorted({m.group(0).decode("utf-8","replace") for m in re.finditer(pat,raw,re.I)})
+              out.append(f"## USD matches for {pat.decode('ascii','replace')}")
+              out.extend(f"- {x}" for x in hits[:250])
+              out.append(f"- Match count shown/total: {min(len(hits),250)}/{len(hits)}")
+              out.append("")
+          for p in sorted(mdl_dir.glob("*.mdl")):
+              data=p.read_text(errors="replace")
+              refs=sorted(set(re.findall(r'["\\']([^"\\']+\\.(?:jpg|jpeg|png|tif|tiff|exr|mdl))["\\']',data,re.I)))
+              out.append(f"## {p.name}")
+              out.extend(f"- asset reference: {x}" for x in refs)
+              out.extend(f"- {line.strip()}" for line in data.splitlines() if re.search(r'(?:diffuse|base_color|roughness|metallic|normal|texture|file|source)',line,re.I) and len(line.strip())<500)
+              if not refs: out.append("- No quoted image/MDL asset paths detected; see shader definition lines above.")
+              out.append("")
+          Path("suzuki-horse-review/usd-mdl-material-inspection.md").write_text("\\n".join(out)+"\\n",encoding="utf-8")
+          print("\\n".join(out))
+          PY
       - name: Render Suzuki Carry preview from OBJ with Blender
         shell: bash
         run: |
