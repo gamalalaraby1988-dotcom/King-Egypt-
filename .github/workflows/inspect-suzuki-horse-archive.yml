@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1
           mkdir -p suzuki-horse-review/previews
           blender -b --python-expr "import numpy; print('NUMPY_OK', numpy.__version__)"
           cat > suzuki-horse-review/render_preview.py <<'PY'
