@@ -27,7 +27,7 @@ jobs:
           import bpy, os, json, math
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
-          bpy.ops.wm.fbx_import(filepath=src)
+          bpy.ops.wm.fbx_import(filepath=src, use_image_search=False)
           all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
           meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
