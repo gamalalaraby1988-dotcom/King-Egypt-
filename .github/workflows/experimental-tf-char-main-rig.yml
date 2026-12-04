@@ -387,7 +387,8 @@ jobs:
       - name: Render original and three outfit color variants on the same 3D character
         run: |
           set -euo pipefail
-          python -m pip install --quiet pillow
+          blender -b --python-expr "import ensurepip; ensurepip.bootstrap()" 
+          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'pillow'])"
           cat > tf-char-rig-test/render_color_variants.py <<'PY'
           import os, glob, colorsys
           from PIL import Image
