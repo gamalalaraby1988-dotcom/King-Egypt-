@@ -1,0 +1,94 @@
+name: Diagnose Suzuki Carry glass and body material regions
+run-name: Diagnose Suzuki Carry glass and body material regions
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/diagnose-suzuki-carry-material-regions.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install archive and render tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender libegl1 libgl1
+      - name: Extract nested model in temporary runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested
+          7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root=Path("/tmp/suzuki")
+          for z in Path("/tmp/suzuki/source").rglob("*.zip"):
+              dest=root/"nested"/z.stem
+              dest.mkdir(parents=True,exist_ok=True)
+              with ZipFile(z) as f:
+                  bad=f.testzip()
+                  if bad: raise SystemExit(f"Corrupt nested archive {z}: {bad}")
+                  f.extractall(dest)
+          model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          if not model.is_file(): raise SystemExit(f"Missing FBX: {model}")
+          print("MODEL_READY",model)
+          PY
+      - name: Inspect material regions and render focused diagnostic views
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/suzuki/diagnose.py <<'PY'
+          import bpy, json
+          from pathlib import Path
+          from mathutils import Vector
+          model=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/output"); out.mkdir(parents=True,exist_ok=True)
+          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.fbx_import(filepath=str(model))
+          bpy.context.view_layer.update()
+          rows=[]
+          for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
+              if obj.name not in {"Body","Back  Door","Lights","Headlights","Mirror","Plastic","Stops","Signal"}:
+                  continue
+              buckets={}
+              for poly in obj.data.polygons:
+                  slot=poly.material_index
+                  mat=obj.material_slots[slot].material if slot<len(obj.material_slots) else None
+                  name=mat.name if mat else "UNASSIGNED"
+                  key=(slot,name)
+                  if key not in buckets: buckets[key]=[]
+                  buckets[key].extend([obj.matrix_world @ obj.data.vertices[i].co for i in poly.vertices])
+              for (slot,name),pts in buckets.items():
+                  if not pts: continue
+                  lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+                  hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+                  rows.append({"object":obj.name,"material_slot":slot,"material":name,
+                    "vertices_in_faces":len(pts),"bounds_min":[round(v,5) for v in lo],
+                    "bounds_max":[round(v,5) for v in hi],
+                    "center":[round(v,5) for v in (lo+hi)/2]})
+          (out/"material-region-bounds.json").write_text(json.dumps(rows,indent=2),encoding="utf-8")
+          lines=["# Suzuki Carry material-region diagnostic","",
+            "Coordinates are local model-space transformed to world space. No model or material was modified.",""]
+          for r in rows:
+              lines.append(f"- {r['object']} | slot {r['material_slot']} | {r['material']} | face-vertex samples {r['vertices_in_faces']} | min {r['bounds_min']} | max {r['bounds_max']} | center {r['center']}")
+          (out/"material-region-bounds.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          if not rows: raise SystemExit("No target material regions found")
+          PY
+          blender -b -t 2 --python /tmp/suzuki/diagnose.py 2>&1 | tee /tmp/suzuki/blender-diagnostic.log
+      - name: Upload diagnostic report
+        uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-material-regions
+          path: /tmp/suzuki/output/
+          if-no-files-found: error
+          retention-days: 14
