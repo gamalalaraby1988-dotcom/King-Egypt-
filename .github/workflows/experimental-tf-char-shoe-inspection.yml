@@ -28,6 +28,10 @@ jobs:
           mkdir -p shoe-inspection/textures/TF_char_Textures shoe-inspection/textures/TF_char_Textures_2
           "$SEVENZIP" x -y "assets/TF_char_Textures.7z" "-oshoe-inspection/textures/TF_char_Textures"
           "$SEVENZIP" x -y "assets/TF_char_Textures 2.7z" "-oshoe-inspection/textures/TF_char_Textures_2"
+      - name: Install NumPy for Blender Python
+        run: |
+          set -euo pipefail
+          blender -b --python-expr "import sys, subprocess; subprocess.check_call([sys.executable, '-m', 'ensurepip', '--upgrade']); subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', 'numpy'])"
       - name: Inspect imported mesh materials and UV assignments
         run: |
           set -euo pipefail
