@@ -19,6 +19,22 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender and inspection dependencies
         uses: ./.github/actions/setup-blender
+      - name: Install pinned Blender 4.2.23 with verified FBX exporter
+        run: |
+          set -euo pipefail
+          BASE="https://mirror.blender.org/release/Blender4.2"
+          ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
+          mkdir -p "$RUNNER_TEMP/blender-pinned"
+          cd "$RUNNER_TEMP/blender-pinned"
+          curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$ARCHIVE"
+          curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE.sha256" -o "$ARCHIVE.sha256"
+          sha256sum -c "$ARCHIVE.sha256"
+          tar -xJf "$ARCHIVE"
+          BLENDER_BIN="$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64/blender"
+          test -x "$BLENDER_BIN"
+          echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
+          "$BLENDER_BIN" --version
+          "$BLENDER_BIN" -b --python-expr 'import bpy; bpy.ops.preferences.addon_enable(module="io_scene_fbx"); p={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}; print("VERIFIED_FBX_EXPORT_PROPERTIES:", sorted(p)); assert {"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}.issubset(p), "FBX exporter is missing required properties"'
       - name: Extract character texture archives for isolated inspection
         run: |
           set -euo pipefail
@@ -33,34 +49,6 @@ jobs:
           "$SEVENZIP" l "assets/TF_char_Textures 2.7z"
           "$SEVENZIP" x -y "assets/TF_char_Textures.7z" "-otf-char-rig-test/textures/TF_char_Textures"
           "$SEVENZIP" x -y "assets/TF_char_Textures 2.7z" "-otf-char-rig-test/textures/TF_char_Textures_2"
-      - name: Patch Blender 5.0.1 FBX exporter compatibility
-        run: |
-          set -euo pipefail
-          ADDON="$(find /usr/lib/blender -path '*/io_scene_fbx/__init__.py' -print -quit)"
-          if [ -z "$ADDON" ]; then
-            echo "FBX exporter add-on source not found"
-            exit 1
-          fi
-          python3 - "$ADDON" <<'PY'
-          import sys
-          path=sys.argv[1]
-          with open(path,encoding="utf-8") as f: source=f.read()
-          start=source.find("class ExportFBX")
-          if start < 0: raise SystemExit("ExportFBX class not found")
-          end=source.find("\nclass ",start+1)
-          if end < 0: end=len(source)
-          block=source[start:end]
-          if "use_space_transform:" not in block:
-            marker="    use_selection: BoolProperty("
-            pos=block.find(marker)
-            if pos < 0: raise SystemExit("FBX exporter selection property not found")
-            block=block[:pos] + '    use_space_transform: BoolProperty(name="Use Space Transform", default=True)\n' + block[pos:]
-            source=source[:start]+block+source[end:]
-            with open(path,"w",encoding="utf-8") as f: f.write(source)
-            print("Patched Blender 5.0.1 FBX exporter: restored missing use_space_transform property")
-          else:
-            print("FBX exporter already has use_space_transform; no patch needed")
-          PY
       - name: Build isolated experimental rig and run deformation checks
         run: |
           set -euo pipefail
@@ -71,7 +59,10 @@ jobs:
           src=os.path.abspath("assets/TF_char_main.fbx")
           import_error=None
           try:
-            bpy.ops.wm.fbx_import(filepath=src)
+            if hasattr(bpy.ops.wm, "fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+            else:
+              bpy.ops.import_scene.fbx(filepath=src)
           except Exception as e:
             # Some FBX files contain stale Windows texture paths. Blender may report
             # those image failures after it has already imported the mesh objects.
@@ -250,23 +241,16 @@ jobs:
           bpy.ops.object.select_all(action="DESELECT")
           body.select_set(True); arm.select_set(True)
           bpy.context.view_layer.objects.active=arm
-          # Register the FBX exporter add-on explicitly in this headless Blender session.
-          # The source patch above is ineffective until the add-on module is loaded.
+          # The pinned Blender 4.2.23 build ships the standard FBX add-on.
           bpy.ops.preferences.addon_enable(module="io_scene_fbx")
           export_op=bpy.ops.export_scene.fbx
-          export_props=sorted(p.identifier for p in export_op.get_rna_type().properties)
-          print("FBX_EXPORT_OPERATOR_PROPERTIES:", export_props)
-          # Blender 5.0.1 changed the FBX operator interface; determine the
-          # supported selection property instead of passing an obsolete keyword.
-          selection_key=next((k for k in ("use_selection","export_selected_objects","use_selected")
-                              if k in export_props),None)
-          if selection_key is None:
-            raise RuntimeError("No supported FBX selection property found; inspect FBX_EXPORT_OPERATOR_PROPERTIES")
-          export_kwargs={"filepath":export_path,selection_key:True}
-          if "object_types" in export_props: export_kwargs["object_types"]={"ARMATURE","MESH"}
-          if "add_leaf_bones" in export_props: export_kwargs["add_leaf_bones"]=False
-          if "bake_anim" in export_props: export_kwargs["bake_anim"]=False
-          export_op(**export_kwargs)
+          export_props={p.identifier for p in export_op.get_rna_type().properties}
+          required={"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}
+          print("FBX_EXPORT_OPERATOR_PROPERTIES:", sorted(export_props))
+          if not required.issubset(export_props):
+            raise RuntimeError("Pinned FBX exporter is missing required properties: "+str(sorted(required-export_props)))
+          export_op(filepath=export_path,use_selection=True,object_types={"ARMATURE","MESH"},
+                    add_leaf_bones=False,bake_anim=False)
           result["experimental_fbx_export"]="created"
           result["experimental_fbx_path"]="TF_char_main_without_bag_low_display_EXPERIMENTAL.fbx"
           result["source_modified"]=False
