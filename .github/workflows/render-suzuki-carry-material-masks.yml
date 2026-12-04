@@ -99,3 +99,5 @@ jobs:
           path: /tmp/suzuki/masks/*.png
           if-no-files-found: error
           retention-days: 14
+
+# Trigger corrected material-mask render workflow.
