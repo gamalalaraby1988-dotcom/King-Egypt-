@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tf-char-rig-test
-          blender -b -t 2 --python-exit-code 1 --python-expr '
+          cat > tf-char-rig-test/run_rig_test.py <<'PY'
           import bpy, os, json, math
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
@@ -202,7 +202,8 @@ jobs:
             f.write("Deformation test: "+result["deformation_test"]+"\n")
             f.write("\n".join(result["warnings"])+"\n")
           bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend"))
-          '
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/run_rig_test.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-main-experimental-rig-test
