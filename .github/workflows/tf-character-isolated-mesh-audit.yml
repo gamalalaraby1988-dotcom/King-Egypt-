@@ -1,0 +1,111 @@
+name: TF Character Isolated Mesh Audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolate-meshes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Extract source textures
+        run: |
+          set -euo pipefail
+          if ! command -v 7z >/dev/null 2>&1 && ! command -v 7zz >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y 7zip
+          fi
+          SEVENZIP="$(command -v 7z || command -v 7zz)"
+          mkdir -p mesh-audit/textures
+          "$SEVENZIP" x -y "assets/TF_char_Textures.7z" "-omesh-audit/textures"
+          "$SEVENZIP" x -y "assets/TF_char_Textures 2.7z" "-omesh-audit/textures"
+      - name: Render every source mesh separately without editing source
+        run: |
+          set -euo pipefail
+          cat > mesh-audit/audit.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          try:
+            bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+            if hasattr(bpy.ops.import_scene,"fbx"): bpy.ops.import_scene.fbx(filepath=src)
+            else: bpy.ops.wm.fbx_import(filepath=src)
+          except Exception as e:
+            if not any(o.type=="MESH" for o in bpy.context.scene.objects): raise
+            print("IMPORT_WARNING_AFTER_PARTIAL_IMPORT:",repr(e))
+          scene=bpy.context.scene
+          meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          if not meshes: raise RuntimeError("No source meshes imported")
+          roots=[os.path.abspath("mesh-audit/textures")]
+          texture={}
+          for root in roots:
+            for d,_,fs in os.walk(root):
+              for f in fs: texture.setdefault(f.casefold(),os.path.join(d,f))
+          for im in bpy.data.images:
+            if im.source not in {"FILE","TILED"}: continue
+            base=os.path.basename(bpy.path.abspath(im.filepath)).casefold()
+            if base in texture:
+              im.filepath=texture[base]
+              try: im.reload()
+              except: pass
+          bpy.context.view_layer.update()
+          allpts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in allpts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in allpts) for i in range(3)))
+          height=max(hi.z-lo.z,0.001); center=(lo+hi)*.5
+          scene.render.engine="BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys() else "BLENDER_EEVEE"
+          scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          scene.world=bpy.data.worlds.new("AuditWorld") if scene.world is None else scene.world
+          scene.world.use_nodes=True
+          scene.world.node_tree.nodes["Background"].inputs["Color"].default_value=(.025,.03,.04,1)
+          scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value=.8
+          camdata=bpy.data.cameras.new("AuditCamera"); cam=bpy.data.objects.new("AuditCamera",camdata); scene.collection.objects.link(cam); scene.camera=cam
+          camdata.type="ORTHO"
+          def aim(points):
+            mn=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+            mx=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+            c=(mn+mx)*.5
+            ext=max(mx.x-mn.x,mx.z-mn.z,mx.y-mn.y,.02)
+            cam.location=c+Vector((ext*.15,-ext*3,ext*.12))
+            cam.rotation_euler=(c-cam.location).to_track_quat("-Z","Y").to_euler()
+            camdata.ortho_scale=ext*1.55
+            return c
+          def area(name,loc,power,size,target):
+            ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=size
+            ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob); ob.location=target+Vector(loc)
+            ob.rotation_euler=(target-ob.location).to_track_quat("-Z","Y").to_euler()
+          area("Key",(height,-height*1.8,height),950,height*.8,center)
+          area("Fill",(-height,-height,height*.2),500,height,center)
+          os.makedirs("mesh-audit/previews",exist_ok=True)
+          audit=[]
+          for idx,o in enumerate(meshes):
+            bpy.context.view_layer.update()
+            pts=[o.matrix_world @ Vector(c) for c in o.bound_box]
+            target=aim(pts)
+            for other in meshes: other.hide_render=(other!=o)
+            o.hide_render=False
+            scene.render.filepath=os.path.abspath("mesh-audit/previews/%02d_%s.png"%(idx,o.name.replace("/","_")))
+            bpy.ops.render.render(write_still=True)
+            mats=[]
+            for slot in o.material_slots:
+              if slot.material: mats.append(slot.material.name)
+            audit.append({"name":o.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),"materials":mats,
+                          "bounds_min":[round(min(p[i] for p in pts),5) for i in range(3)],
+                          "bounds_max":[round(max(p[i] for p in pts),5) for i in range(3)]})
+          with open("mesh-audit/mesh-audit.json","w") as f: json.dump(audit,f,indent=2)
+          print("ISOLATED_SOURCE_MESHES:",json.dumps(audit))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python mesh-audit/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-isolated-mesh-audit
+          path: mesh-audit/
+          if-no-files-found: error
+          retention-days: 14
