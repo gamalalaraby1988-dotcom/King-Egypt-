@@ -1,5 +1,9 @@
 name: Publish Character Preview Images
 on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/publish-character-preview-images.yml
   workflow_dispatch:
     inputs:
       run_id:
