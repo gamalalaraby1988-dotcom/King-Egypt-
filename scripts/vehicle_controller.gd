@@ -56,6 +56,11 @@ func set_vehicle_model(vehicle_id: String) -> void:
 		_imported_vehicle_model_root.position.y = 0.7273
 		add_child(_imported_vehicle_model_root)
 		_imported_vehicle_model_root.add_child(packed.instantiate())
+		if vehicle_id == "suzuki_carry":
+			var selected_color := "white"
+			if VehicleStoreManager.has_method("get_selected_suzuki_carry_color"):
+				selected_color = str(VehicleStoreManager.call("get_selected_suzuki_carry_color"))
+			set_suzuki_carry_color(selected_color)
 		if is_instance_valid(collision) and vehicle_id != "suzuki_carry":
 			var jeep_shape := BoxShape3D.new()
 			jeep_shape.size = Vector3(2.30, 2.03, 4.93)
@@ -134,3 +139,31 @@ func _try_step_up(delta: float) -> void:
 	var step_height := clampf(max_step_height + landing.get_travel().y, 0.0, max_step_height)
 	if step_height > 0.01:
 		global_position.y += step_height
+
+
+func set_suzuki_carry_color(color_id: String) -> bool:
+	if _active_vehicle_model_id != "suzuki_carry" or not is_instance_valid(_imported_vehicle_model_root):
+		return false
+	var paint_colors := {
+		"white": Color(0.92, 0.92, 0.88, 1.0),
+		"burgundy": Color(0.32, 0.018, 0.065, 1.0)
+	}
+	if not paint_colors.has(color_id):
+		return false
+	var changed := false
+	var pending: Array[Node] = [_imported_vehicle_model_root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh != null:
+				for surface_index in range(mesh_instance.mesh.get_surface_count()):
+					var original := mesh_instance.get_active_material(surface_index)
+					if original != null and original.resource_name == "S Boya" and original is StandardMaterial3D:
+						var paint := (original as StandardMaterial3D).duplicate() as StandardMaterial3D
+						paint.albedo_color = paint_colors[color_id]
+						mesh_instance.set_surface_override_material(surface_index, paint)
+						changed = true
+		for child in node.get_children():
+			pending.append(child)
+	return changed
