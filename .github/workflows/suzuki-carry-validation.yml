@@ -6,6 +6,7 @@ on:
     paths:
       - "assets/models/suzuki-carry.glb"
       - "scripts/vehicle_controller.gd"
+      - "scripts/city_hud.gd"
       - "scenes/vehicle.tscn"
       - "tests/suzuki_carry_glb_runtime_contract_test.gd"
       - ".github/workflows/suzuki-carry-validation.yml"
