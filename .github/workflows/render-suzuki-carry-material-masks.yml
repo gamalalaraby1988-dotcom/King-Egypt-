@@ -168,6 +168,8 @@ jobs:
               scene.render.resolution_percentage=65
               scene.render.filepath=str(out/filename)
               bpy.ops.render.render(write_still=True)
+              # Restore the persistent full-car camera before deleting the close-up camera.
+              scene.camera=cam
               bpy.data.objects.remove(cam2,do_unlink=True)
               bpy.data.cameras.remove(cd2)
           scene.render.filepath=str(out/"suzuki-carry-original-color-realistic-lamps.png")
