@@ -37,7 +37,7 @@ jobs:
           model=root/"nested"/"Files"/"Suzuki Carry.FBX"
           if not model.is_file(): raise SystemExit(f"Missing original FBX: {model}")
           PY
-      - name: Render burgundy Suzuki Carry with realistic lamp materials (preview only)
+      - name: Render original and burgundy Suzuki Carry with realistic lamps (preview only)
         run: |
           cat > /tmp/suzuki/preview.py <<'PY'
           import bpy, json
@@ -58,6 +58,7 @@ jobs:
               manifest[obj.name]={"materials":names,"face_count":len(obj.data.polygons),"faces_per_slot":counts}
           (out/"original_material_manifest.json").write_text(json.dumps(manifest,indent=2))
           changes=[]
+          paint_slots=[]
           def principled(name,color,metallic=0.0,roughness=0.2,transmission=0.0,emission=None,strength=0.0):
               m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
               bs=m.node_tree.nodes.get("Principled BSDF")
@@ -80,9 +81,8 @@ jobs:
                   mat=slot.material
                   if not mat: continue
                   if mat.name=="S Boya":
-                      obj.material_slots[i].material=burgundy
-                      changes.append(f"{obj.name}: S Boya -> royal burgundy")
-                  elif obj.name.lower()=="headlights":
+                      paint_slots.append((obj,i))
+                  if obj.name.lower()=="headlights":
                       obj.material_slots[i].material=head
                       changes.append(f"{obj.name}: slot {i} -> warm white headlamp")
                   elif obj.name.lower()=="stops":
@@ -94,7 +94,7 @@ jobs:
                   elif mat.name=="Material #326":
                       obj.material_slots[i].material=lens
                       changes.append(f"{obj.name}: Material #326 slot {i} -> clear cool lens")
-          if not any("S Boya" in x for x in changes): raise SystemExit("No S Boya paint slots found")
+          if not paint_slots: raise SystemExit("No S Boya paint slots found")
           if not any("warm white headlamp" in x for x in changes): raise SystemExit("Headlights object not found")
           if not any("red tail lamp" in x for x in changes): raise SystemExit("Stops object not found")
           if not any("amber indicator" in x for x in changes): raise SystemExit("Signal object not found")
@@ -124,12 +124,19 @@ jobs:
           cd.type="ORTHO"; cd.ortho_scale=span*1.18
           cam.location=center+Vector((1.8,-2.8,1.15)).normalized()*span*2.6
           cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.filepath=str(out/"suzuki-carry-original-color-realistic-lamps.png")
+          bpy.ops.render.render(write_still=True)
+          changes.append("Original S Boya paint preserved; realistic lamps applied in preview only")
+          for obj,i in paint_slots:
+              obj.material_slots[i].material=burgundy
+              changes.append(f"{obj.name}: S Boya -> royal burgundy (additional color option)")
           scene.render.filepath=str(out/"suzuki-carry-royal-burgundy-realistic-lamps.png")
           bpy.ops.render.render(write_still=True)
           (out/"preview_material_changes.txt").write_text(
-              "PREVIEW ONLY. Original FBX was imported fresh and not saved or modified.\n"+
-              "\n".join(changes))
-          print("Realistic lamp preview rendered; changes:",changes)
+              "PREVIEW ONLY. Original FBX was imported fresh and not saved or modified.\\n"+
+              "Two separate previews: original body color and additional royal burgundy.\\n"+
+              "\\n".join(changes))
+          print("Original-color and burgundy realistic-lamp previews rendered; changes:",changes)
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/suzuki/preview.py
       - uses: actions/upload-artifact@v4
