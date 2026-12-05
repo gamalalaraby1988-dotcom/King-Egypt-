@@ -162,14 +162,14 @@ func set_suzuki_carry_color(color_id: String) -> bool:
 					var original := mesh_instance.get_active_material(surface_index)
 					if original != null and original.resource_name in ["S_Boya.001", "S_Boya.002"] and original is StandardMaterial3D:
 						var paint := (original as StandardMaterial3D).duplicate() as StandardMaterial3D
-							# The imported body-paint materials carry a baked blue albedo texture.
+						# The imported body-paint materials carry a baked blue albedo texture.
 							# Remove only that base-color texture so the selected paint color is visible;
 							# keep the original material's normal/roughness/metallic detail.
-							paint.albedo_texture = null
-							paint.vertex_color_use_as_albedo = false
-							paint.albedo_color = paint_colors[color_id]
-							mesh_instance.set_surface_override_material(surface_index, paint)
-							changed = true
+						paint.albedo_texture = null
+						paint.vertex_color_use_as_albedo = false
+						paint.albedo_color = paint_colors[color_id]
+						mesh_instance.set_surface_override_material(surface_index, paint)
+						changed = true
 		for child in node.get_children():
 			pending.append(child)
 	return changed
