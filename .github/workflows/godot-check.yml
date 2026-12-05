@@ -43,6 +43,961 @@ jobs:
           7z x -y "assets/TF_char_Textures 2.7z" "-oassets/TF_char_Textures_2"
           echo "Extracted character texture archives:"
           find assets/TF_char_Textures assets/TF_char_Textures_2 -type f | sort | head -200
+          # Godot's FBX/OBJ import metadata references these images directly under assets/.
+          # Keep the archives intact and copy extracted images into the expected import location.
+          while IFS= read -r -d '' image; do
+            target="assets/$(basename "$image")"
+            if [ ! -e "$target" ]; then cp "$image" "$target"; fi
+          done < <(find assets/TF_char_Textures assets/TF_char_Textures_2 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.tga' -o -iname '*.bmp' -o -iname '*.tif' -o -iname '*.tiff' -o -iname '*.webp' \\) -print0 | sort -z)
+          # The OBJ declares an MTL library that was not included in either supplied archive.
+          # Generate a neutral import-only MTL from the OBJ's material names; do not recolor assets.
+          if ! grep -q '^mtllib TF_char_main.mtl
+      - name: Import resources and check scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-import.log"
+          set +e
+          "$GODOT" --headless --editor --path . --quit 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Godot import/editor check exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Couldn.t load|Could not load' "$LOG"; then
+            echo "Godot reported an error during project import or script checking."
+            exit 1
+          fi
+
+      - name: Run vehicle seating and control contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-vehicle-seating-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_seating_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Vehicle seating contract failed' "$LOG"; then
+            echo "Vehicle seating and control contract test failed."
+            exit 1
+          fi
+          grep -q 'VEHICLE_SEATING_CONTRACT_RESULT seats=4 controls=passenger_safe status=passed' "$LOG"
+
+      - name: Run shared vehicle ownership and passenger authorization contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-vehicle-network-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_network_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Vehicle network contract:' "$LOG"; then
+            echo "Shared vehicle ownership and passenger authorization contract test failed."
+            exit 1
+          fi
+          grep -q 'VEHICLE_NETWORK_CONTRACT_RESULT owner_driver_only=true friend_passengers_only=true seat_reservations=exclusive status=passed' "$LOG"
+
+      - name: Run shared vehicle server registry authorization contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-shared-vehicle-registry-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_server_registry_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Shared vehicle server registry authorization contract test failed."
+            exit 1
+          fi
+          grep -q 'SHARED_VEHICLE_SERVER_REGISTRY_CONTRACT_RESULT status=passed' "$LOG"
+
+      - name: Run dual-gate building access test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-dual-gate-access-tests.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/dual_gate_building_access_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Dual-gate building access test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Dual-gate building access test failed' "$LOG"; then
+            echo "Dual-gate building access test reported an error."
+            exit 1
+          fi
+
+      - name: Run city building and access-road geometry clearance test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-geometry-clearance.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_geometry_clearance_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|City geometry clearance test failed' "$LOG"; then
+            echo "City building and access-road geometry clearance test failed."
+            exit 1
+          fi
+
+      - name: Screen candidate outer-ring building plots (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-plots.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_plot_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate building plot diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_PLOT_SCREEN_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Screen candidate dual-gate access corridors (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-access-corridors.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_access_corridor_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate building access-corridor diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_ACCESS_SCREEN_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Screen candidate 3D collision shapes (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-3d-collisions.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_3d_collision_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate 3D collision-shape diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_3D_COLLISION_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Run candidate radial dual-gate alignment diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-dual-gate-alignment.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_dual_gate_alignment_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate radial dual-gate alignment diagnostic failed."
+            exit 1
+          fi
+          grep -q 'DUAL_GATE_ALIGNMENT_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Run employment centre dual-gate activity test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-employment-dual-gate.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/employment_dual_gate_activity_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Employment dual-gate activity test failed' "$LOG"; then
+            echo "Employment centre dual-gate activity test failed."
+            exit 1
+          fi
+
+      - name: Run market dual-gate activity test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-market-dual-gate.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/market_dual_gate_activity_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Market dual-gate activity test failed' "$LOG"; then
+            echo "Market dual-gate activity test failed."
+            exit 1
+          fi
+
+      - name: Run Egypt calendar and 30-day season tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-calendar-tests.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/game_calendar_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Egypt game calendar tests exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Egypt game calendar tests failed' "$LOG"; then
+            echo "Egypt game calendar tests reported an error."
+            exit 1
+          fi
+
+      - name: Run wallet transaction tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-wallet-tests.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/wallet_manager_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Wallet transaction tests exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Wallet .* failed|Wallet .* accepted' "$LOG"; then
+            echo "Wallet transaction tests reported an error."
+            exit 1
+          fi
+
+      - name: Run economy profile persistence isolation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-economy-profile-isolation.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/economy_profile_persistence_isolation_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Economy profile persistence isolation tests exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Economy profile persistence isolation test failed' "$LOG"; then
+            echo "Economy profile persistence isolation tests reported an error."
+            exit 1
+          fi
+
+      - name: Run account-switch in-flight sync test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-account-switch-test.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/player_sync_account_switch_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Account-switch in-flight sync test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Account switch in-flight sync test failed' "$LOG"; then
+            echo "Account-switch in-flight sync test reported an error."
+            exit 1
+          fi
+
+      - name: Run Google OAuth contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-player-email-magic-link.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/player_email_magic_link_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Player email magic-link contract tests failed' "$LOG"; then
+            echo "Player email magic-link contract tests failed."
+            exit 1
+          fi
+
+      - name: Run player profile account-switch test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-player-profile-account-switch-test.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/player_account_profile_account_switch_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Player profile account-switch test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Player profile account-switch test failed' "$LOG"; then
+            echo "Player profile account-switch test reported an error."
+            exit 1
+          fi
+
+      - name: Run account-switch session-expiry guard test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-account-switch-expiry-guard.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/account_switch_expiry_guard_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Account-switch session-expiry guard test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Account-switch expiry guard test failed' "$LOG"; then
+            echo "Account-switch session-expiry guard test reported an error."
+            exit 1
+          fi
+
+      - name: Run approved city delivery jobs catalog tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-jobs-tests.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_jobs_catalog_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "City delivery jobs tests exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|City delivery jobs tests failed' "$LOG"; then
+            echo "City delivery jobs tests reported an error."
+            exit 1
+          fi
+
+
+      - name: Run expanded city waterfront and road contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-expanded-city-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/expanded_city_master_plan_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Expanded city master plan contract tests failed' "$LOG"; then
+            echo "Expanded city master plan contract tests failed."
+            exit 1
+          fi
+
+      # Validate the latest circular-city transport revision, including unchanged sea and pyramid anchors.
+      - name: Run circular city transport and panorama route contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-circular-city-transport.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/circular_city_transport_network_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Circular city transport contract failed' "$LOG"; then
+            echo "Circular city transport contract tests failed."
+            exit 1
+          fi
+
+      - name: Run arcade slot machine contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-arcade-slot-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/arcade_slot_machine_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Arcade slot machine contract tests failed."
+            exit 1
+          fi
+
+      - name: Run development progression registry contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-development-progression-registry.log"
+          set +e
+          timeout 45s "$GODOT" --headless --path . --script res://tests/development_progression_registry_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -eq 124 ]; then
+            echo "Development progression registry contract tests exceeded their 45-second limit."
+            exit 124
+          fi
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Development progression registry contract tests failed."
+            exit 1
+          fi
+
+
+      - name: Run royal jet ski participant gate tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-royal-jet-ski-participant-gate.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/royal_jet_ski_race_participant_gate_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Royal jet ski participant gate tests failed."
+            exit 1
+          fi
+
+      - name: Run jet ski network input and hydrodynamics contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jet-ski-network-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/jet_ski_network_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Jet ski network contract tests failed' "$LOG"; then
+            echo "Jet ski network contract tests failed."
+            exit 1
+          fi
+
+      - name: Run authoritative jet ski server synchronization contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jet-ski-server-sync-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/jet_ski_server_sync_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Jet ski server synchronization contract tests failed' "$LOG"; then
+            echo "Jet ski server synchronization contract tests failed."
+            exit 1
+          fi
+
+      - name: Run royal jet ski water handling contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jet-ski-water-handling.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/jet_ski_water_handling_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Royal jet ski water handling contract tests failed."
+            exit 1
+          fi
+
+      - name: Run city adventure activity contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-adventure-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_adventure_activity_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "City adventure activity contract tests failed."
+            exit 1
+          fi
+
+      - name: Run automatic city day/night cycle contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-day-night-cycle.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_day_night_cycle_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "City automatic day/night cycle contract tests failed."
+            exit 1
+          fi
+
+      - name: Run city NPC social contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-npc-social-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_npc_social_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "City NPC social contract tests failed."
+            exit 1
+          fi
+
+      - name: Run slot machine payout rules tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-slot-machine-rules.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/slot_machine_rules_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Slot machine payout rules tests failed."
+            exit 1
+          fi
+
+      - name: Run arcade mobile camera ownership test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-arcade-mobile-camera-test.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/mobile_arcade_camera_input_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Arcade mobile camera ownership test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Arcade mobile camera ownership test failed' "$LOG"; then
+            echo "Arcade mobile camera ownership test reported an error."
+            exit 1
+          fi
+
+      - name: Run avatar phone-use pose contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-avatar-phone-use-pose.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/avatar_phone_use_pose_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -eq 124 ]; then
+            echo "Avatar phone-use pose contract test exceeded its 60-second limit."
+            exit 124
+          fi
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Avatar phone-use pose contract test failed' "$LOG"; then
+            echo "Avatar phone-use pose contract test failed."
+            exit 1
+          fi
+
+      - name: Run player sitting synchronization contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-player-sitting-sync-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/player_sitting_sync_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Player sitting synchronization contract tests failed' "$LOG"; then
+            echo "Player sitting synchronization contract test failed."
+            exit 1
+          fi
+
+      - name: Run online local-transition guard test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-online-local-transition-test.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/online_local_transition_guard_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Online local-transition guard test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Online local-transition guard test failed' "$LOG"; then
+            echo "Online local-transition guard test reported an error."
+            exit 1
+          fi
+
+      - name: Run server verified progress contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-server-verified-progress-contract.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/server_verified_progress_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Server verified progress contract test failed' "$LOG"; then
+            echo "Server verified progress contract tests failed."
+            exit 1
+          fi
+
+      - name: Run smart city session placement policy tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-session-policy.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_session_policy_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Smart city session policy tests failed' "$LOG"; then
+            echo "Smart city session placement policy tests failed."
+            exit 1
+          fi
+
+      - name: Run trusted city session directory integration contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-session-directory-integration.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_session_directory_integration_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Trusted city session directory integration tests failed' "$LOG"; then
+            echo "Trusted city session directory integration tests failed."
+            exit 1
+          fi
+
+      - name: Run online player visibility contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-online-player-visibility.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/online_player_visibility_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Online player visibility contract tests failed' "$LOG"; then
+            echo "Online player visibility contract tests failed."
+            exit 1
+          fi
+
+      - name: Run online player visibility load simulation (5, 10, 20)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-online-player-visibility-load.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/online_player_visibility_load_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Online player visibility load simulation failed' "$LOG"; then
+            echo "Online player visibility load simulation failed."
+            exit 1
+          fi
+
+      - name: Start main scene headlessly
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-startup.log"
+          set +e
+          "$GODOT" --headless --path . --quit-after 10 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Godot main-scene startup exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Couldn.t load|Could not load' "$LOG"; then
+            echo "Godot reported an error while starting the main scene."
+            exit 1
+          fi
+
+      - name: Capture rendered previews from the production scene
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-render-previews.log"
+          mkdir -p artifacts
+          set +e
+          xvfb-run -a "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tests/capture_production_scene_previews.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Could not load|Could not save rendered preview' "$LOG"; then
+            echo "Production-scene render preview capture failed."
+            exit 1
+          fi
+
+      - name: Upload production-scene render previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-egypt-city-production-previews
+          path: artifacts/*.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Capture actual avatar phone-use pose preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-avatar-phone-pose-render.log"
+          set +e
+          xvfb-run -a "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tests/capture_avatar_phone_use_pose_preview.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Could not save avatar phone-use pose preview' "$LOG"; then
+            echo "Actual avatar phone-use pose preview capture failed."
+            exit 1
+          fi
+
+      - name: Upload avatar phone-use pose preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-egypt-avatar-phone-use-pose-preview
+          path: artifacts/avatar_phone_use_pose_*.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Capture actual Jeep Renegade driver seat previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jeep-driver-seat-preview.log"
+          set +e
+          xvfb-run -a "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tests/capture_jeep_renegade_driver_seat_preview.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Could not save Jeep driver preview' "$LOG"; then
+            echo "Jeep Renegade driver seat preview capture failed."
+            exit 1
+          fi
+
+      - name: Upload Jeep Renegade driver seat previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeep-renegade-driver-seat-previews
+          path: artifacts/jeep_renegade_driver_seat_*.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run Offline/Online progress recovery safety test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-offline-online-progress-recovery.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/offline_online_progress_recovery_safety_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Offline/Online progress recovery safety test failed' "$LOG"; then
+            echo "Offline/Online progress recovery safety test failed."
+            exit 1
+          fi
+
+      - name: Set up Deno for player sync Edge Function tests
+        if: always()
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Run player sync Edge Function authentication tests
+        run: deno test --allow-net supabase/tests/player-sync-edge.test.ts
+
+      - name: Run server verified progress Edge Function tests
+        run: deno test supabase/tests/game-proof-issuer-edge.test.ts supabase/tests/game-progress-lookup-edge.test.ts supabase/tests/game-walk-progress-edge.test.ts
+
+      - name: Run trusted city session directory Edge Function tests
+        run: deno test supabase/tests/city-session-directory-edge.test.ts
+
+      - name: Run jet ski race result HMAC ingestion tests
+        run: deno test supabase/tests/jet-ski-race-results-edge.test.ts
+      - name: Run royal gate bidirectional physics clearance test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-royal-gate-clearance.log"
+          set +e
+          timeout 90s "$GODOT" --headless --path . --script res://tests/royal_gate_bidirectional_clearance_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Royal gate bidirectional clearance test failed' "$LOG"; then
+            echo "Royal gate bidirectional physics clearance test failed."
+            exit 1
+          fi
+
+      - name: Run shared vehicle ownership Edge Function tests
+        if: always()
+        run: deno test supabase/tests/vehicle-ownership-edge.test.ts
+
+      - name: Validate 3D asset review registry
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-asset-registry.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/asset_review_registry_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Asset registry' "$LOG"; then
+            echo "3D asset review registry validation failed."
+            exit 1
+          fi
+
+      - name: Set up Node.js for Khronos glTF validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install pinned Khronos glTF Validator
+        run: npm install --no-save --no-package-lock gltf-validator@2.0.0-dev.3.10
+
+      - name: Validate GLB/glTF assets and write reports
+        run: node scripts/validate_gltf_assets.cjs
+
+      - name: Upload glTF validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-egypt-city-gltf-validation
+          path: artifacts/gltf-validation/*.report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Run unified vehicle control contract tests
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-unified-vehicle-controls.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/unified_vehicle_controls_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -eq 124 ]; then
+            echo "Unified vehicle control contract tests exceeded their 60-second limit."
+            exit 124
+          fi
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Unified vehicle control contract tests failed' "$LOG"; then
+            echo "Unified vehicle control contract tests failed."
+            exit 1
+          fi
+
+      - name: Run Jeep Renegade GLB loading contract test
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jeep-renegade-model-loading.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/jeep_renegade_model_loading_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -eq 124 ]; then
+            echo "Jeep Renegade model loading contract test exceeded its 60-second limit."
+            exit 124
+          fi
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Jeep model loading contract failed' "$LOG"; then
+            echo "Jeep Renegade model loading contract test failed."
+            exit 1
+          fi
+
+  convert_stone_bench:
+    name: Convert Stone Bench OBJ to GLB
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original RAR
+        run: curl -L --fail "https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/Stone_Bench4OBJ.rar" -o bench.rar
+      - name: Extract archive and prepare textures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender python3-numpy
+          mkdir extracted
+          7z x bench.rar -oextracted -y
+          cp extracted/Stone_Bench4/textures/germany010.jpg extracted/Stone_Bench4/obj/
+          cp extracted/Stone_Bench4/textures/germany010b.jpg extracted/Stone_Bench4/obj/
+      - name: Convert OBJ to GLB
+        run: |
+          PYTHONPATH=/usr/lib/python3/dist-packages blender -b -noaudio --python-expr "import bpy; bpy.ops.wm.obj_import(filepath='extracted/Stone_Bench4/obj/objBench.obj'); bpy.ops.export_scene.gltf(filepath='stone-bench.glb', export_format='GLB', export_materials='EXPORT')"
+          test -s stone-bench.glb
+      - name: Package extracted source and GLB
+        run: |
+          mkdir deliverable
+          cp -r extracted/Stone_Bench4 deliverable/source
+          cp stone-bench.glb deliverable/
+          cd deliverable && zip -r ../stone-bench-deliverable.zip .
+      - name: Upload Stone Bench deliverable
+        uses: actions/upload-artifact@v4
+        with:
+          name: stone-bench-glb-deliverable
+          path: stone-bench-deliverable.zip
+          if-no-files-found: error
+          retention-days: 30
+ assets/TF_char_main.obj; then
+            echo "Expected OBJ material-library declaration was not found."
+            exit 1
+          fi
+          if [ ! -s assets/TF_char_main.mtl ]; then
+            python3 - <<'PY'
+          import re
+          from pathlib import Path
+          obj = Path("assets/TF_char_main.obj").read_text(errors="replace")
+          names = sorted(set(re.findall(r"^usemtl\\s+(.+?)\\s*$", obj, re.M)))
+          if not names:
+              raise SystemExit("No OBJ usemtl entries found; refusing to create an empty MTL.")
+          lines = ["# CI-generated neutral material library; source OBJ and textures remain unchanged."]
+          for name in names:
+              lines += [f"newmtl {name}", "Kd 0.8 0.8 0.8", "Ka 0.0 0.0 0.0", "Ks 0.0 0.0 0.0", "d 1.0", ""]
+          Path("assets/TF_char_main.mtl").write_text("\\n".join(lines))
+          print(f"Generated neutral MTL definitions: {len(names)}")
+          PY
+          fi
+          echo "Character textures available at expected paths:"
+          find assets -maxdepth 1 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \\) -printf '%f\\n' | sort
 
       - name: Import resources and check scripts
         shell: bash
