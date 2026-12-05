@@ -160,7 +160,7 @@ func set_suzuki_carry_color(color_id: String) -> bool:
 			if mesh_instance.mesh != null:
 				for surface_index in range(mesh_instance.mesh.get_surface_count()):
 					var original := mesh_instance.get_active_material(surface_index)
-					if original != null and original.resource_name == "S Boya" and original is StandardMaterial3D:
+					if original != null and original.resource_name in ["S_Boya.001", "S_Boya.002"] and original is StandardMaterial3D:
 						if color_id == "white":
 							mesh_instance.set_surface_override_material(surface_index, null)
 						else:
