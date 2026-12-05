@@ -27,8 +27,13 @@ jobs:
           set -euo pipefail
           mkdir -p tf-char-mesh-audit/previews
           cat > tf-char-mesh-audit/isolate.py <<'PY'
-          import bpy, os, json
+          import bpy, os, json, sys
           from mathutils import Vector
+          print("PREFLIGHT Blender:", bpy.app.version_string)
+          print("PREFLIGHT Python:", sys.version)
+          print("PREFLIGHT render engines:", [item.identifier for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items])
+          assert os.path.isfile("assets/TF_char_main.fbx"), "Source FBX is missing"
+          assert bpy.app.version >= (4, 0, 0), "Blender 4.0+ required"
           src=os.path.abspath("assets/TF_char_main.fbx")
           # Blender 5 ships the FBX importer as a built-in WM operator.
           if hasattr(bpy.ops.wm,"fbx_import"):
@@ -41,7 +46,7 @@ jobs:
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
           if not meshes: raise RuntimeError("No source meshes found")
           scene=bpy.context.scene
-          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.engine="BLENDER_EEVEE"
           scene.render.resolution_x=900
           scene.render.resolution_y=900
           scene.render.resolution_percentage=100
