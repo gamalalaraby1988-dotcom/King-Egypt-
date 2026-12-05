@@ -88,6 +88,23 @@ jobs:
                   else:
                       print("GODOT_GLB_PASS %s meshes=%d surfaces=%d materials=%d" % [filename, mesh_count, surface_count, material_count])
                   root.free()
+              if not failed:
+                  var gallery_scene := load("res://scenes/character_gallery_preview.tscn") as PackedScene
+                  if gallery_scene == null:
+                      push_error("CHARACTER_GALLERY_SCENE_LOAD_FAILED")
+                      failed = true
+                  else:
+                      var gallery := gallery_scene.instantiate()
+                      root.add_child(gallery)
+                      await process_frame
+                      if gallery.get_child_count() < 6:
+                          push_error("CHARACTER_GALLERY_SCENE_INCOMPLETE children=" + str(gallery.get_child_count()))
+                          failed = true
+                      gallery.queue_free()
+                      await process_frame
+                      if not failed:
+                          print("GODOT_CHARACTER_GALLERY_SCENE_PASS")
+
               if failed:
                   quit(1)
               else:
