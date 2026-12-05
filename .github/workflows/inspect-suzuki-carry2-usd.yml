@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y p7zip-full blender
-          blender --command extension install -s -e io_scene_usd
+          blender --online-mode --command extension install -s -e io_scene_usd
       - name: Extract only the approved source archive
         shell: bash
         run: |
