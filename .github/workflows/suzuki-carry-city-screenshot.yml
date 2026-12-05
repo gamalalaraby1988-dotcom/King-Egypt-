@@ -6,6 +6,9 @@ on:
       - feature/expanded-city-master-plan
     paths:
       - .github/workflows/suzuki-carry-city-screenshot.yml
+      - scripts/vehicle_controller.gd
+      - tests/suzuki_carry_glb_runtime_contract_test.gd
+      - assets/models/suzuki-carry.glb
   workflow_dispatch:
 permissions:
   contents: read
