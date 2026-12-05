@@ -1,0 +1,126 @@
+name: Validate approved character GLBs in Godot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  validate-character-glbs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out project branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Download approved character export artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tf-character-outfit-color-previews
+          repository: gamalalaraby1988-dotcom/King-Egypt-
+          run-id: 47503114133
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .ci_character_glb
+
+      - name: Confirm four GLB files are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in 00_original.glb 01_royal_navy.glb 02_deep_burgundy.glb 03_dark_teal.glb; do
+            test -s ".ci_character_glb/$file"
+            echo "FOUND $file ($(stat -c%s ".ci_character_glb/$file") bytes)"
+          done
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Create isolated GLB loading test
+        shell: bash
+        run: |
+          cat > .ci_character_glb_test.gd <<'GDSCRIPT'
+          extends SceneTree
+
+          const FILES := [
+            "00_original.glb",
+            "01_royal_navy.glb",
+            "02_deep_burgundy.glb",
+            "03_dark_teal.glb"
+          ]
+
+          func _initialize() -> void:
+              var failed := false
+              for filename in FILES:
+                  var path := ProjectSettings.globalize_path("res://.ci_character_glb/" + filename)
+                  var document := GLTFDocument.new()
+                  var state := GLTFState.new()
+                  var error := document.append_from_file(path, state)
+                  if error != OK:
+                      push_error("GLB_PARSE_FAILED " + filename + " error=" + str(error))
+                      failed = true
+                      continue
+                  var root := document.generate_scene(state)
+                  if root == null:
+                      push_error("GLB_SCENE_FAILED " + filename)
+                      failed = true
+                      continue
+                  var mesh_count := 0
+                  var surface_count := 0
+                  var material_count := 0
+                  _inspect(root, {"meshes": 0, "surfaces": 0, "materials": 0})
+                  var counts := _count_nodes(root)
+                  mesh_count = counts.meshes
+                  surface_count = counts.surfaces
+                  material_count = counts.materials
+                  if mesh_count == 0 or surface_count == 0 or material_count == 0:
+                      push_error("GLB_CONTENT_FAILED %s meshes=%d surfaces=%d materials=%d" % [filename, mesh_count, surface_count, material_count])
+                      failed = true
+                  else:
+                      print("GODOT_GLB_PASS %s meshes=%d surfaces=%d materials=%d" % [filename, mesh_count, surface_count, material_count])
+                  root.free()
+              if failed:
+                  quit(1)
+              else:
+                  print("GODOT_CHARACTER_GLB_IMPORT_RESULT files=4 status=passed")
+                  quit(0)
+
+          func _inspect(_node: Node, _unused: Dictionary) -> void:
+              pass
+
+          func _count_nodes(node: Node) -> Dictionary:
+              var result := {"meshes": 0, "surfaces": 0, "materials": 0}
+              if node is MeshInstance3D and node.mesh != null:
+                  result.meshes += 1
+                  for surface in range(node.mesh.get_surface_count()):
+                      result.surfaces += 1
+                      if node.mesh.surface_get_material(surface) != null:
+                          result.materials += 1
+              for child in node.get_children():
+                  var child_result := _count_nodes(child)
+                  result.meshes += child_result.meshes
+                  result.surfaces += child_result.surfaces
+                  result.materials += child_result.materials
+              return result
+          GDSCRIPT
+
+      - name: Import all four GLBs using Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG=/tmp/godot-character-glb-import.log
+          set +e
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://.ci_character_glb_test.gd 2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ] || ! grep -q 'GODOT_CHARACTER_GLB_IMPORT_RESULT files=4 status=passed' "$LOG"; then
+            echo "Godot GLB import validation failed."
+            exit 1
+          fi
