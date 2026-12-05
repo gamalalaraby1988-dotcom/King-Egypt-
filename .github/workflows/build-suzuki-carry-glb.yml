@@ -43,12 +43,17 @@ jobs:
               with ZipFile(archive) as z:
                   z.extractall(target)
           model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          usd=root/"nested"/"Suzuki+Carry2_usd"/"Suzuki Carry2.usd"
           if not model.is_file():
-              raise SystemExit(f"Missing source model: {model}")
+              raise SystemExit(f"Missing material reference FBX: {model}")
+          if not usd.is_file():
+              raise SystemExit(f"Missing Carry2 geometry source: {usd}")
+          print("Carry2 USD source ready:", usd.stat().st_size, "bytes")
           PY
       - name: Export Godot-ready GLB with approved realistic lamps
         run: |
           set -euo pipefail
+          /tmp/blender-4.5.17-linux-x64/blender -b -t 2 --python-exit-code 1 --python-expr "import bpy; assert hasattr(bpy.ops.wm, 'usd_import'), 'USD importer unavailable'"
           /tmp/blender-4.5.17-linux-x64/blender -b -t 2 --python-exit-code 1 --python tools/build_suzuki_carry_glb.py
           test -s assets/models/suzuki-carry.glb
           python3 - <<'PY'
