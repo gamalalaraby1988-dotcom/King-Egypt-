@@ -339,20 +339,49 @@ jobs:
               hidden_source_meshes.append(ob.name)
           body.hide_render=False
           print("HIDDEN_SOURCE_MESHES_FROM_PREVIEW:", hidden_source_meshes)
-          # Diagnostic comparison from the untouched imported FBX meshes:
-          # render the complete source character twice, omitting one bag mesh at a time.
-          # This identifies the waist bag versus the dangling between-legs helper.
+          # Diagnostic comparison from untouched source FBX meshes.
+          # Frame the waist-to-knees region closely so the waist bag and dangling
+          # between-legs object can be distinguished; render one omission per image.
           source_meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
           bag_meshes=[o for o in source_meshes if o.name.casefold().startswith("bag_low")]
           if len(bag_meshes)<2:
             raise RuntimeError("Expected both bag_low source meshes for side-by-side identification")
+          bpy.context.view_layer.update()
+          src_pts=[o.matrix_world @ Vector(c) for o in source_meshes for c in o.bound_box]
+          src_lo=Vector(tuple(min(p[i] for p in src_pts) for i in range(3)))
+          src_hi=Vector(tuple(max(p[i] for p in src_pts) for i in range(3)))
+          src_height=max(src_hi.z-src_lo.z,1e-4)
+          src_center=(src_lo+src_hi)*0.5
+          waist_target=Vector((src_center.x,src_center.y,src_lo.z+src_height*0.405))
+          diag_data=bpy.data.cameras.new("BagDiagnosticCamera")
+          diag_cam=bpy.data.objects.new("BagDiagnosticCamera",diag_data)
+          scene.collection.objects.link(diag_cam)
+          scene.camera=diag_cam
+          diag_data.type="ORTHO"
+          diag_data.ortho_scale=src_height*0.43
+          diag_cam.location=waist_target+Vector((0,-src_height*2.5,0))
+          diag_cam.rotation_euler=(waist_target-diag_cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=1200
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          # Add close-range soft lighting for the diagnostic source meshes.
+          for light_name,offset,power,size in [
+            ("BagDiagKey",(src_height*.7,-src_height*1.2,src_height*.8),850,src_height*.65),
+            ("BagDiagFill",(-src_height*.8,-src_height*.8,src_height*.25),450,src_height*.8),
+            ("BagDiagRim",(0,src_height*.8,src_height*.7),500,src_height*.7)]:
+            ld=bpy.data.lights.new(light_name,"AREA"); ld.energy=power
+            ld.shape="DISK"; ld.size=size
+            lo=bpy.data.objects.new(light_name,ld); scene.collection.objects.link(lo)
+            lo.location=waist_target+Vector(offset)
+            lo.rotation_euler=(waist_target-lo.location).to_track_quat("-Z","Y").to_euler()
           body.hide_render=True
           for ob in source_meshes:
             ob.hide_render=False
           for omitted in bag_meshes:
             omitted.hide_render=True
             scene.render.filepath=os.path.abspath(
-              "tf-char-rig-test/previews/source_without_"+omitted.name.replace("/","_")+".png")
+              "tf-char-rig-test/previews/waist_closeup_without_"+omitted.name.replace("/","_")+".png")
             bpy.ops.render.render(write_still=True)
             omitted.hide_render=False
           for ob in source_meshes:
