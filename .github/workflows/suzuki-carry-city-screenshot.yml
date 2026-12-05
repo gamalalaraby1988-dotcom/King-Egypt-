@@ -78,7 +78,7 @@ jobs:
                   return
               vehicle.name = "ScreenshotSuzukiCarry2"
               city.add_child(vehicle)
-              vehicle.global_position = Vector3(0.0, 0.0, -42.0)
+              vehicle.global_position = Vector3(14.0, 0.0, -42.0)
               vehicle.global_rotation.y = 0.0
               vehicle.call("set_vehicle_model", "suzuki_carry")
               for frame in range(90):
@@ -122,8 +122,8 @@ jobs:
               camera.far = 650.0
               city.add_child(camera)
               # The Carry faces -Z. Place the camera in front and slightly to its right for a clear three-quarter view.
-              camera.global_position = Vector3(5.8, 3.25, -50.0)
-              camera.look_at(Vector3(0.0, 1.05, -42.0), Vector3.UP)
+              camera.global_position = Vector3(20.0, 3.25, -50.0)
+              camera.look_at(Vector3(14.0, 1.05, -42.0), Vector3.UP)
               camera.current = true
               for frame in range(36):
                   await process_frame
