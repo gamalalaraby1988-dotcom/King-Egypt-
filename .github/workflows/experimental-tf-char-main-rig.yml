@@ -43,6 +43,11 @@ jobs:
             "$BLENDER_BIN" --version
             "$BLENDER_BIN" -b --python-exit-code 1 --python-expr "$VERIFY"
           fi
+      - name: Check out the original character texture archive branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+          path: texture-source
       - name: Extract character texture archives for isolated inspection
         run: |
           set -euo pipefail
@@ -52,11 +57,15 @@ jobs:
           fi
           SEVENZIP="$(command -v 7z || command -v 7zz)"
           echo "Using archive tool: $SEVENZIP"
+          ARCHIVE_ONE="texture-source/assets/TF_char_Textures.7z"
+          ARCHIVE_TWO="texture-source/assets/TF_char_Textures 2.7z"
+          test -s "$ARCHIVE_ONE"
+          test -s "$ARCHIVE_TWO"
           mkdir -p tf-char-rig-test/textures/TF_char_Textures tf-char-rig-test/textures/TF_char_Textures_2
-          "$SEVENZIP" l "assets/TF_char_Textures.7z"
-          "$SEVENZIP" l "assets/TF_char_Textures 2.7z"
-          "$SEVENZIP" x -y "assets/TF_char_Textures.7z" "-otf-char-rig-test/textures/TF_char_Textures"
-          "$SEVENZIP" x -y "assets/TF_char_Textures 2.7z" "-otf-char-rig-test/textures/TF_char_Textures_2"
+          "$SEVENZIP" l "$ARCHIVE_ONE"
+          "$SEVENZIP" l "$ARCHIVE_TWO"
+          "$SEVENZIP" x -y "$ARCHIVE_ONE" "-otf-char-rig-test/textures/TF_char_Textures"
+          "$SEVENZIP" x -y "$ARCHIVE_TWO" "-otf-char-rig-test/textures/TF_char_Textures_2"
       - name: Build isolated experimental rig and run deformation checks
         run: |
           set -euo pipefail
