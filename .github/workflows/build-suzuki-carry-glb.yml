@@ -12,16 +12,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install Blender and archive tools
+      - name: Install pinned Blender LTS and archive tools
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender python3-numpy libegl1 libgl1 libxrender1 libxext6
+          sudo apt-get install -y p7zip-full python3-numpy libegl1 libgl1 libxrender1 libxext6 libxi6 libxfixes3 libxkbcommon0 libsm6 libice6 libxxf86vm1
+          curl -fL --retry 3 "https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          tar -xJf /tmp/blender.tar.xz -C /tmp
+          BLENDER="/tmp/blender-4.5.17-linux-x64/blender"
+          "$BLENDER" --version
+          "$BLENDER" --background --python-expr "import bpy; assert bpy.app.version[:2] == (4, 5); print('Pinned Blender LTS verified:', bpy.app.version_string)"
       - name: Extract original Suzuki FBX
         run: |
           set -euo pipefail
@@ -42,7 +48,8 @@ jobs:
           PY
       - name: Export Godot-ready GLB with approved realistic lamps
         run: |
-          blender -b -t 2 --python-exit-code 1 --python tools/build_suzuki_carry_glb.py
+          set -euo pipefail
+          /tmp/blender-4.5.17-linux-x64/blender -b -t 2 --python-exit-code 1 --python tools/build_suzuki_carry_glb.py
           test -s assets/models/suzuki-carry.glb
           python3 - <<'PY'
           from pathlib import Path
