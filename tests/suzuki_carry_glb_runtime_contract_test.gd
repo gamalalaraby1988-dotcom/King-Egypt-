@@ -4,6 +4,16 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var hud_path := "res://scripts/city_hud.gd"
+	var hud_script := load(hud_path) as Script
+	if hud_script == null:
+		_fail("Vehicle store HUD script could not be parsed.")
+		return
+	var hud_source := FileAccess.get_file_as_string(hud_path)
+	for required_ui_token in ["ألوان Suzuki Carry", "_select_suzuki_carry_color_from_phone", "VehicleStoreManager.select_suzuki_carry_color", "get_selected_suzuki_carry_color"]:
+		if not hud_source.contains(required_ui_token):
+			_fail("Suzuki Carry color store UI is missing: " + required_ui_token)
+			return
 	var glb_path := "res://assets/models/suzuki-carry.glb"
 	if not FileAccess.file_exists(glb_path):
 		_fail("Suzuki Carry GLB file is missing.")
