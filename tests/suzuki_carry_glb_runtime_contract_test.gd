@@ -65,7 +65,48 @@ func _run() -> void:
 	if collision == null or collision.shape == null:
 		_fail("Suzuki Carry vehicle has no collision shape.")
 		return
-	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=present mesh_count=", runtime_meshes.size(), " status=passed")
+
+	var body_paint_surfaces := 0
+	var lamp_material_names := ["SuzukiCarry_Realistic_White_Headlamp", "SuzukiCarry_Realistic_Amber_Signal", "SuzukiCarry_Realistic_Red_TailLamp"]
+	for mesh in runtime_meshes:
+		if mesh.mesh == null:
+			continue
+		for surface_index in range(mesh.mesh.get_surface_count()):
+			var material := mesh.get_active_material(surface_index)
+			if material != null and material.resource_name == "S Boya":
+				body_paint_surfaces += 1
+	if body_paint_surfaces == 0:
+		_fail("Suzuki Carry body paint surface was not found at runtime.")
+		return
+	if not vehicle.call("set_suzuki_carry_color", "burgundy"):
+		_fail("Suzuki Carry burgundy body color could not be applied.")
+		return
+	var burgundy_surfaces := 0
+	for mesh in runtime_meshes:
+		if mesh.mesh == null:
+			continue
+		for surface_index in range(mesh.mesh.get_surface_count()):
+			var material := mesh.get_active_material(surface_index)
+			if material != null and material.resource_name == "S Boya":
+				var override_material := mesh.get_surface_override_material(surface_index) as StandardMaterial3D
+				if override_material != null and override_material.albedo_color == Color(0.32, 0.018, 0.065, 1.0):
+					burgundy_surfaces += 1
+	if burgundy_surfaces == 0:
+		_fail("Burgundy body color was not applied to S Boya surfaces.")
+		return
+	for material_name in lamp_material_names:
+		var lamp_found := false
+		for mesh in runtime_meshes:
+			if mesh.mesh == null:
+				continue
+			for surface_index in range(mesh.mesh.get_surface_count()):
+				var material := mesh.get_active_material(surface_index)
+				if material != null and material.resource_name == material_name:
+					lamp_found = true
+		if not lamp_found:
+			_fail("Lamp material disappeared after burgundy paint: " + material_name)
+			return
+	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=present white_default=preserved burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
 	vehicle.queue_free()
 	quit(0)
 
