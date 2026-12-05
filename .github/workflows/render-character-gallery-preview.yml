@@ -1,6 +1,8 @@
 name: Render approved character gallery preview
 
 on:
+  push:
+    branches: [feature/expanded-city-master-plan]
   workflow_dispatch:
 
 permissions:
