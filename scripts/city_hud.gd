@@ -1110,6 +1110,15 @@ func _select_vehicle_from_phone(vehicle_id: String) -> void:
 		vehicle_store_status.text = "تعذر اختيار مركبة غير مملوكة."
 	_refresh_vehicle_store_phone()
 
+func _select_suzuki_carry_color_from_phone(color_id: String) -> void:
+	if VehicleStoreManager.select_suzuki_carry_color(color_id):
+		var color_name := "الأبيض الأصلي" if color_id == "white" else "النبيتي"
+		vehicle_store_status.text = "تم حفظ لون %s. سيظهر عند استدعاء Suzuki Carry التالي." % color_name
+	else:
+		vehicle_store_status.text = "تعذر اختيار اللون: يجب امتلاك Suzuki Carry أولًا."
+	_refresh_vehicle_store_phone()
+
+
 func _buy_horus_color_from_phone(color_id: String) -> void:
 	if VehicleStoreManager.purchase_horus_color(color_id):
 		vehicle_store_status.text = "تم شراء اللون وحفظه."
