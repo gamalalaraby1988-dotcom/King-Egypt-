@@ -403,108 +403,113 @@ jobs:
           PY
           blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_previews.py
 
-      - name: Render original and three outfit color variants on the same 3D character
+      - name: Render original plus independent trouser and fishnet color choices
         run: |
           set -euo pipefail
-          blender -b --python-expr "import ensurepip; ensurepip.bootstrap()" 
-          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'pillow'])"
+          blender -b --python-expr "import ensurepip; ensurepip.bootstrap()"
+          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'pillow', 'numpy'])"
           cat > tf-char-rig-test/render_color_variants.py <<'PY'
-          import os, glob, colorsys
-          from PIL import Image
+          import os, colorsys
           import numpy as np
+          from PIL import Image
           import bpy
 
           root="tf-char-rig-test/textures"
-          def find_texture(name):
-            matches=[]
-            for base, _, files in os.walk(root):
-              if name in files: matches.append(os.path.join(base,name))
-            if not matches: raise RuntimeError("Missing source texture: "+name)
-            return matches[0]
-
-          shirt_src=find_texture("shirt_fn_color.png")
-          pants_src=find_texture("lowerbody_color.png")
           out="tf-char-rig-test/color-variants"
           os.makedirs(out,exist_ok=True)
+          def find_texture(name):
+            for base, _, files in os.walk(root):
+              if name in files: return os.path.join(base,name)
+            raise RuntimeError("Missing source texture: "+name)
 
-          def tint(src,dst,hue,sat_scale=1.0):
+          def recolor(src,dst,hue=None,saturation=0.0,value_scale=1.0):
             im=Image.open(src).convert("RGBA")
             a=np.asarray(im).copy()
             rgb=a[:,:,:3].astype(np.float32)/255.0
-            # Preserve texture luminance and detail while shifting only chroma.
             mx=rgb.max(axis=2); mn=rgb.min(axis=2); diff=mx-mn
-            v=mx
+            v=np.clip(mx*value_scale,0,1)
             s=np.divide(diff,mx,out=np.zeros_like(diff),where=mx>1e-6)
-            h=np.zeros_like(mx)
-            mask=diff>1e-6
             r,g,b=rgb[:,:,0],rgb[:,:,1],rgb[:,:,2]
+            h=np.zeros_like(mx); mask=diff>1e-6
             mr=mask & (mx==r); mg=mask & (mx==g); mb=mask & (mx==b)
             h[mr]=((g[mr]-b[mr])/diff[mr])%6
             h[mg]=(b[mg]-r[mg])/diff[mg]+2
             h[mb]=(r[mb]-g[mb])/diff[mb]+4
             h/=6.0
-            # Keep near-neutral pixels restrained; retain original value map.
-            target=np.full_like(h,hue)
-            new_s=np.clip(np.maximum(s,0.38)*sat_scale,0,0.78)
-            hh=target*6
-            c=v*new_s; x=c*(1-np.abs((hh%2)-1)); m=v-c
+            if hue is not None: h[:]=hue
+            s[:]=saturation
+            hh=h*6.0; c=v*s; x=c*(1-np.abs((hh%2)-1)); m=v-c
             z=np.zeros_like(v)
-            rr=np.select([(hh<1),(hh<2),(hh<3),(hh<4),(hh<5)], [c,x,z,z,x], default=c)
-            gg=np.select([(hh<1),(hh<2),(hh<3),(hh<4),(hh<5)], [x,c,c,x,z], default=z)
-            bb=np.select([(hh<1),(hh<2),(hh<3),(hh<4),(hh<5)], [z,z,x,c,c], default=x)
-            out_rgb=np.stack([rr+m,gg+m,bb+m],axis=2)
-            # Retain alpha exactly and preserve dark folds/highlights.
-            a[:,:,:3]=np.clip(out_rgb*255,0,255).astype(np.uint8)
+            rr=np.select([hh<1,hh<2,hh<3,hh<4,hh<5],[c,x,z,z,x],default=c)
+            gg=np.select([hh<1,hh<2,hh<3,hh<4,hh<5],[x,c,c,x,z],default=z)
+            bb=np.select([hh<1,hh<2,hh<3,hh<4,hh<5],[z,z,x,c,c],default=x)
+            a[:,:,:3]=np.clip(np.stack([rr+m,gg+m,bb+m],axis=2)*255,0,255).astype(np.uint8)
             Image.fromarray(a,"RGBA").save(dst)
 
-          palettes=[
-            ("00_original",None,None),
-            ("01_royal_blue",0.60,0.60),
-            ("02_burgundy",0.97,0.08),
-            ("03_deep_teal",0.49,0.12),
-          ]
-          # Pants hues coordinated with each shirt.
-          pants_hues={"01_royal_blue":0.59,"02_burgundy":0.0,"03_deep_teal":0.11}
-          for name,shirt_hue,pants_hue in palettes:
-            if shirt_hue is None: continue
-            tint(shirt_src,os.path.join(out,name+"_shirt_fn_color.png"),shirt_hue,0.92)
-            tint(pants_src,os.path.join(out,name+"_lowerbody_color.png"),pants_hue,0.72)
+          pants_src=find_texture("lowerbody_color.png")
+          mesh_src=find_texture("shirt_fn_color.png")
+          pants={
+            "black":(None,0.12,0.48),
+            "camel":(0.095,0.58,1.0),
+            "grey":(None,0.0,0.76),
+          }
+          mesh={
+            "white":(None,0.04,1.0),
+            "red":(0.0,0.82,1.0),
+            "yellow":(0.145,0.82,1.0),
+          }
+          for name,(h,s,v) in pants.items():
+            recolor(pants_src,os.path.join(out,"pants_"+name+".png"),h,s,v)
+          for name,(h,s,v) in mesh.items():
+            recolor(mesh_src,os.path.join(out,"mesh_"+name+".png"),h,s,v)
 
-          # Run the established camera/light setup against the actual isolated rig.
+          # Reuse the exact isolated character, camera, and lighting from the pose previews.
           exec(compile(open("tf-char-rig-test/render_previews.py").read(),
                        "render_previews.py","exec"))
           scene=bpy.context.scene
           body=bpy.data.objects.get("TF_char_main_RIG_TEST_MESH")
           if body is None: raise RuntimeError("Character mesh missing")
-          # Confirm the two intended source maps are connected to material image nodes.
-          nodes=[]
-          for mat in bpy.data.materials:
-            if not mat.use_nodes: continue
+          def color_node(material_name, expected_image):
+            mat=bpy.data.materials.get(material_name)
+            if mat is None or not mat.use_nodes:
+              raise RuntimeError("Expected material missing or has no nodes: "+material_name)
+            found=[]
             for node in mat.node_tree.nodes:
               if node.type=="TEX_IMAGE" and node.image:
                 base=os.path.basename(bpy.path.abspath(node.image.filepath))
-                if base in {"shirt_fn_color.png","lowerbody_color.png"}:
-                  nodes.append((mat.name,node,base))
-          connected={base for _,_,base in nodes}
-          if connected!={"shirt_fn_color.png","lowerbody_color.png"}:
-            raise RuntimeError("Could not verify both outfit maps on character materials: "+repr(connected))
-          print("VERIFIED_OUTFIT_TEXTURE_NODES:",[(m,b) for m,n,b in nodes])
-          # Original option uses the untouched texture files. Variants replace only
-          # the two base-color image nodes; normal/alpha/body/hair maps remain unchanged.
-          for name,shirt_hue,pants_hue in palettes:
-            if shirt_hue is not None:
-              for mat,node,base in nodes:
-                path=os.path.abspath(os.path.join(out,name+"_"+base))
-                image=bpy.data.images.load(path,check_existing=False)
-                image.name=name+"_"+base
-                node.image=image
-            scene.render.filepath=os.path.abspath(os.path.join(out,name+"_3D.png"))
-            bpy.ops.render.render(write_still=True)
-            # Restore the original images before moving to the next option.
-            if shirt_hue is not None:
-              for mat,node,base in nodes:
-                node.image=bpy.data.images.load(os.path.abspath(find_texture(base)),check_existing=True)
-          print("FOUR_3D_COLOR_PREVIEWS_CREATED")
+                if base==expected_image: found.append(node)
+            if len(found)!=1:
+              raise RuntimeError("Expected exactly one "+expected_image+" node on "+material_name+"; found "+str(len(found)))
+            return found[0]
+          pant_node=color_node("pant","lowerbody_color.png")
+          fishnet_node=color_node("Fishnet","shirt_fn_color.png")
+          boot=bpy.data.materials.get("boot")
+          skirt=bpy.data.materials.get("Skirt")
+          if boot is None or skirt is None:
+            raise RuntimeError("Could not verify original boot and shirt materials")
+          original_pant=pant_node.image
+          original_mesh=fishnet_node.image
+          original_boot=[n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]
+          original_skirt=[n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]
+          scene.render.filepath=os.path.abspath(os.path.join(out,"00_original_character.png"))
+          bpy.ops.render.render(write_still=True)
+          renders=0
+          for p_name in pants:
+            for m_name in mesh:
+              pant_image=bpy.data.images.load(os.path.abspath(os.path.join(out,"pants_"+p_name+".png")),check_existing=False)
+              mesh_image=bpy.data.images.load(os.path.abspath(os.path.join(out,"mesh_"+m_name+".png")),check_existing=False)
+              pant_node.image=pant_image
+              fishnet_node.image=mesh_image
+              # Assert shoes and outer shirt keep their original image links for every combination.
+              assert [n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_boot
+              assert [n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_skirt
+              scene.render.filepath=os.path.abspath(os.path.join(out,"pants_"+p_name+"__mesh_"+m_name+".png"))
+              bpy.ops.render.render(write_still=True)
+              renders+=1
+          pant_node.image=original_pant
+          fishnet_node.image=original_mesh
+          print("INDEPENDENT_COLOR_COMBINATIONS_RENDERED:",renders)
+          print("PRESERVED_MATERIALS:",{"shoes":"boot","outer_shirt":"Skirt","original_character":"00_original_character.png"})
           PY
           blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_color_variants.py
       - uses: actions/upload-artifact@v4
