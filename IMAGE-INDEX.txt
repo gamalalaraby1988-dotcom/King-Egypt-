@@ -1,0 +1,29 @@
+home/runner/work/_temp/character-preview/color-variants/00_original_character.png
+home/runner/work/_temp/character-preview/color-variants/pants_black.png
+home/runner/work/_temp/character-preview/color-variants/pants_black__mesh_original.png
+home/runner/work/_temp/character-preview/color-variants/pants_burgundy.png
+home/runner/work/_temp/character-preview/color-variants/pants_burgundy__mesh_original.png
+home/runner/work/_temp/character-preview/color-variants/pants_camel.png
+home/runner/work/_temp/character-preview/color-variants/pants_camel__mesh_original.png
+home/runner/work/_temp/character-preview/previews/01-neutral.png
+home/runner/work/_temp/character-preview/previews/02-left-arm-raised.png
+home/runner/work/_temp/character-preview/previews/03-side-view.png
+home/runner/work/_temp/character-preview/previews/arm_axis_0_minus.png
+home/runner/work/_temp/character-preview/previews/arm_axis_0_plus.png
+home/runner/work/_temp/character-preview/previews/arm_axis_1_minus.png
+home/runner/work/_temp/character-preview/previews/arm_axis_1_plus.png
+home/runner/work/_temp/character-preview/previews/arm_axis_2_minus.png
+home/runner/work/_temp/character-preview/previews/arm_axis_2_plus.png
+home/runner/work/_temp/character-preview/previews/waist_closeup_without_bag_low_.png
+home/runner/work/_temp/character-preview/previews/waist_closeup_without_bag_low_display.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/hair_normal.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/lowerbody_color.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/lowerbody_normal.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/shirt_fn_alpha.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/shirt_fn_color.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/shirt_normal.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures 2/bag_low-color.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures 2/bag_low-normal.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures 2/body_low-color_.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures 2/body_normal_.png
+home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures 2/hair_color.png
