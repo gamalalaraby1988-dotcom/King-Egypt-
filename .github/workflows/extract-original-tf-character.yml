@@ -54,6 +54,13 @@ jobs:
       - name: Set up Blender
         uses: ./.github/actions/setup-blender
 
+      - name: Install NumPy required by Blender 5 FBX importer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends python3-numpy
+          blender -b --python-expr "import sys; sys.path.append('/usr/lib/python3/dist-packages'); import numpy; print('BLENDER_NUMPY_READY:', numpy.__version__)"
+
       - name: Import, inspect, render and export the untouched source
         shell: bash
         run: |
