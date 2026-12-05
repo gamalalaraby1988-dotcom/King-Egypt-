@@ -16,22 +16,32 @@ func _run() -> void:
 	root.add_child(instance)
 	await process_frame
 	var found: Dictionary = {}
-	var counts := {"meshes": 0}
-	_inspect(instance, found, counts)
+	var counts := {"meshes": 0, "skeletons": 0, "animation_players": 0}
+	var mesh_report: Array[String] = []
+	_inspect(instance, found, counts, mesh_report)
 	for required in REQUIRED_MATERIALS:
 		if not found.has(required):
 			push_error("Required character material not found in imported FBX: " + required + "; found=" + str(found.keys()))
 			instance.queue_free()
 			quit(1)
 			return
-	print("TF_CHARACTER_IMPORT_RESULT status=passed mesh_nodes=%d materials=%s" % [counts.meshes, ", ".join(found.keys())])
+	print("TF_CHARACTER_IMPORT_RESULT status=passed mesh_nodes=%d skeletons=%d animation_players=%d materials=%s" % [
+		counts.meshes, counts.skeletons, counts.animation_players, ", ".join(found.keys())
+	])
+	for mesh_line in mesh_report:
+		print("TF_CHARACTER_MESH " + mesh_line)
 	instance.queue_free()
 	quit(0)
 
-func _inspect(node: Node, found: Dictionary, counts: Dictionary) -> void:
+func _inspect(node: Node, found: Dictionary, counts: Dictionary, mesh_report: Array[String]) -> void:
+	if node is Skeleton3D:
+		counts.skeletons += 1
+	if node is AnimationPlayer:
+		counts.animation_players += 1
 	if node is MeshInstance3D:
 		counts.meshes += 1
 		var mesh_instance := node as MeshInstance3D
+		var surface_names: Array[String] = []
 		if mesh_instance.mesh != null:
 			for surface in range(mesh_instance.mesh.get_surface_count()):
 				var material := mesh_instance.get_active_material(surface)
@@ -42,5 +52,10 @@ func _inspect(node: Node, found: Dictionary, counts: Dictionary) -> void:
 					if material_name.is_empty():
 						material_name = material.resource_path.get_file().get_basename().to_lower()
 					found[material_name] = true
+					surface_names.append(material_name)
+		mesh_report.append("%s mesh=%s materials=%s" % [
+			str(node.get_path()), mesh_instance.mesh.resource_name if mesh_instance.mesh != null else "null",
+			",".join(surface_names)
+		])
 	for child in node.get_children():
-		_inspect(child, found, counts)
+		_inspect(child, found, counts, mesh_report)
