@@ -1,5 +1,10 @@
 name: TF Character Isolated Mesh Audit
 on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/tf-character-isolated-mesh-audit.yml
+      - assets/TF_char_main.fbx
   workflow_dispatch:
 permissions:
   contents: read
