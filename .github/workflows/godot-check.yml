@@ -80,6 +80,22 @@ jobs:
             exit 1
           fi
 
+      - name: Verify original character FBX import and material slots
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-tf-character-import-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/tf_character_fbx_import_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Original character FBX import contract failed."
+            exit 1
+          fi
+          grep -q 'TF_CHARACTER_IMPORT_RESULT status=passed' "$LOG"
+
       - name: Run vehicle seating and control contract test
         shell: bash
         run: |
