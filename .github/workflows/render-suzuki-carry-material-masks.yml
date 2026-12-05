@@ -1,5 +1,5 @@
-name: Render Suzuki Carry material region masks
-run-name: Render Suzuki Carry material region masks
+name: Render Suzuki Carry focused part masks
+run-name: Render Suzuki Carry focused part masks
 on:
   push:
     branches:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,7 +37,7 @@ jobs:
           model=root/"nested"/"Files"/"Suzuki Carry.FBX"
           if not model.is_file(): raise SystemExit(f"Missing original FBX: {model}")
           PY
-      - name: Render focused material masks from original geometry
+      - name: Render one overview per important mesh plus body material masks
         run: |
           cat > /tmp/suzuki/masks.py <<'PY'
           import bpy, re
@@ -49,90 +49,65 @@ jobs:
           bpy.ops.wm.fbx_import(filepath=str(src))
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise SystemExit("No mesh objects imported")
-          points=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-          mn=Vector(tuple(min(p[i] for p in points) for i in range(3)))
-          mx=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
           center=(mn+mx)*0.5
           span=max((mx-mn).length,1.0)
           scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE"
-          scene.render.resolution_x=900
-          scene.render.resolution_y=650
+          scene.render.resolution_x=640
+          scene.render.resolution_y=480
           scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
-          scene.render.film_transparent=False
           world=bpy.data.worlds.new("MaskWorld")
           world.use_nodes=True
-          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.015,0.015,0.015,1)
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.01,0.01,0.01,1)
           scene.world=world
-          def emission(name,color):
-              m=bpy.data.materials.new(name)
-              m.use_nodes=True
-              n=m.node_tree.nodes
-              n.clear()
-              e=n.new("ShaderNodeEmission")
-              e.inputs["Color"].default_value=(*color,1)
-              o=n.new("ShaderNodeOutputMaterial")
-              m.node_tree.links.new(e.outputs[0],o.inputs["Surface"])
+          def mat(name,color):
+              m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
+              n=m.node_tree.nodes; n.clear()
+              e=n.new("ShaderNodeEmission"); e.inputs["Color"].default_value=(*color,1)
+              o=n.new("ShaderNodeOutputMaterial"); m.node_tree.links.new(e.outputs[0],o.inputs["Surface"])
               return m
-          dark=emission("MASK_DARK",(0.015,0.015,0.015))
-          white=emission("MASK_TARGET",(1,1,1))
-          # Only render named areas likely to contain body panels, glass, lamps and mirrors.
-          object_terms=("body","door","light","head","mirror","cockpit","window","glass","stop","signal")
-          material_terms=("s boya","black","chrome","gray","mirror","light","glass","window","stop","signal")
-          targets=[]
-          for obj in meshes:
-              obj_name=obj.name.lower()
-              labels=[slot.material.name if slot.material else f"slot_{i}" for i,slot in enumerate(obj.material_slots)]
-              face_indices=[p.material_index for p in obj.data.polygons]
-              count=max(len(labels),max(face_indices,default=0)+1)
-              labels += [f"slot_{i}" for i in range(len(labels),count)]
-              chosen=[i for i,label in enumerate(labels) if any(t in label.lower() for t in material_terms)]
-              if any(t in obj_name for t in object_terms):
-                  if not chosen:
-                      chosen=list(range(count))
-                  targets.append((obj,labels,face_indices,chosen))
-          # Hide every unrelated mesh visually with a temporary dark material.
-          for obj in meshes:
-              obj.data.materials.clear()
-              obj.data.materials.append(dark)
-              for p in obj.data.polygons:
-                  p.material_index=0
-          cam_data=bpy.data.cameras.new("MaskCamera")
-          cam=bpy.data.objects.new("MaskCamera",cam_data)
-          scene.collection.objects.link(cam)
-          scene.camera=cam
-          cam.data.type="ORTHO"
-          cam.data.ortho_scale=span*1.5
-          def aim(target):
-              cam.rotation_euler=(Vector(target)-cam.location).to_track_quat("-Z","Y").to_euler()
-          views={"three-quarter":Vector((1.7,-2.8,1.2)),"side":Vector((0,-3.5,0.5))}
-          rendered=0
-          for obj,labels,face_indices,chosen in targets:
-              obj.data.materials.clear()
-              obj.data.materials.append(dark)
-              obj.data.materials.append(white)
-              slug=re.sub(r"[^A-Za-z0-9_.-]+","_",obj.name)[:36]
-              for mi in chosen:
-                  safe=re.sub(r"[^A-Za-z0-9_.-]+","_",labels[mi])[:36]
-                  for p,old_index in zip(obj.data.polygons,face_indices):
-                      p.material_index=1 if old_index==mi else 0
-                  for direction,vec in views.items():
-                      cam.location=center+vec.normalized()*span*2.8
-                      aim(center)
-                      scene.render.filepath=str(out/f"{slug}__{safe}__{direction}.png")
-                      bpy.ops.render.render(write_still=True)
-                      rendered+=1
-              for p in obj.data.polygons:
-                  p.material_index=0
-          if rendered==0:
-              raise SystemExit("No focused material masks were selected; inspect imported object/material names.")
-          print(f"Rendered {rendered} isolated material masks from {len(targets)} focused mesh objects.")
+          dark=mat("MASK_DARK",(0.01,0.01,0.01))
+          white=mat("MASK_TARGET",(1,1,1))
+          camd=bpy.data.cameras.new("MaskCamera"); cam=bpy.data.objects.new("MaskCamera",camd)
+          scene.collection.objects.link(cam); scene.camera=cam; camd.type="ORTHO"; camd.ortho_scale=span*1.55
+          cam.location=center+Vector((1.8,-2.8,1.25)).normalized()*span*2.8
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          terms=("body","door","light","head","mirror","cockpit","window","glass","stop","signal")
+          important=[o for o in meshes if any(t in o.name.lower() for t in terms)]
+          if not important: raise SystemExit("No important named meshes found: "+", ".join(o.name for o in meshes))
+          for o in meshes:
+              o.data.materials.clear(); o.data.materials.append(dark)
+              for p in o.data.polygons: p.material_index=0
+          count=0
+          for obj in important:
+              obj.data.materials.clear(); obj.data.materials.append(white)
+              slug=re.sub(r"[^A-Za-z0-9_.-]+","_",obj.name)[:48]
+              scene.render.filepath=str(out/f"{slug}__overview.png")
+              bpy.ops.render.render(write_still=True); count+=1
+              # For the main body only, isolate each original material region.
+              if "body" in obj.name.lower():
+                  original=[]
+                  for slot in obj.material_slots:
+                      original.append(slot.material.name if slot.material else "None")
+                  indices=[p.material_index for p in obj.data.polygons]
+                  for mi,label in enumerate(original):
+                      obj.data.materials.clear(); obj.data.materials.append(dark); obj.data.materials.append(white)
+                      for p,old in zip(obj.data.polygons,indices): p.material_index=1 if old==mi else 0
+                      safe=re.sub(r"[^A-Za-z0-9_.-]+","_",label)[:32]
+                      scene.render.filepath=str(out/f"{slug}__bodymat_{mi}_{safe}.png")
+                      bpy.ops.render.render(write_still=True); count+=1
+              obj.data.materials.clear(); obj.data.materials.append(dark)
+              for p in obj.data.polygons: p.material_index=0
+          print(f"Rendered {count} focused masks for {len(important)} named mesh objects.")
           PY
           blender -b -t 2 --python /tmp/suzuki/masks.py
       - uses: actions/upload-artifact@v4
         with:
-          name: suzuki-carry-material-region-masks
+          name: suzuki-carry-focused-part-masks
           path: /tmp/suzuki/masks/*.png
           if-no-files-found: error
           retention-days: 14
