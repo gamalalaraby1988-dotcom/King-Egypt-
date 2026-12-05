@@ -65,6 +65,16 @@ func _run() -> void:
 	if collision == null or collision.shape == null:
 		_fail("Suzuki Carry vehicle has no collision shape.")
 		return
+	if not collision.shape is BoxShape3D:
+		_fail("Suzuki Carry fitted collision is not a BoxShape3D.")
+		return
+	var fitted_size := (collision.shape as BoxShape3D).size
+	if fitted_size.is_equal_approx(Vector3(2.0, 1.0, 4.0)):
+		_fail("Suzuki Carry still uses the generic vehicle collision dimensions.")
+		return
+	if fitted_size.x < 0.6 or fitted_size.x > 3.6 or fitted_size.y < 0.5 or fitted_size.y > 3.6 or fitted_size.z < 1.0 or fitted_size.z > 7.0:
+		_fail("Suzuki Carry fitted collision dimensions are outside safe limits: " + str(fitted_size))
+		return
 
 	var body_paint_surfaces := 0
 	var lamp_material_names := ["SuzukiCarry_Realistic_White_Headlamp", "SuzukiCarry_Realistic_Amber_Signal", "SuzukiCarry_Realistic_Red_TailLamp"]
@@ -117,7 +127,7 @@ func _run() -> void:
 		if not lamp_found:
 			_fail("Lamp material disappeared after burgundy paint: " + material_name)
 			return
-	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=present white_default=restored burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
+	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=fitted white_default=restored burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
 	vehicle.queue_free()
 	quit(0)
 
