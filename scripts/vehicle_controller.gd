@@ -57,6 +57,7 @@ func set_vehicle_model(vehicle_id: String) -> void:
 		add_child(_imported_vehicle_model_root)
 		_imported_vehicle_model_root.add_child(packed.instantiate())
 		if vehicle_id == "suzuki_carry":
+			_fit_suzuki_carry_collision(collision)
 			var selected_color := "white"
 			if VehicleStoreManager.has_method("get_selected_suzuki_carry_color"):
 				selected_color = str(VehicleStoreManager.call("get_selected_suzuki_carry_color"))
@@ -170,3 +171,37 @@ func set_suzuki_carry_color(color_id: String) -> bool:
 		for child in node.get_children():
 			pending.append(child)
 	return changed
+
+
+func _fit_suzuki_carry_collision(collision: CollisionShape3D) -> bool:
+	if not is_instance_valid(collision) or not is_instance_valid(_imported_vehicle_model_root):
+		return false
+	var has_bounds := false
+	var model_bounds := AABB()
+	var pending: Array[Node] = [_imported_vehicle_model_root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh != null:
+				var local_transform := global_transform.affine_inverse() * mesh_instance.global_transform
+				var transformed_bounds: AABB = mesh_instance.get_aabb() * local_transform
+				if not has_bounds:
+					model_bounds = transformed_bounds
+					has_bounds = true
+				else:
+					model_bounds = model_bounds.merge(transformed_bounds)
+		for child in node.get_children():
+			pending.append(child)
+	if not has_bounds:
+		return false
+	var size := model_bounds.size
+	if size.x < 0.5 or size.y < 0.5 or size.z < 1.0 or size.x > 4.0 or size.y > 4.0 or size.z > 8.0:
+		push_warning("Suzuki Carry measured bounds are outside the expected vehicle range: " + str(size))
+		return false
+	var fitted := BoxShape3D.new()
+	fitted.size = Vector3(maxf(0.6, size.x * 0.88), maxf(0.5, size.y * 0.82), maxf(1.0, size.z * 0.88))
+	collision.shape = fitted
+	collision.position = model_bounds.position + Vector3(size.x * 0.5, size.y * 0.5, size.z * 0.5)
+	print("SUZUKI_CARRY_COLLISION_BOUNDS size=", size, " center=", collision.position, " fitted=", fitted.size)
+	return true
