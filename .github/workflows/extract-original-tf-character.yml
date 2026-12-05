@@ -6,6 +6,7 @@ on:
     branches: [feature/expanded-city-master-plan]
     paths:
       - .github/workflows/extract-original-tf-character.yml
+      - .github/actions/setup-blender/action.yml
       - assets/TF_char_main.fbx
 
 permissions:
