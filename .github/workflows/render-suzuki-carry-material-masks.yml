@@ -127,7 +127,7 @@ jobs:
           src=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
           out=Path("/tmp/suzuki/masks")
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(src))
+          bpy.ops.wm.fbx_import(filepath=str(src))
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           changed=[]
           burgundy=bpy.data.materials.new("PREVIEW_ONLY_Royal_Burgundy")
