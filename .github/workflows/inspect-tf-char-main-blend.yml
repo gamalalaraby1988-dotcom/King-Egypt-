@@ -199,6 +199,8 @@ jobs:
           print("BLEND_INSPECTION_COMPLETE", json.dumps(report["summary"]))
           PY
           blender -b assets/TF_char_main.blend -t 2 --python-exit-code 1 --python /tmp/inspect_tf_char_blend.py
+          echo '===== DETAILED READ-ONLY MESH / MATERIAL / VERTEX-GROUP REPORT ====='
+          cat tf-char-blend-inspection/blend-inspection.txt
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-main-blend-inspection
