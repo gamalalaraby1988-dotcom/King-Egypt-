@@ -470,12 +470,12 @@ jobs:
           pants={
             "black":(None,0.12,0.48),
             "camel":(0.095,0.58,1.0),
-            "grey":(None,0.0,0.76),
+            "grey":(None,0.0,0.90),
           }
           mesh={
             "white":(None,0.04,1.0),
-            "red":(0.0,0.82,1.0),
-            "yellow":(0.145,0.82,1.0),
+            "red":(0.0,1.0,1.0),
+            "yellow":(0.145,1.0,1.0),
           }
           for name,(h,s,v) in pants.items():
             recolor(pants_src,os.path.join(out,"pants_"+name+".png"),h,s,v)
