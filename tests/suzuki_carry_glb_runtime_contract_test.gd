@@ -94,6 +94,17 @@ func _run() -> void:
 	if burgundy_surfaces == 0:
 		_fail("Burgundy body color was not applied to S Boya surfaces.")
 		return
+	if not vehicle.call("set_suzuki_carry_color", "white"):
+		_fail("Suzuki Carry original white paint could not be restored.")
+		return
+	for mesh in runtime_meshes:
+		if mesh.mesh == null:
+			continue
+		for surface_index in range(mesh.mesh.get_surface_count()):
+			var material := mesh.get_active_material(surface_index)
+			if material != null and material.resource_name == "S Boya" and mesh.get_surface_override_material(surface_index) != null:
+				_fail("Suzuki Carry white selection did not restore the original body material.")
+				return
 	for material_name in lamp_material_names:
 		var lamp_found := false
 		for mesh in runtime_meshes:
@@ -106,7 +117,7 @@ func _run() -> void:
 		if not lamp_found:
 			_fail("Lamp material disappeared after burgundy paint: " + material_name)
 			return
-	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=present white_default=preserved burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
+	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=present white_default=restored burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
 	vehicle.queue_free()
 	quit(0)
 
