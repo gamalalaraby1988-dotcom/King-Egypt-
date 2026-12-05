@@ -1,4 +1,5 @@
 name: Experimental TF Char Main Rig and Walk Test
+# Validation checkpoint: run isolated deformation and pose previews before any player integration.
 on:
   push:
     branches: [feature/expanded-city-master-plan]
