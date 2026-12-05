@@ -19,8 +19,12 @@ jobs:
       - name: Install archive and Blender tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender
-          blender --online-mode --command extension install -s -e io_scene_usd
+          sudo apt-get install -y p7zip-full curl xz-utils
+          curl -L --fail --retry 3 https://download.blender.org/release/Blender4.2/blender-4.2.15-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p /opt/blender42
+          tar -xJf /tmp/blender.tar.xz -C /opt/blender42 --strip-components=1
+          /opt/blender42/blender --version
+          /opt/blender42/blender -b --python-expr "import bpy; assert hasattr(bpy.ops.wm, 'usd_import'), 'USD importer unavailable'"
       - name: Extract only the approved source archive
         shell: bash
         run: |
