@@ -30,6 +30,20 @@ jobs:
           chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
           echo "/tmp/godot" >> "$GITHUB_PATH"
 
+      - name: Extract supplied character texture archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full
+          test -s "assets/TF_char_Textures.7z"
+          test -s "assets/TF_char_Textures 2.7z"
+          mkdir -p assets/TF_char_Textures assets/TF_char_Textures_2
+          7z x -y "assets/TF_char_Textures.7z" "-oassets/TF_char_Textures"
+          7z x -y "assets/TF_char_Textures 2.7z" "-oassets/TF_char_Textures_2"
+          echo "Extracted character texture archives:"
+          find assets/TF_char_Textures assets/TF_char_Textures_2 -type f | sort | head -200
+
       - name: Import resources and check scripts
         shell: bash
         run: |
