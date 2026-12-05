@@ -28,6 +28,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy
           curl -fL --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
             -o /tmp/godot.zip
@@ -38,7 +40,13 @@ jobs:
         run: |
           set -euo pipefail
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
-          "$GODOT" --headless --editor --path . --quit
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<'SETTINGS'
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          filesystem/import/blender/blender_path = "/usr/bin/blender"
+          SETTINGS
+          "$GODOT" --headless --editor --path . --import --quit
       - name: Run isolated Suzuki Carry GLB and runtime contract
         shell: bash
         run: |
