@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/vehicle_controller.gd" id="1_vehicle"]
 [ext_resource type="Script" path="res://scripts/vehicle_hud.gd" id="2_vehicle_hud"]
@@ -8,6 +8,13 @@ size = Vector3(2.0, 1.0, 4.0)
 
 [sub_resource type="BoxMesh" id="BoxMesh_vehicle"]
 size = Vector3(2.0, 1.0, 4.0)
+
+[sub_resource type="BoxMesh" id="BoxMesh_vehicle_body"]
+size = Vector3(2.0, 0.42, 4.0)
+
+[sub_resource type="TorusMesh" id="SteeringWheelMesh"]
+inner_radius = 0.205
+outer_radius = 0.245
 
 [sub_resource type="StandardMaterial3D" id="VehiclePaint"]
 albedo_color = Color(0.68, 0.08, 0.07, 1)
@@ -32,15 +39,130 @@ position = Vector3(0, 0.65, 0)
 shape = SubResource("BoxShape_vehicle")
 
 [node name="Body" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.65, 0)
-mesh = SubResource("BoxMesh_vehicle")
+position = Vector3(0, 0.25, 0)
+mesh = SubResource("BoxMesh_vehicle_body")
 material_override = SubResource("VehiclePaint")
 
-[node name="Cabin" type="MeshInstance3D" parent="."]
-position = Vector3(0, 1.35, -0.25)
+[node name="CabinRoof" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.55, -0.2)
 mesh = SubResource("BoxMesh_vehicle")
-scale = Vector3(0.72, 0.65, 0.52)
+scale = Vector3(0.72, 0.14, 0.58)
+material_override = SubResource("VehiclePaint")
+
+[node name="CabinPillarFrontLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.68, 1.08, -1.12)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.055, 0.62, 0.045)
+material_override = SubResource("VehiclePaint")
+
+[node name="CabinPillarFrontRight" type="MeshInstance3D" parent="."]
+position = Vector3(0.68, 1.08, -1.12)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.055, 0.62, 0.045)
+material_override = SubResource("VehiclePaint")
+
+[node name="CabinPillarRearLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.68, 1.08, 0.72)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.055, 0.62, 0.045)
+material_override = SubResource("VehiclePaint")
+
+[node name="CabinPillarRearRight" type="MeshInstance3D" parent="."]
+position = Vector3(0.68, 1.08, 0.72)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.055, 0.62, 0.045)
+material_override = SubResource("VehiclePaint")
+
+[node name="SideGlassLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.69, 1.08, -0.2)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.012, 0.58, 0.46)
 material_override = SubResource("VehicleCabinGlass")
+
+[node name="SideGlassRight" type="MeshInstance3D" parent="."]
+position = Vector3(0.69, 1.08, -0.2)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.012, 0.58, 0.46)
+material_override = SubResource("VehicleCabinGlass")
+
+[node name="FrontWindshield" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.08, -1.12)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.34, 0.58, 0.008)
+material_override = SubResource("VehicleCabinGlass")
+
+[node name="RearWindow" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.08, 0.72)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.34, 0.58, 0.008)
+material_override = SubResource("VehicleCabinGlass")
+
+[node name="DriverSeatCushion" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.53, -0.12)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.34, 0.12, 0.38)
+material_override = SubResource("VehiclePaint")
+
+[node name="DriverSeatBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.88, 0.24)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.34, 0.42, 0.10)
+material_override = SubResource("VehiclePaint")
+
+[node name="FrontPassengerSeatCushion" type="MeshInstance3D" parent="."]
+position = Vector3(0.48, 0.53, -0.12)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.30, 0.12, 0.36)
+material_override = SubResource("VehiclePaint")
+
+[node name="FrontPassengerSeatBack" type="MeshInstance3D" parent="."]
+position = Vector3(0.48, 0.88, 0.24)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.30, 0.42, 0.10)
+material_override = SubResource("VehiclePaint")
+
+[node name="RearLeftSeatCushion" type="MeshInstance3D" parent="."]
+position = Vector3(-0.42, 0.53, 0.48)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.28, 0.12, 0.32)
+material_override = SubResource("VehiclePaint")
+
+[node name="RearLeftSeatBack" type="MeshInstance3D" parent="."]
+position = Vector3(-0.42, 0.82, 0.78)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.28, 0.34, 0.08)
+material_override = SubResource("VehiclePaint")
+
+[node name="RearRightSeatBack" type="MeshInstance3D" parent="."]
+position = Vector3(0.42, 0.82, 0.78)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.28, 0.34, 0.08)
+material_override = SubResource("VehiclePaint")
+
+[node name="RearRightSeatCushion" type="MeshInstance3D" parent="."]
+position = Vector3(0.42, 0.53, 0.48)
+mesh = SubResource("BoxMesh_vehicle")
+scale = Vector3(0.28, 0.12, 0.32)
+material_override = SubResource("VehiclePaint")
+
+[node name="SeatMarkers" type="Node3D" parent="."]
+
+[node name="driver" type="Marker3D" parent="SeatMarkers"]
+position = Vector3(0, 0.0, -0.18)
+
+[node name="front_passenger" type="Marker3D" parent="SeatMarkers"]
+position = Vector3(0.48, 0.0, -0.18)
+
+[node name="rear_left" type="Marker3D" parent="SeatMarkers"]
+position = Vector3(-0.42, 0.0, 0.48)
+
+[node name="rear_right" type="Marker3D" parent="SeatMarkers"]
+position = Vector3(0.42, 0.0, 0.48)
+
+[node name="SteeringWheel" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.02, -0.88)
+mesh = SubResource("SteeringWheelMesh")
+material_override = SubResource("VehiclePaint")
 
 [node name="VehicleHUDLayer" type="CanvasLayer" parent="."]
 layer = 10

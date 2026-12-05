@@ -2,7 +2,7 @@ name: Godot project check
 
 on:
   push:
-    branches: [main, sync-latest-approved-decisions-77-79, feature/approved-mobile-controls, feature/royal-jet-ski-championship, feature/unified-vehicle-driving, feature/jet-ski-waterfront-previews-order, feature/royal-waterfront-visual-clarity, feature/royal-jet-ski-craft-preview]
+    branches: [main, sync-latest-approved-decisions-77-79, feature/approved-mobile-controls, feature/royal-jet-ski-championship, feature/unified-vehicle-driving, feature/jet-ski-waterfront-previews-order, feature/royal-waterfront-visual-clarity, feature/royal-jet-ski-craft-preview, feature/expanded-city-master-plan]
   pull_request:
     branches: [main, feature/royal-jet-ski-championship, feature/jet-ski-waterfront-previews-order, feature/royal-waterfront-visual-clarity]
   workflow_dispatch:
@@ -30,6 +30,41 @@ jobs:
           chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
           echo "/tmp/godot" >> "$GITHUB_PATH"
 
+      - name: Extract supplied character texture archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full
+          test -s "assets/TF_char_Textures.7z"
+          test -s "assets/TF_char_Textures 2.7z"
+          mkdir -p assets/TF_char_Textures assets/TF_char_Textures_2
+          7z x -y "assets/TF_char_Textures.7z" "-oassets/TF_char_Textures"
+          7z x -y "assets/TF_char_Textures 2.7z" "-oassets/TF_char_Textures_2"
+          echo "Extracted character texture archives:"
+          find assets/TF_char_Textures assets/TF_char_Textures_2 -type f | sort | head -200
+          # FBX/OBJ import metadata expects the images directly under assets/.
+          # Preserve both archives and copy extracted image files to their expected paths.
+          while IFS= read -r -d '' image; do
+            target="assets/$(basename "$image")"
+            if [ ! -e "$target" ]; then cp "$image" "$target"; fi
+          done < <(find assets/TF_char_Textures assets/TF_char_Textures_2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.tga' -o -iname '*.bmp' -o -iname '*.tif' -o -iname '*.tiff' -o -iname '*.webp' \) -print0 | sort -z)
+          # The OBJ references an MTL absent from the supplied archives. Generate a neutral CI-only library.
+          if ! grep -q '^mtllib TF_char_main.mtl$' assets/TF_char_main.obj; then
+            echo "Expected OBJ material-library declaration was not found."
+            exit 1
+          fi
+          if [ ! -s assets/TF_char_main.mtl ]; then
+            awk '/^usemtl / { name=substr($0,8); if (!seen[name]++) { print "newmtl " name; print "Kd 0.8 0.8 0.8"; print "Ka 0.0 0.0 0.0"; print "Ks 0.0 0.0 0.0"; print "d 1.0"; print "" } }' assets/TF_char_main.obj > assets/TF_char_main.mtl
+          fi
+          test -s assets/TF_char_main.mtl
+          # CI-only fallback for the optional finger normal map referenced by the supplied FBX.
+          if [ ! -s assets/body_normal_fix_finger.png ] && [ -s assets/body_normal_.png ]; then
+            cp assets/body_normal_.png assets/body_normal_fix_finger.png
+          fi
+          echo "Character texture files copied to assets root:"
+          find assets -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) -printf '%f\n' | sort
+
       - name: Import resources and check scripts
         shell: bash
         run: |
@@ -44,8 +79,218 @@ jobs:
             echo "Godot import/editor check exited with code $GODOT_STATUS."
             exit "$GODOT_STATUS"
           fi
-          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Couldn.t load|Could not load' "$LOG"; then
-            echo "Godot reported an error during project import or script checking."
+          # The source FBX contains malformed optional texture references; the dedicated
+          # FBX contract test below verifies whether the actual scene and material slots load.
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Couldn.t load|Could not load' "$LOG" | grep -v -E "Resource file not found: res:// \\(expected type: Texture2D\\)|Can't open file from path 'res://assets'"; then
+            echo "Godot reported an unrelated error during project import or script checking."
+            exit 1
+          fi
+
+      - name: Verify original character FBX import and material slots
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-tf-character-import-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/tf_character_fbx_import_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Original character FBX import contract failed."
+            exit 1
+          fi
+          grep -q 'TF_CHARACTER_IMPORT_RESULT status=passed' "$LOG"
+
+      - name: Verify isolated original character color controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-tf-character-color-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/tf_character_color_controller_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Original character color controller contract failed."
+            exit 1
+          fi
+          grep -q 'TF_CHARACTER_COLOR_RESULT status=passed' "$LOG"
+
+      - name: Run vehicle seating and control contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-vehicle-seating-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_seating_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Vehicle seating contract failed' "$LOG"; then
+            echo "Vehicle seating and control contract test failed."
+            exit 1
+          fi
+          grep -q 'VEHICLE_SEATING_CONTRACT_RESULT seats=4 controls=passenger_safe status=passed' "$LOG"
+
+      - name: Run shared vehicle ownership and passenger authorization contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-vehicle-network-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_network_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Vehicle network contract:' "$LOG"; then
+            echo "Shared vehicle ownership and passenger authorization contract test failed."
+            exit 1
+          fi
+          grep -q 'VEHICLE_NETWORK_CONTRACT_RESULT owner_driver_only=true friend_passengers_only=true seat_reservations=exclusive status=passed' "$LOG"
+
+      - name: Run shared vehicle server registry authorization contract test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-shared-vehicle-registry-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/vehicle_server_registry_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Shared vehicle server registry authorization contract test failed."
+            exit 1
+          fi
+          grep -q 'SHARED_VEHICLE_SERVER_REGISTRY_CONTRACT_RESULT status=passed' "$LOG"
+
+      - name: Run dual-gate building access test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-dual-gate-access-tests.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/dual_gate_building_access_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ]; then
+            echo "Dual-gate building access test exited with code $GODOT_STATUS."
+            exit "$GODOT_STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Dual-gate building access test failed' "$LOG"; then
+            echo "Dual-gate building access test reported an error."
+            exit 1
+          fi
+
+      - name: Run city building and access-road geometry clearance test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-city-geometry-clearance.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/city_geometry_clearance_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|City geometry clearance test failed' "$LOG"; then
+            echo "City building and access-road geometry clearance test failed."
+            exit 1
+          fi
+
+      - name: Screen candidate outer-ring building plots (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-plots.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_plot_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate building plot diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_PLOT_SCREEN_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Screen candidate dual-gate access corridors (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-access-corridors.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_access_corridor_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate building access-corridor diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_ACCESS_SCREEN_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Screen candidate 3D collision shapes (diagnostic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-building-3d-collisions.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_building_3d_collision_screen_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate 3D collision-shape diagnostic could not complete."
+            exit 1
+          fi
+          grep -q 'CANDIDATE_3D_COLLISION_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Run candidate radial dual-gate alignment diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-candidate-dual-gate-alignment.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/candidate_dual_gate_alignment_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Candidate radial dual-gate alignment diagnostic failed."
+            exit 1
+          fi
+          grep -q 'DUAL_GATE_ALIGNMENT_RESULT diagnostic_only=true' "$LOG"
+
+      - name: Run employment centre dual-gate activity test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-employment-dual-gate.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/employment_dual_gate_activity_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Employment dual-gate activity test failed' "$LOG"; then
+            echo "Employment centre dual-gate activity test failed."
+            exit 1
+          fi
+
+      - name: Run market dual-gate activity test
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-market-dual-gate.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/market_dual_gate_activity_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Market dual-gate activity test failed' "$LOG"; then
+            echo "Market dual-gate activity test failed."
             exit 1
           fi
 
@@ -197,6 +442,37 @@ jobs:
             exit 1
           fi
 
+
+      - name: Run expanded city waterfront and road contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-expanded-city-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/expanded_city_master_plan_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Expanded city master plan contract tests failed' "$LOG"; then
+            echo "Expanded city master plan contract tests failed."
+            exit 1
+          fi
+
+      # Validate the latest circular-city transport revision, including unchanged sea and pyramid anchors.
+      - name: Run circular city transport and panorama route contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-circular-city-transport.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/circular_city_transport_network_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Circular city transport contract failed' "$LOG"; then
+            echo "Circular city transport contract tests failed."
+            exit 1
+          fi
 
       - name: Run arcade slot machine contract tests
         shell: bash
@@ -568,6 +844,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Capture actual Jeep Renegade driver seat previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jeep-driver-seat-preview.log"
+          set +e
+          xvfb-run -a "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tests/capture_jeep_renegade_driver_seat_preview.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Could not save Jeep driver preview' "$LOG"; then
+            echo "Jeep Renegade driver seat preview capture failed."
+            exit 1
+          fi
+
+      - name: Upload Jeep Renegade driver seat previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeep-renegade-driver-seat-previews
+          path: artifacts/jeep_renegade_driver_seat_*.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run Offline/Online progress recovery safety test
         shell: bash
         run: |
@@ -584,6 +883,7 @@ jobs:
           fi
 
       - name: Set up Deno for player sync Edge Function tests
+        if: always()
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -613,6 +913,10 @@ jobs:
             echo "Royal gate bidirectional physics clearance test failed."
             exit 1
           fi
+
+      - name: Run shared vehicle ownership Edge Function tests
+        if: always()
+        run: deno test supabase/tests/vehicle-ownership-edge.test.ts
 
       - name: Validate 3D asset review registry
         shell: bash
@@ -650,6 +954,7 @@ jobs:
           retention-days: 14
 
       - name: Run unified vehicle control contract tests
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -667,3 +972,55 @@ jobs:
             echo "Unified vehicle control contract tests failed."
             exit 1
           fi
+
+      - name: Run Jeep Renegade GLB loading contract test
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-jeep-renegade-model-loading.log"
+          set +e
+          timeout 60s "$GODOT" --headless --path . --script res://tests/jeep_renegade_model_loading_contract_test.gd 2>&1 | tee "$LOG"
+          GODOT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$GODOT_STATUS" -eq 124 ]; then
+            echo "Jeep Renegade model loading contract test exceeded its 60-second limit."
+            exit 124
+          fi
+          if [ "$GODOT_STATUS" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Jeep model loading contract failed' "$LOG"; then
+            echo "Jeep Renegade model loading contract test failed."
+            exit 1
+          fi
+
+  convert_stone_bench:
+    name: Convert Stone Bench OBJ to GLB
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original RAR
+        run: curl -L --fail "https://raw.githubusercontent.com/gamalalaraby1988-dotcom/King-Egypt-/feature/expanded-city-master-plan/assets/models/Stone_Bench4OBJ.rar" -o bench.rar
+      - name: Extract archive and prepare textures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender python3-numpy
+          mkdir extracted
+          7z x bench.rar -oextracted -y
+          cp extracted/Stone_Bench4/textures/germany010.jpg extracted/Stone_Bench4/obj/
+          cp extracted/Stone_Bench4/textures/germany010b.jpg extracted/Stone_Bench4/obj/
+      - name: Convert OBJ to GLB
+        run: |
+          PYTHONPATH=/usr/lib/python3/dist-packages blender -b -noaudio --python-expr "import bpy; bpy.ops.wm.obj_import(filepath='extracted/Stone_Bench4/obj/objBench.obj'); bpy.ops.export_scene.gltf(filepath='stone-bench.glb', export_format='GLB', export_materials='EXPORT')"
+          test -s stone-bench.glb
+      - name: Package extracted source and GLB
+        run: |
+          mkdir deliverable
+          cp -r extracted/Stone_Bench4 deliverable/source
+          cp stone-bench.glb deliverable/
+          cd deliverable && zip -r ../stone-bench-deliverable.zip .
+      - name: Upload Stone Bench deliverable
+        uses: actions/upload-artifact@v4
+        with:
+          name: stone-bench-glb-deliverable
+          path: stone-bench-deliverable.zip
+          if-no-files-found: error
+          retention-days: 30

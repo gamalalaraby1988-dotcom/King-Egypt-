@@ -1,0 +1,72 @@
+name: Build Jeep Renegade 2016 GLB asset
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/build-jeep-glb.yml
+      - assets/Jeep_Renegade_2016_obj.zip
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1 libxrender1 libxi6 libxfixes3 libxkbcommon0
+      - name: Extract and convert OBJ to GLB
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("assets/Jeep_Renegade_2016_obj.zip") as z:
+              bad=z.testzip()
+              if bad: raise SystemExit("Corrupt ZIP member: "+bad)
+              z.extractall("jeep-source")
+          PY
+          export OBJ_PATH="$(find jeep-source -iname '*.obj' -print -quit)"
+          export TEX_PATH="$(find jeep-source -iname '*.jpg' -print -quit)"
+          test -n "$OBJ_PATH" && test -n "$TEX_PATH"
+          mkdir -p assets/models
+          blender -b -t 2 --python-exit-code 1 --python-expr '
+          import bpy, os
+          bpy.ops.wm.obj_import(filepath=os.path.abspath(os.environ["OBJ_PATH"]), forward_axis="NEGATIVE_Z", up_axis="Y")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("OBJ import returned no mesh")
+          image=bpy.data.images.load(os.path.abspath(os.environ["TEX_PATH"]),check_existing=True)
+          for material in bpy.data.materials:
+              material.use_nodes=True
+              nodes=material.node_tree.nodes
+              bsdf=next((n for n in nodes if n.type=="BSDF_PRINCIPLED"),None)
+              if bsdf is None: bsdf=nodes.new("ShaderNodeBsdfPrincipled")
+              tex=next((n for n in nodes if n.type=="TEX_IMAGE" and n.image),None)
+              if tex is None:
+                  tex=nodes.new("ShaderNodeTexImage"); tex.image=image
+              if not any(l.from_node==tex and l.to_node==bsdf for l in material.node_tree.links):
+                  material.node_tree.links.new(tex.outputs["Color"],bsdf.inputs["Base Color"])
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in meshes: obj.select_set(True)
+          bpy.context.view_layer.objects.active=meshes[0]
+          bpy.ops.export_scene.gltf(filepath=os.path.abspath("assets/models/jeep-renegade-2016.glb"), export_format="GLB", use_selection=True, export_apply=True, export_texcoords=True, export_normals=True, export_materials="EXPORT", export_image_format="AUTO")
+          print("Exported Jeep Renegade GLB with embedded material images")
+          '
+          test -s assets/models/jeep-renegade-2016.glb
+      - name: Commit standalone vehicle asset
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/jeep-renegade-2016.glb
+          if git diff --cached --quiet; then
+            echo "No asset changes to commit"
+          else
+            git commit -m "Add Jeep Renegade 2016 GLB vehicle asset"
+            git push origin HEAD:feature/expanded-city-master-plan
+          fi

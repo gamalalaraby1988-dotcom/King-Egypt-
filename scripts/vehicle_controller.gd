@@ -15,6 +15,61 @@ var brake_pressed := false
 var reverse_requested := false
 var steering_input := 0.0
 
+var _active_vehicle_model_id := ""
+var _imported_vehicle_model_root: Node3D = null
+
+func set_vehicle_model(vehicle_id: String) -> void:
+	if vehicle_id == _active_vehicle_model_id and is_instance_valid(_imported_vehicle_model_root):
+		return
+	if is_instance_valid(_imported_vehicle_model_root):
+		_imported_vehicle_model_root.queue_free()
+		_imported_vehicle_model_root = null
+	_active_vehicle_model_id = vehicle_id
+	var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if vehicle_id in ["jeep_compass_2021", "jeep_renegade_2016", "volkswagen_beetle_1963_ivory", "volkswagen_beetle_1963_blue", "volkswagen_beetle_1963_red", "volkswagen_beetle_1963_mint"]:
+		var model_path := ""
+		match vehicle_id:
+			"jeep_compass_2021":
+				model_path = "res://assets/models/jeep-compass-2021.glb"
+			"jeep_renegade_2016":
+				model_path = "res://assets/models/jeep-renegade-2016.glb"
+			"volkswagen_beetle_1963_ivory":
+				model_path = "res://assets/models/volkswagen-beetle-1963-classic-ivory.glb"
+			"volkswagen_beetle_1963_blue":
+				model_path = "res://assets/models/volkswagen-beetle-1963-pastel-blue.glb"
+			"volkswagen_beetle_1963_red":
+				model_path = "res://assets/models/volkswagen-beetle-1963-cherry-red.glb"
+			"volkswagen_beetle_1963_mint":
+				model_path = "res://assets/models/volkswagen-beetle-1963-mint-green.glb"
+		var packed := load(model_path) as PackedScene
+		if packed == null:
+			push_error("Jeep model is missing: " + model_path)
+			_active_vehicle_model_id = ""
+			return
+		for child in get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+		_imported_vehicle_model_root = Node3D.new()
+		_imported_vehicle_model_root.name = "ImportedVehicleModel"
+		_imported_vehicle_model_root.position.y = 0.7273
+		add_child(_imported_vehicle_model_root)
+		_imported_vehicle_model_root.add_child(packed.instantiate())
+		if is_instance_valid(collision):
+			var jeep_shape := BoxShape3D.new()
+			jeep_shape.size = Vector3(2.30, 2.03, 4.93)
+			collision.shape = jeep_shape
+			collision.position = Vector3(0.0, 1.015, 0.0)
+	else:
+		for child in get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = true
+		if is_instance_valid(collision):
+			var default_shape := BoxShape3D.new()
+			default_shape.size = Vector3(2.0, 1.0, 4.0)
+			collision.shape = default_shape
+			collision.position = Vector3(0.0, 0.65, 0.0)
+
+
 func _physics_process(delta: float) -> void:
 	var target_speed := 0.0
 	# الفرامل لها الأولوية دائمًا، حتى إذا ظل زر القيادة مضغوطًا.
@@ -74,4 +129,6 @@ func _try_step_up(delta: float) -> void:
 		return
 	if landing.get_normal(0).angle_to(Vector3.UP) > deg_to_rad(50.0):
 		return
-	global_position.y += max_step_height
+	var step_height := clampf(max_step_height + landing.get_travel().y, 0.0, max_step_height)
+	if step_height > 0.01:
+		global_position.y += step_height

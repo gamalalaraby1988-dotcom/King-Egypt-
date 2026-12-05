@@ -1,0 +1,19 @@
+name: Setup Blender and 3D inspection dependencies
+description: Reuse Blender if available; otherwise install only the required Blender package with bounded apt retries
+runs:
+  using: composite
+  steps:
+    - name: Check or install Blender
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v blender >/dev/null 2>&1; then
+          echo "Using preinstalled Blender"
+          blender --version
+          exit 0
+        fi
+        echo "Blender is not preinstalled; refreshing apt indexes with bounded retries"
+        timeout 8m sudo apt-get update -qq -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2
+        echo "Installing Blender only; Python modules used by the test are bundled with Blender"
+        timeout 15m sudo apt-get install -y --no-install-recommends blender libegl1
+        blender --version

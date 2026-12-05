@@ -13,6 +13,7 @@ const DARK := Color(0.12, 0.16, 0.17)
 func _ready() -> void:
 	name = "ApprovedCityLayout"
 	_build_districts()
+	_build_industrial_logistics_compound()
 	_build_main_street_wall_ads()
 	_build_nile_waterfront()
 	_build_royal_sea_bridge()
@@ -22,13 +23,16 @@ func _ready() -> void:
 	_build_royal_square_mosaic_mural()
 	_build_royal_square_landscaping()
 	_build_waterfront_landscaping()
+	_build_city_side_boundaries()
 	_build_beach_handball_court()
+	_build_decorative_fenced_pitches()
+	_build_royal_ship_boarding_bridge()
 	_build_royal_ship()
 	_build_access_roads_and_parking()
 	_build_public_gardens()
 	_build_pedestrian_green_pockets()
-	_build_mountain_route()
-	_build_mountain_animals()
+	_finalize_access_road_curbs()
+	# The old climbable mountain and animal trail are retired; the elevated panorama route is built by main.gd.
 	_build_city_lighting_and_wayfinding()
 	_build_npc_population()
 
@@ -56,6 +60,8 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	root.name = "Approved_" + id
 	root.position = at
 	root.add_to_group("approved_city_buildings")
+	root.set_meta("dual_gate_building_id", id)
+	root.set_meta("dual_gate_footprint", footprint)
 	parent.add_child(root)
 	var w := footprint.x
 	var d := footprint.y
@@ -68,7 +74,9 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	# cuboid that visually seals the entrance despite the collision opening.
 	_box(root, "LeftFacade", Vector3(wall_depth, height, d), Vector3(-half_w + wall_depth * 0.5, height * 0.5, 0), IVORY)
 	_box(root, "RightFacade", Vector3(wall_depth, height, d), Vector3(half_w - wall_depth * 0.5, height * 0.5, 0), IVORY)
-	_box(root, "RearFacade", Vector3(w, height, wall_depth), Vector3(0, height * 0.5, -half_d + wall_depth * 0.5), IVORY)
+	_box(root, "BackLeftFacade", Vector3(side_width, height, wall_depth), Vector3(-(door_width + side_width) * 0.5, height * 0.5, -half_d + wall_depth * 0.5), IVORY)
+	_box(root, "BackRightFacade", Vector3(side_width, height, wall_depth), Vector3((door_width + side_width) * 0.5, height * 0.5, -half_d + wall_depth * 0.5), IVORY)
+	_box(root, "BackDoorLintel", Vector3(door_width, height - 2.8, wall_depth), Vector3(0, 2.8 + (height - 2.8) * 0.5, -half_d + wall_depth * 0.5), IVORY)
 	_box(root, "FrontLeftFacade", Vector3(side_width, height, wall_depth), Vector3(-(door_width + side_width) * 0.5, height * 0.5, half_d - wall_depth * 0.5), IVORY)
 	_box(root, "FrontRightFacade", Vector3(side_width, height, wall_depth), Vector3((door_width + side_width) * 0.5, height * 0.5, half_d - wall_depth * 0.5), IVORY)
 	_box(root, "FrontDoorLintel", Vector3(door_width, height - 2.8, wall_depth), Vector3(0, 2.8 + (height - 2.8) * 0.5, half_d - wall_depth * 0.5), IVORY)
@@ -76,17 +84,59 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	var plinth_side_width := (w + 0.8 - door_width) * 0.5
 	_box(root, "LeftGroundPlinth", Vector3(0.8, 0.7, d + 0.8), Vector3(-w * 0.5, 0.35, 0), SAND)
 	_box(root, "RightGroundPlinth", Vector3(0.8, 0.7, d + 0.8), Vector3(w * 0.5, 0.35, 0), SAND)
-	_box(root, "RearGroundPlinth", Vector3(w, 0.7, 0.8), Vector3(0, 0.35, -half_d), SAND)
+	_box(root, "BackLeftGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3(-(door_width + plinth_side_width) * 0.5, 0.35, -half_d), SAND)
+	_box(root, "BackRightGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3((door_width + plinth_side_width) * 0.5, 0.35, -half_d), SAND)
 	_box(root, "FrontLeftGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3(-(door_width + plinth_side_width) * 0.5, 0.35, half_d), SAND)
 	_box(root, "FrontRightGroundPlinth", Vector3(plinth_side_width, 0.7, 0.8), Vector3((door_width + plinth_side_width) * 0.5, 0.35, half_d), SAND)
 	_box(root, "RoofCornice", Vector3(w + 0.5, 0.35, d + 0.5), Vector3(0, height + 0.12, 0), accent)
-	_box(root, "Entrance", Vector3(door_width, 2.8, 0.16), Vector3(0, 1.4, d * 0.5 + 0.09), DARK)
 	_add_pharaonic_door_band(root, door_width, half_d + 0.205)
+	_add_entrance_gold_frame(root, door_width, half_d + 0.27, "Front")
+	var front_entrance := Node3D.new()
+	front_entrance.name = "Entrance"
+	front_entrance.position = Vector3(0.0, 0.0, half_d + 1.4)
+	root.add_child(front_entrance)
+	# The same building receives a second, fully framed rear entrance for a separate activity.
+	var rear_portal := Node3D.new()
+	rear_portal.name = "RearPharaonicEntranceBand"
+	rear_portal.position = Vector3(0.0, 0.0, -half_d - 0.205)
+	rear_portal.rotation.y = PI
+	root.add_child(rear_portal)
+	_add_pharaonic_door_band(rear_portal, door_width, 0.0)
+	_add_entrance_gold_frame(root, door_width, -half_d - 0.27, "Rear")
+	var rear_entrance := Node3D.new()
+	rear_entrance.name = "RearEntrance"
+	rear_entrance.position = Vector3(0.0, 0.0, -half_d - 1.4)
+	root.add_child(rear_entrance)
+	for rear_side in [-1.0, 1.0]:
+		_box(root, "RearEntranceColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(rear_side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, -half_d - 0.25), accent)
+	_box(root, "RearEntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, -half_d - 0.68), SAND)
+	_add_static_box_collision(root, "RearEntranceStepCollision", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, -half_d - 0.68))
+	_add_entrance_step_finish(root, maxf(3.0, w * 0.28), -half_d - 0.68, "Rear")
+	_box(root, "RearRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), -half_d - 0.12), accent)
+	# Stable anchors let the activity system assign a different destination to each side.
+	var front_activity_anchor := Node3D.new()
+	front_activity_anchor.name = "FrontActivityEntranceAnchor"
+	front_activity_anchor.position = Vector3(0.0, 0.0, half_d + 1.4)
+	front_activity_anchor.add_to_group("dual_gate_activity_entrances")
+	front_activity_anchor.set_meta("building_id", id)
+	front_activity_anchor.set_meta("entrance_side", "front")
+	root.add_child(front_activity_anchor)
+	var rear_activity_anchor := Node3D.new()
+	rear_activity_anchor.name = "RearActivityEntranceAnchor"
+	rear_activity_anchor.position = Vector3(0.0, 0.0, -half_d - 1.4)
+	rear_activity_anchor.add_to_group("dual_gate_activity_entrances")
+	rear_activity_anchor.set_meta("building_id", id)
+	rear_activity_anchor.set_meta("entrance_side", "rear")
+	root.add_child(rear_activity_anchor)
 	_add_building_collision_shell(root, footprint, height, door_width)
 	for side in [-1.0, 1.0]:
 		_box(root, "FrontColumn", Vector3(0.38, minf(height - 0.8, 5.0), 0.42), Vector3(side * w * 0.34, minf(height - 0.8, 5.0) * 0.5, d * 0.5 + 0.25), accent)
 	_add_building_facade_details(root, footprint, height, accent)
+	_add_egyptian_roofline(root, footprint, height, accent)
+	_add_building_identity_details(root, id, footprint, height, accent)
 	_box(root, "EntranceStep", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, d * 0.5 + 0.68), SAND)
+	_add_static_box_collision(root, "FrontEntranceStepCollision", Vector3(maxf(3.0, w * 0.28), 0.22, 1.1), Vector3(0.0, 0.11, d * 0.5 + 0.68))
+	_add_entrance_step_finish(root, maxf(3.0, w * 0.28), d * 0.5 + 0.68, "Front")
 	_box(root, "FrontRoyalFrieze", Vector3(w * 0.82, 0.22, 0.24), Vector3(0.0, maxf(3.2, height - 0.72), d * 0.5 + 0.12), accent)
 	var sign := Label3D.new()
 	sign.name = "BuildingName"
@@ -94,8 +144,9 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 	sign.position = Vector3(0, height + 1.0, d * 0.5 + 0.25)
 	sign.font_size = 42
 	sign.pixel_size = 0.009
-	sign.modulate = Color(1.0, 0.9, 0.64)
-	sign.outline_size = 8
+	sign.modulate = Color(1.0, 0.93, 0.72)
+	sign.outline_size = 10
+	sign.outline_modulate = Color(0.035, 0.025, 0.018, 0.96)
 	root.add_child(sign)
 	if id == "royal_palace":
 		var interaction_script := load("res://scripts/building_interaction.gd") as Script
@@ -117,6 +168,161 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 			root.add_child(entrance)
 	_add_building_lod_proxy(root, footprint, height, accent)
 
+	if id == "royal_bank":
+		_install_royal_bank_model(root)
+	elif id == "police_station":
+		_install_police_station_model(root)
+
+
+func _install_royal_bank_model(root: Node3D) -> void:
+	# Replace only the temporary bank visuals. Keep the approved collision shell,
+	# entrances, interaction anchors, and distant LOD proxy intact.
+	_hide_royal_bank_procedural_visuals(root)
+	var bank_scene := load("res://assets/models/grand-city-bank.glb") as PackedScene
+	if bank_scene == null:
+		push_warning("تعذر تحميل مجسم البنك الملكي: grand-city-bank.glb")
+		return
+	var bank_model := bank_scene.instantiate() as Node3D
+	if bank_model == null:
+		push_warning("ملف مجسم البنك لا ينتج Node3D صالحاً.")
+		return
+	bank_model.name = "RoyalBankGLB"
+	bank_model.scale = Vector3.ONE * 0.18
+	# Center the measured 91.4 x 41.5 x 89 source bounds in the approved
+	# 18 x 16 m plot and align its lowest point with the city ground.
+	bank_model.position = Vector3(-0.144, 0.0, 0.09)
+	bank_model.add_to_group("city_world_geometry")
+	bank_model.set_meta("approved_asset_path", "res://assets/models/grand-city-bank.glb")
+	root.add_child(bank_model)
+
+
+func _install_police_station_model(root: Node3D) -> void:
+	# Replace the temporary police-station shell visuals with the uploaded GLB.
+	# Keep the approved footprint, collision shell, entrances, activity anchors,
+	# development registration, and distant LOD proxy unchanged.
+	_hide_royal_bank_procedural_visuals(root)
+	var police_scene := load("res://assets/models/town-police-station.glb") as PackedScene
+	if police_scene == null:
+		push_warning("تعذر تحميل مجسم الشرطة: town-police-station.glb")
+		return
+	var police_model := police_scene.instantiate() as Node3D
+	if police_model == null:
+		push_warning("ملف مجسم الشرطة لا ينتج Node3D صالحاً.")
+		return
+	police_model.name = "PoliceStationGLB"
+	police_model.scale = Vector3.ONE * 0.18
+	police_model.position = Vector3.ZERO
+	police_model.add_to_group("city_world_geometry")
+	police_model.set_meta("approved_asset_path", "res://assets/models/town-police-station.glb")
+	root.add_child(police_model)
+
+
+func _hide_royal_bank_procedural_visuals(node: Node, inside_lod: bool = false) -> void:
+	var keep_lod := inside_lod or node.name == "BuildingLODProxy"
+	# Keep the approved building-name sign visible above the replacement GLB.
+	# The procedural shell/details are hidden, but the identity label remains.
+	if node is GeometryInstance3D and not keep_lod and node.name != "BuildingName":
+		(node as GeometryInstance3D).visible = false
+	for child in node.get_children():
+		_hide_royal_bank_procedural_visuals(child, keep_lod)
+
+
+
+
+
+func _add_building_identity_details(root: Node3D, id: String, footprint: Vector2, height: float, accent: Color) -> void:
+	# Small, low-cost facade signatures distinguish existing districts without
+	# changing any building footprint, entrance, collision, or street position.
+	var w := footprint.x
+	var d := footprint.y
+	if id == "royal_palace":
+		# Palace-only facade refinement: slim gold pilasters flank the existing mural and doorway.
+		var palace_gold := _mat(Color(0.88, 0.65, 0.29), 0.72)
+		palace_gold.emission_enabled = true
+		palace_gold.emission = Color(0.42, 0.22, 0.065)
+		palace_gold.emission_energy_multiplier = 0.30
+		for side in [-1.0, 1.0]:
+			var pilaster := _box(root, "RoyalPalaceFacadePilaster", Vector3(0.22, 12.4, 0.20), Vector3(side * 8.65, 8.7, d * 0.5 + 0.29), GOLD)
+			pilaster.material_override = palace_gold
+			var capital := _box(root, "RoyalPalacePilasterCapital", Vector3(0.72, 0.24, 0.34), Vector3(side * 8.65, 15.0, d * 0.5 + 0.29), GOLD)
+			capital.material_override = palace_gold
+			var base := _box(root, "RoyalPalacePilasterBase", Vector3(0.72, 0.24, 0.34), Vector3(side * 8.65, 2.4, d * 0.5 + 0.29), GOLD)
+			base.material_override = palace_gold
+		for side in [-1.0, 1.0]:
+			var lintel := _box(root, "RoyalPalaceUpperFacadeBand", Vector3(5.0, 0.16, 0.24), Vector3(side * 5.55, 15.45, d * 0.5 + 0.25), GOLD)
+			lintel.material_override = palace_gold
+		var crest := Label3D.new()
+		crest.name = "RoyalPalaceGoldCrest"
+		crest.text = "𓂀  𓋹  𓂀"
+		crest.position = Vector3(0.0, 16.25, d * 0.5 + 0.34)
+		crest.font_size = 38
+		crest.pixel_size = 0.006
+		crest.modulate = Color(1.0, 0.78, 0.38)
+		crest.outline_size = 4
+		crest.add_to_group("city_world_geometry")
+		root.add_child(crest)
+	elif id == "royal_bank" or id == "courthouse" or id == "police_station":
+		# Formal civic buildings: slim vertical gold pilasters and a restrained seal.
+		for side in [-1.0, 1.0]:
+			_box(root, "CivicGoldPilaster", Vector3(0.18, height * 0.68, 0.16), Vector3(side * w * 0.39, height * 0.53, d * 0.5 + 0.24), GOLD)
+		var seal := _box(root, "CivicFacadeSeal", Vector3(1.05, 0.72, 0.12), Vector3(0.0, height - 1.45, d * 0.5 + 0.27), GOLD)
+		seal.material_override = _mat(GOLD, 0.62)
+	elif id == "supermarket" or id == "market" or id == "commercial_services":
+		# Retail shade canopy: a dark fascia with a thin gold lower edge.
+		_box(root, "RetailCanopy", Vector3(w * 0.72, 0.24, 0.82), Vector3(0.0, 3.35, d * 0.5 + 0.46), DARK)
+		_box(root, "RetailCanopyGoldEdge", Vector3(w * 0.72, 0.07, 0.84), Vector3(0.0, 3.20, d * 0.5 + 0.46), GOLD)
+	elif id == "cinema" or id == "royal_theater":
+		# Entertainment frontage: compact marquee kept above the clear doorway.
+		_box(root, "EntertainmentMarquee", Vector3(w * 0.68, 0.82, 0.24), Vector3(0.0, 4.35, d * 0.5 + 0.27), DARK)
+		_box(root, "EntertainmentMarqueeGoldTrim", Vector3(w * 0.72, 0.10, 0.30), Vector3(0.0, 3.91, d * 0.5 + 0.28), GOLD)
+	elif id.begins_with("apartment_palace"):
+		# Residential identity: a pair of subtle gold balcony rails, within the facade line.
+		for side in [-1.0, 1.0]:
+			_box(root, "ApartmentBalconyRail", Vector3(w * 0.30, 0.10, 0.16), Vector3(side * w * 0.27, 5.2, d * 0.5 + 0.18), GOLD)
+	elif id == "desert_lodge":
+		# Desert lodge: sandstone shade pergola, with open sides and no added footprint.
+		_box(root, "DesertLodgeShadeBeam", Vector3(w * 0.78, 0.20, 1.15), Vector3(0.0, height + 0.78, 0.0), SAND)
+		for side in [-1.0, 1.0]:
+			_box(root, "DesertLodgeShadePost", Vector3(0.18, 2.6, 0.18), Vector3(side * w * 0.34, 1.3, d * 0.5 - 0.55), SAND)
+	elif id == "mountain_temple":
+		# Temple identity: paired compact obelisk-like entrance markers.
+		for side in [-1.0, 1.0]:
+			_box(root, "TempleObeliskBase", Vector3(0.72, 0.28, 0.72), Vector3(side * w * 0.38, 0.14, d * 0.5 + 0.58), SAND)
+			_box(root, "TempleObelisk", Vector3(0.34, 2.15, 0.34), Vector3(side * w * 0.38, 1.35, d * 0.5 + 0.58), GOLD)
+
+
+func _add_egyptian_roofline(root: Node3D, footprint: Vector2, height: float, accent: Color) -> void:
+	# Lightweight Egyptian-inspired roof silhouette: stepped crown, corner pylons,
+	# and a continuous gold cornice. All pieces stay within the existing footprint.
+	var w := footprint.x
+	var d := footprint.y
+	var roof_y := height + 0.34
+	var trim_depth := 0.42
+	var trim_height := 0.22
+	var trim_mat := GOLD
+	_box(root, "UpperFrontGoldCornice", Vector3(w + 0.72, trim_height, trim_depth), Vector3(0.0, roof_y, d * 0.5), trim_mat)
+	_box(root, "UpperRearGoldCornice", Vector3(w + 0.72, trim_height, trim_depth), Vector3(0.0, roof_y, -d * 0.5), trim_mat)
+	_box(root, "UpperLeftGoldCornice", Vector3(trim_depth, trim_height, d + 0.35), Vector3(-w * 0.5, roof_y, 0.0), trim_mat)
+	_box(root, "UpperRightGoldCornice", Vector3(trim_depth, trim_height, d + 0.35), Vector3(w * 0.5, roof_y, 0.0), trim_mat)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var pylon := _box(root, "RoofCornerPylon", Vector3(0.62, 0.92, 0.62), Vector3(sx * (w * 0.5 - 0.38), height + 0.78, sz * (d * 0.5 - 0.38)), trim_mat)
+			pylon.material_override = _mat(trim_mat, 0.5)
+	# A compact stepped crown gives each roof a recognizable Egyptian profile.
+	var crown_width := minf(w * 0.48, 7.2)
+	var crown_depth := minf(d * 0.38, 4.8)
+	_box(root, "RoyalRoofCrownBase", Vector3(crown_width, 0.32, crown_depth), Vector3(0.0, height + 0.72, 0.0), SAND)
+	_box(root, "RoyalRoofCrownStep", Vector3(crown_width * 0.72, 0.38, crown_depth * 0.72), Vector3(0.0, height + 1.07, 0.0), trim_mat)
+	_box(root, "RoyalRoofCrownCap", Vector3(crown_width * 0.42, 0.26, crown_depth * 0.42), Vector3(0.0, height + 1.39, 0.0), GOLD)
+	var emblem := Label3D.new()
+	emblem.name = "RoyalRoofAnkhEmblem"
+	emblem.text = "𓋹"
+	emblem.position = Vector3(0.0, height + 1.58, d * 0.5 + 0.05)
+	emblem.font_size = 34
+	emblem.pixel_size = 0.006
+	emblem.modulate = Color(1.0, 0.82, 0.42)
+	emblem.outline_size = 4
+	root.add_child(emblem)
 
 
 func _add_building_facade_details(root: Node3D, footprint: Vector2, height: float, accent: Color) -> void:
@@ -125,19 +331,30 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	var levels: Array[float] = [3.55]
 	if height >= 9.0:
 		levels.append(height * 0.68)
+	if height >= 15.0:
+		levels.append(height * 0.86)
 	var frame_transforms: Array[Transform3D] = []
 	var glass_transforms: Array[Transform3D] = []
+	var sill_transforms: Array[Transform3D] = []
 	for level in levels:
 		for side in [-1.0, 1.0]:
 			var front_at := Vector3(side * footprint.x * 0.28, level, footprint.y * 0.5 + 0.11)
 			frame_transforms.append(Transform3D(Basis.IDENTITY, front_at))
 			glass_transforms.append(Transform3D(Basis.IDENTITY, front_at + Vector3(0.0, 0.0, 0.075)))
+			var rear_at := Vector3(side * footprint.x * 0.28, level, -footprint.y * 0.5 - 0.11)
+			frame_transforms.append(Transform3D(Basis.IDENTITY, rear_at))
+			glass_transforms.append(Transform3D(Basis.IDENTITY, rear_at + Vector3(0.0, 0.0, -0.075)))
 		for side in [-1.0, 1.0]:
 			for z_offset in [-footprint.y * 0.22, footprint.y * 0.22]:
 				var side_basis := Basis(Vector3.UP, PI * 0.5)
 				var side_at := Vector3(side * (footprint.x * 0.5 + 0.035), level, z_offset)
 				frame_transforms.append(Transform3D(side_basis, side_at))
 				glass_transforms.append(Transform3D(side_basis, side_at + Vector3(side * 0.075, 0.0, 0.0)))
+	# Shallow stone sills make the window rhythm readable without adding collision or shadow cost.
+	for transform in frame_transforms:
+		var sill_transform := transform
+		sill_transform.origin.y -= 0.91
+		sill_transforms.append(sill_transform)
 	var frame_mesh := BoxMesh.new()
 	frame_mesh.size = Vector3(1.48, 1.72, 0.12)
 	var frame_multi := MultiMesh.new()
@@ -149,8 +366,12 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	var frames := MultiMeshInstance3D.new()
 	frames.name = "BatchedGoldWindowFrames"
 	frames.multimesh = frame_multi
-	frames.material_override = _mat(accent, 0.42)
-	frames.visibility_range_end = 140.0
+	var window_frame_material := StandardMaterial3D.new()
+	window_frame_material.albedo_color = Color(0.72, 0.55, 0.29)
+	window_frame_material.metallic = 0.58
+	window_frame_material.roughness = 0.42
+	frames.material_override = window_frame_material
+	frames.visibility_range_end = 480.0
 	frames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_to_group("city_world_geometry")
 	root.add_child(frames)
@@ -163,21 +384,166 @@ func _add_building_facade_details(root: Node3D, footprint: Vector2, height: floa
 	for i in range(glass_transforms.size()):
 		glass_multi.set_instance_transform(i, glass_transforms[i])
 	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color(0.035, 0.12, 0.15)
-	glass_material.metallic = 0.32
-	glass_material.roughness = 0.2
+	glass_material.albedo_color = Color(0.045, 0.15, 0.18)
+	glass_material.metallic = 0.28
+	glass_material.roughness = 0.24
 	glass_material.emission_enabled = true
-	glass_material.emission = Color(0.018, 0.055, 0.07)
-	glass_material.emission_energy_multiplier = 0.28
+	glass_material.emission = Color(0.012, 0.038, 0.046)
+	glass_material.emission_energy_multiplier = 0.16
 	var glass := MultiMeshInstance3D.new()
 	glass.name = "BatchedDarkTealWindows"
 	glass.add_to_group("city_night_windows")
 	glass.multimesh = glass_multi
 	glass.material_override = glass_material
-	glass.visibility_range_end = 140.0
+	glass.visibility_range_end = 480.0
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glass.add_to_group("city_world_geometry")
 	root.add_child(glass)
+	var sill_mesh := BoxMesh.new()
+	sill_mesh.size = Vector3(1.68, 0.12, 0.22)
+	var sill_multi := MultiMesh.new()
+	sill_multi.transform_format = MultiMesh.TRANSFORM_3D
+	sill_multi.mesh = sill_mesh
+	sill_multi.instance_count = sill_transforms.size()
+	for i in range(sill_transforms.size()):
+		sill_multi.set_instance_transform(i, sill_transforms[i])
+	var sills := MultiMeshInstance3D.new()
+	sills.name = "BatchedSandstoneWindowSills"
+	sills.multimesh = sill_multi
+	var sill_material := StandardMaterial3D.new()
+	sill_material.albedo_color = Color(0.62, 0.49, 0.35)
+	sill_material.roughness = 0.9
+	sills.material_override = sill_material
+	sills.visibility_range_end = 360.0
+	sills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sills.add_to_group("city_world_geometry")
+	root.add_child(sills)
+
+
+	# New restrained sandstone pilasters and a continuous mid-height belt course.
+	# Both are batched; they sit flush to the existing walls and do not alter the
+	# approved footprint, doors, collision shell, or LOD proxy.
+	var pilaster_transforms: Array[Transform3D] = []
+	var belt_transforms: Array[Transform3D] = []
+	var w := footprint.x
+	var d := footprint.y
+	var pilaster_mesh := BoxMesh.new()
+	pilaster_mesh.size = Vector3(0.24, maxf(2.0, height - 2.0), 0.14)
+	var pilaster_y := height * 0.5
+	var pilaster_height := pilaster_mesh.size.y
+	for side in [-1.0, 1.0]:
+		var x: float = float(side) * (w * 0.5 - 0.95)
+		pilaster_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, pilaster_y, d * 0.5 + 0.205)))
+		pilaster_transforms.append(Transform3D(Basis.IDENTITY, Vector3(x, pilaster_y, -d * 0.5 - 0.205)))
+		var side_basis := Basis(Vector3.UP, PI * 0.5)
+		var z: float = float(side) * (d * 0.5 - 0.95)
+		pilaster_transforms.append(Transform3D(side_basis, Vector3(w * 0.5 + 0.205, pilaster_y, z)))
+		pilaster_transforms.append(Transform3D(side_basis, Vector3(-w * 0.5 - 0.205, pilaster_y, z)))
+	var pilaster_multi := MultiMesh.new()
+	pilaster_multi.transform_format = MultiMesh.TRANSFORM_3D
+	pilaster_multi.mesh = pilaster_mesh
+	pilaster_multi.instance_count = pilaster_transforms.size()
+	for i in range(pilaster_transforms.size()):
+		pilaster_multi.set_instance_transform(i, pilaster_transforms[i])
+	var pilasters := MultiMeshInstance3D.new()
+	pilasters.name = "BatchedSandstoneFacadePilasters"
+	pilasters.multimesh = pilaster_multi
+	var pilaster_material := StandardMaterial3D.new()
+	pilaster_material.albedo_color = Color(0.68, 0.56, 0.41)
+	pilaster_material.roughness = 0.86
+	pilaster_material.metallic = 0.04
+	pilasters.material_override = pilaster_material
+	pilasters.visibility_range_end = 480.0
+	pilasters.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pilasters.add_to_group("city_world_geometry")
+	root.add_child(pilasters)
+
+	var belt_y := clampf(height * 0.70, 5.4, height - 1.25)
+	var belt_mesh := BoxMesh.new()
+	belt_mesh.size = Vector3(w - 1.9, 0.16, 0.12)
+	belt_transforms.append(Transform3D(Basis.IDENTITY, Vector3(0.0, belt_y, d * 0.5 + 0.205)))
+	belt_transforms.append(Transform3D(Basis.IDENTITY, Vector3(0.0, belt_y, -d * 0.5 - 0.205)))
+	var side_belt_basis := Basis(Vector3.UP, PI * 0.5)
+	var side_belt_mesh := BoxMesh.new()
+	side_belt_mesh.size = Vector3(d - 1.9, 0.16, 0.12)
+	var belt_multi := MultiMesh.new()
+	belt_multi.transform_format = MultiMesh.TRANSFORM_3D
+	belt_multi.mesh = belt_mesh
+	belt_multi.instance_count = 2
+	for i in range(2):
+		belt_multi.set_instance_transform(i, belt_transforms[i])
+	var belt_sides_multi := MultiMesh.new()
+	belt_sides_multi.transform_format = MultiMesh.TRANSFORM_3D
+	belt_sides_multi.mesh = side_belt_mesh
+	belt_sides_multi.instance_count = 2
+	belt_sides_multi.set_instance_transform(0, Transform3D(side_belt_basis, Vector3(w * 0.5 + 0.205, belt_y, 0.0)))
+	belt_sides_multi.set_instance_transform(1, Transform3D(side_belt_basis, Vector3(-w * 0.5 - 0.205, belt_y, 0.0)))
+	var belt_material := StandardMaterial3D.new()
+	belt_material.albedo_color = accent.lightened(0.12)
+	belt_material.metallic = 0.34
+	belt_material.roughness = 0.56
+	for spec in [{"label":"BatchedFacadeFrontRearBeltCourse","multi":belt_multi},{"label":"BatchedFacadeSideBeltCourse","multi":belt_sides_multi}]:
+		var belt := MultiMeshInstance3D.new()
+		belt.name = str(spec["label"])
+		belt.multimesh = spec["multi"]
+		belt.material_override = belt_material
+		belt.visibility_range_end = 480.0
+		belt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		belt.add_to_group("city_world_geometry")
+		root.add_child(belt)
+
+
+func _add_entrance_step_finish(root: Node3D, step_width: float, step_z: float, side_name: String) -> void:
+	# Thin inlaid gold accents sit flush with the existing stone step surface.
+	var edge_material := _mat(Color(0.78, 0.57, 0.24), 0.62)
+	var front_edge := _box(
+		root,
+		"%sEntranceStepGoldFrontEdge" % side_name,
+		Vector3(step_width, 0.035, 0.055),
+		Vector3(0.0, 0.226, step_z + (0.525 if side_name == "Front" else -0.525)),
+		GOLD
+	)
+	front_edge.material_override = edge_material
+	for side in [-1.0, 1.0]:
+		var side_edge := _box(
+			root,
+			"%sEntranceStepGoldSideEdge" % side_name,
+			Vector3(0.045, 0.035, 1.0),
+			Vector3(side * (step_width * 0.5 - 0.025), 0.226, step_z),
+			GOLD
+		)
+		side_edge.material_override = edge_material
+
+
+func _add_entrance_gold_frame(root: Node3D, door_width: float, facade_z: float, side_name: String) -> void:
+	# Fine metallic jambs and a lintel define the doorway without narrowing its clear opening.
+	var frame_material := _mat(Color(0.86, 0.65, 0.32), 0.68)
+	var half_door := door_width * 0.5
+	for side in [-1.0, 1.0]:
+		var jamb := _box(
+			root,
+			"%sEntranceGoldJamb" % side_name,
+			Vector3(0.11, 2.72, 0.10),
+			Vector3(side * (half_door + 0.075), 1.36, facade_z),
+			GOLD
+		)
+		jamb.material_override = frame_material
+	var lintel := _box(
+		root,
+		"%sEntranceGoldLintel" % side_name,
+		Vector3(door_width + 0.28, 0.12, 0.11),
+		Vector3(0.0, 2.82, facade_z),
+		GOLD
+	)
+	lintel.material_override = frame_material
+	var threshold := _box(
+		root,
+		"%sEntranceGoldThreshold" % side_name,
+		Vector3(door_width + 0.18, 0.045, 0.16),
+		Vector3(0.0, 0.035, facade_z + (0.06 if side_name == "Front" else -0.06)),
+		GOLD
+	)
+	threshold.material_override = frame_material
 
 
 func _add_pharaonic_door_band(root: Node3D, door_width: float, front_z: float) -> void:
@@ -220,10 +586,11 @@ func _add_pharaonic_door_band(root: Node3D, door_width: float, front_z: float) -
 	glyphs.name = "PharaonicDoorBandGlyphs"
 	glyphs.text = "𓂀  𓋹  𓆣  𓊹  𓋹  𓂀"
 	glyphs.position = Vector3(0.0, 1.48, front_z + 0.058)
-	glyphs.font_size = 30
-	glyphs.pixel_size = 0.0065
-	glyphs.modulate = Color(1.0, 0.78, 0.36)
-	glyphs.outline_size = 3
+	glyphs.font_size = 32
+	glyphs.pixel_size = 0.007
+	glyphs.modulate = Color(1.0, 0.86, 0.52)
+	glyphs.outline_size = 5
+	glyphs.outline_modulate = Color(0.025, 0.018, 0.012, 0.98)
 	glyphs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	glyphs.add_to_group("city_world_geometry")
 	root.add_child(glyphs)
@@ -233,7 +600,7 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 	# simple meshes at distance. The proxy remains visible through the fog/camera range.
 	for child in root.get_children():
 		if child is GeometryInstance3D:
-			child.visibility_range_end = 140.0
+			child.visibility_range_end = 480.0
 
 	var proxy := Node3D.new()
 	proxy.name = "BuildingLODProxy"
@@ -246,7 +613,7 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 	body.mesh = body_mesh
 	body.position.y = height * 0.41
 	body.material_override = _mat(IVORY)
-	body.visibility_range_begin = 140.0
+	body.visibility_range_begin = 480.0
 	body.visibility_range_end = 480.0
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_to_group("city_world_geometry")
@@ -259,7 +626,7 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 	roof.mesh = roof_mesh
 	roof.position.y = height * 0.83
 	roof.material_override = _mat(accent, 0.08 if accent == GOLD else 0.0)
-	roof.visibility_range_begin = 140.0
+	roof.visibility_range_begin = 480.0
 	roof.visibility_range_end = 480.0
 	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	roof.add_to_group("city_world_geometry")
@@ -268,45 +635,196 @@ func _add_building_lod_proxy(root: Node3D, footprint: Vector2, height: float, ac
 func _build_districts() -> void:
 	# Each position is kept within the current prototype city bounds.
 	var entries := [
-		["royal_palace","القصر الملكي",Vector3(0,0,-78),Vector2(22,16),12.0],
-		["royal_bank","البنك الملكي",Vector3(42,0,-60),Vector2(12,11),8.0],
-		["supermarket","السوبر ماركت",Vector3(-30,0,-30),Vector2(10,10),6.0],
-		["market","السوق التجاري",Vector3(0,0,0),Vector2(12,10),6.0],
-		["employment_center","مركز التوظيف",Vector3(30,0,-30),Vector2(11,10),7.0],
-		["main_restaurant","المطعم الرئيسي",Vector3(60,0,-30),Vector2(12,10),7.0],
-		["royal_cafe","المقهى الملكي",Vector3(-60,0,0),Vector2(10,10),6.0],
-		["commercial_services","مركز الخدمات التجارية",Vector3(60,0,0),Vector2(12,10),7.0],
-		["apartment_palace_1","قصر الشقق الأول",Vector3(-60,0,30),Vector2(12,12),12.0],
-		["apartment_palace_2","قصر الشقق الثاني",Vector3(-30,0,30),Vector2(12,12),12.0],
-		["apartment_palace_3","قصر الشقق الثالث",Vector3(0,0,30),Vector2(12,12),12.0],
-		["apartment_palace_4","قصر الشقق الرابع",Vector3(30,0,30),Vector2(12,12),12.0],
-		["cinema","السينما",Vector3(0,0,-150),Vector2(12,10),7.0],
-		["royal_theater","المسرح الملكي",Vector3(-35,0,-120),Vector2(13,11),9.0],
-		["stadium","الملعب الرياضي",Vector3(0,0,-120),Vector2(16,12),8.0],
-		["sports_club","النادي الرياضي",Vector3(35,0,-120),Vector2(12,10),7.0],
-		["water_city","المدينة المائية",Vector3(-35,0,-150),Vector2(14,12),6.0],
-		["daily_arcade","مركز DAILY ARCADE",Vector3(35,0,-150),Vector2(13,10),8.0],
-		["police_station","مركز الشرطة",Vector3(-75,0,-5),Vector2(10,9),7.0],
-		["courthouse","المحكمة",Vector3(75,0,-5),Vector2(11,9),8.0],
-		["fire_rescue","مركز الإطفاء والإنقاذ",Vector3(-75,0,15),Vector2(11,9),7.0],
-		["train_station","محطة القطار",Vector3(75,0,15),Vector2(13,9),7.0],
-				["royal_yacht_club","النادي الشاطئي الملكي",Vector3(75,0,58),Vector2(13,9),7.0],
-		["adventure_center","مركز المغامرات",Vector3(-75,0,58),Vector2(11,9),7.0],
-		["desert_lodge","نزل المخيم الصحراوي الملكي",Vector3(-75,0,75),Vector2(12,10),6.0],
-		["mountain_temple","المعبد الملكي أعلى الجبل",Vector3(75,0,75),Vector2(13,11),10.0]
+		["royal_palace","ROYAL PALACE",Vector3(0, 0, -117),Vector2(28,22),18.0],
+		["royal_bank","ROYAL BANK",Vector3(84, 0, -90),Vector2(18,16),14.0],
+		["supermarket","SUPERMARKET",Vector3(-55, 0, -35),Vector2(14,12),10.0],
+		["market","COMMERCIAL MARKET",Vector3(0, 0, 5),Vector2(16,12),10.0],
+		["employment_center","EMPLOYMENT CENTER",Vector3(55, 0, -35),Vector2(16,12),11.0],
+		["main_restaurant","MAIN RESTAURANT",Vector3(112, 0, -5),Vector2(16,12),11.0],
+		["royal_cafe","ROYAL CAFE",Vector3(-112, 0, 5),Vector2(14,12),10.0],
+		["commercial_services","COMMERCIAL SERVICES",Vector3(112, 0, 35),Vector2(16,12),11.0],
+		["apartment_palace_1","APARTMENT PALACE I",Vector3(-112, 0, 55),Vector2(18,18),18.0],
+		["apartment_palace_2","APARTMENT PALACE II",Vector3(-85, 0, 35),Vector2(18,18),18.0],
+		["apartment_palace_3","APARTMENT PALACE III",Vector3(0, 0, 88),Vector2(18,18),18.0],
+		["apartment_palace_4","APARTMENT PALACE IV",Vector3(85, 0, 35),Vector2(18,18),18.0],
+		["cinema","CINEMA",Vector3(112, 0, -145),Vector2(16,12),11.0],
+		["royal_theater","ROYAL THEATER",Vector3(-112, 0, -145),Vector2(16,12),12.0],
+		["stadium","SPORTS STADIUM",Vector3(-55, 0, -125),Vector2(18,14),12.0],
+		["sports_club","SPORTS CLUB",Vector3(55, 0, -125),Vector2(14,12),10.0],
+		["water_city","WATER CITY",Vector3(-105, 0, -85),Vector2(16,14),10.0],
+		["daily_arcade","DAILY ARCADE",Vector3(105, 0, -85),Vector2(16,12),12.0],
+		["police_station","POLICE STATION",Vector3(-150, 0, -7.50),Vector2(14,12),10.0],
+		["courthouse","COURTHOUSE",Vector3(150, 0, -7.50),Vector2(14,12),11.0],
+		["fire_rescue","FIRE & RESCUE",Vector3(-132, 0, 10.0),Vector2(14,12),10.0],
+		["train_station","TRAIN STATION",Vector3(132, 0, 10.0),Vector2(16,12),10.0],
+				["royal_yacht_club","ROYAL BEACH CLUB",Vector3(150, 0, 75),Vector2(16,12),10.0],
+		["adventure_center","ADVENTURE CENTER",Vector3(-150, 0, 75),Vector2(14,12),10.0],
+		["desert_lodge","ROYAL DESERT LODGE",Vector3(-125, 0, 95),Vector2(14,12),10.0],
+		["mountain_temple","ROYAL MOUNTAIN TEMPLE",Vector3(125, 0, 95),Vector2(16,14),13.0]
 	]
 	for i in range(entries.size()):
 		var e: Array = entries[i]
 		var accent := GOLD if i < 3 or i == 0 else (TEAL if i % 3 == 0 else SAND)
 		_building(self, str(e[0]), str(e[1]), e[2], e[3], float(e[4]), accent)
+	_build_dual_gate_access_roads(entries)
 	_build_open_fuel_station()
+
+
+func _build_dual_gate_access_roads(entries: Array) -> void:
+	# Short asphalt approaches serve both doors of each existing building.
+	# Their start points sit beyond the entrance steps, so neither gate is covered.
+	for index in range(entries.size()):
+		var entry: Array = entries[index]
+		var building_id := str(entry[0])
+		var building_position: Vector3 = entry[2]
+		var footprint: Vector2 = entry[3]
+		var half_depth := footprint.y * 0.5
+		var front_gate_edge := building_position.z + half_depth + 1.35
+		var rear_gate_edge := building_position.z - half_depth - 1.35
+		_path_segment(
+			self,
+			"DualGateAccess_%s_FrontAsphalt" % building_id,
+			Vector3(building_position.x, 0.12, front_gate_edge),
+			Vector3(building_position.x, 0.12, front_gate_edge + 6.0),
+			8.0,
+			DARK
+		)
+		# The adventure centre's rear gate opens onto the existing fuel-station forecourt.
+		# Reuse that already-paved shared surface instead of laying a conflicting road over it.
+		if building_id == "adventure_center":
+			var adventure_root := get_node_or_null("Approved_" + building_id) as Node3D
+			if adventure_root != null:
+				adventure_root.set_meta("rear_access_mode", "shared_fuel_forecourt")
+			continue
+		_path_segment(
+			self,
+			"DualGateAccess_%s_RearAsphalt" % building_id,
+			Vector3(building_position.x, 0.12, rear_gate_edge),
+			Vector3(building_position.x, 0.12, rear_gate_edge - 6.0),
+			8.0,
+			DARK
+		)
+
+
+
+func _build_industrial_logistics_compound() -> void:
+	# Compact logistics yard in the open north-eastern outer block.
+	# It stays inside the outer ring and clear of the radial shortcut roads.
+	var yard := Node3D.new()
+	yard.name = "RoyalIndustrialLogisticsCompound"
+	yard.position = Vector3(185.0, 0.0, -170.0)
+	yard.add_to_group("city_world_geometry")
+	yard.add_to_group("approved_city_buildings")
+	add_child(yard)
+
+	# A continuous paved, collision-backed yard supports walking and vehicle movement.
+	_box(yard, "LogisticsYardPavement", Vector3(42.0, 0.16, 32.0), Vector3(0.0, -0.08, 0.0), Color(0.25, 0.28, 0.29))
+	_add_static_box_collision(yard, "LogisticsYardWalkable", Vector3(42.0, 0.16, 32.0), Vector3(0.0, -0.08, 0.0))
+
+	# Perimeter fence with a wide vehicle gate on the south-facing entrance.
+	var fence_color := Color(0.34, 0.39, 0.40)
+	_box(yard, "SecurityFenceNorth", Vector3(44.0, 2.5, 0.22), Vector3(0.0, 1.25, -16.0), fence_color)
+	_box(yard, "SecurityFenceWest", Vector3(0.22, 2.5, 32.0), Vector3(-22.0, 1.25, 0.0), fence_color)
+	_box(yard, "SecurityFenceEast", Vector3(0.22, 2.5, 32.0), Vector3(22.0, 1.25, 0.0), fence_color)
+	_box(yard, "SecurityFenceSouthWest", Vector3(16.0, 2.5, 0.22), Vector3(-14.0, 1.25, 16.0), fence_color)
+	_box(yard, "SecurityFenceSouthEast", Vector3(16.0, 2.5, 0.22), Vector3(14.0, 1.25, 16.0), fence_color)
+	for gate_side in [-1.0, 1.0]:
+		_box(yard, "GateStonePost", Vector3(0.8, 3.2, 0.8), Vector3(gate_side * 5.0, 1.6, 16.0), SAND)
+		_box(yard, "GateGoldCap", Vector3(1.05, 0.22, 1.05), Vector3(gate_side * 5.0, 3.25, 16.0), GOLD)
+	_box(yard, "SlidingSecurityGate", Vector3(8.8, 2.1, 0.16), Vector3(0.0, 1.05, 16.0), DARK)
+	_box(yard, "GateGoldStripe", Vector3(8.8, 0.12, 0.2), Vector3(0.0, 1.8, 16.0), GOLD)
+
+	# Reuse the approved facade-building generator for a compact administration office.
+	_building(yard, "logistics_admin_office", "SHIPPING ADMINISTRATION", Vector3(-14.0, 0.0, -7.0), Vector2(8.0, 7.0), 5.5, TEAL)
+
+	# Two-bay warehouse/hangar with a broad shutter facade and lightweight collision shell.
+	var hangar := Node3D.new()
+	hangar.name = "CargoWarehouseHangar"
+	hangar.position = Vector3(7.0, 0.0, -7.0)
+	hangar.add_to_group("approved_city_buildings")
+	yard.add_child(hangar)
+	_box(hangar, "HangarLeftWall", Vector3(0.45, 6.0, 12.0), Vector3(-9.0, 3.0, 0.0), IVORY)
+	_box(hangar, "HangarRightWall", Vector3(0.45, 6.0, 12.0), Vector3(9.0, 3.0, 0.0), IVORY)
+	_box(hangar, "HangarRearWall", Vector3(18.0, 6.0, 0.45), Vector3(0.0, 3.0, -6.0), IVORY)
+	_box(hangar, "HangarFrontLeft", Vector3(4.0, 6.0, 0.45), Vector3(-7.0, 3.0, 6.0), IVORY)
+	_box(hangar, "HangarFrontRight", Vector3(4.0, 6.0, 0.45), Vector3(7.0, 3.0, 6.0), IVORY)
+	_box(hangar, "HangarRoof", Vector3(18.5, 0.45, 12.5), Vector3(0.0, 6.15, 0.0), DARK)
+	_box(hangar, "HangarRoofGoldTrim", Vector3(18.8, 0.18, 12.8), Vector3(0.0, 5.88, 0.0), GOLD)
+	_box(hangar, "HangarCargoShutter", Vector3(9.8, 4.8, 0.18), Vector3(0.0, 2.5, 6.12), Color(0.42, 0.47, 0.49))
+	_box(hangar, "HangarSignPanel", Vector3(8.0, 0.9, 0.22), Vector3(0.0, 5.0, 6.25), DARK)
+	var hangar_sign := Label3D.new()
+	hangar_sign.name = "CargoWarehouseSign"
+	hangar_sign.text = "CARGO  •  WAREHOUSE"
+	hangar_sign.position = Vector3(0.0, 5.05, 6.4)
+	hangar_sign.font_size = 28
+	hangar_sign.pixel_size = 0.009
+	hangar_sign.modulate = Color(1.0, 0.86, 0.58)
+	hangar_sign.outline_size = 5
+	hangar.add_child(hangar_sign)
+	var hangar_body := StaticBody3D.new()
+	hangar_body.name = "HangarCollisionShell"
+	hangar.add_child(hangar_body)
+	_add_collision_box(hangar_body, "HangarRearCollision", Vector3(18.0, 6.0, 0.45), Vector3(0.0, 3.0, -6.0))
+	_add_collision_box(hangar_body, "HangarLeftCollision", Vector3(0.45, 6.0, 12.0), Vector3(-9.0, 3.0, 0.0))
+	_add_collision_box(hangar_body, "HangarRightCollision", Vector3(0.45, 6.0, 12.0), Vector3(9.0, 3.0, 0.0))
+	_add_collision_box(hangar_body, "HangarFrontLeftCollision", Vector3(4.0, 6.0, 0.45), Vector3(-7.0, 3.0, 6.0))
+	_add_collision_box(hangar_body, "HangarFrontRightCollision", Vector3(4.0, 6.0, 0.45), Vector3(7.0, 3.0, 6.0))
+
+	# Six reusable shipping-container modules in two neat rows.
+	var container_colors := [
+		Color(0.12, 0.25, 0.36), Color(0.55, 0.20, 0.15),
+		Color(0.16, 0.34, 0.27), Color(0.68, 0.43, 0.17),
+		Color(0.22, 0.29, 0.39), Color(0.48, 0.49, 0.45)
+	]
+	var container_index := 0
+	for row_index in range(2):
+		for column_index in range(3):
+			var container := Node3D.new()
+			container.name = "ShippingContainer_%02d" % (container_index + 1)
+			container.position = Vector3(-14.0 + float(column_index) * 13.0, 0.0, 5.0 + float(row_index) * 5.0)
+			yard.add_child(container)
+			var container_color: Color = container_colors[container_index]
+			_box(container, "ContainerBody", Vector3(10.0, 2.65, 2.8), Vector3(0.0, 1.325, 0.0), container_color)
+			_box(container, "ContainerTopRib", Vector3(10.0, 0.08, 2.9), Vector3(0.0, 2.68, 0.0), Color(0.72, 0.72, 0.68))
+			for rib_index in range(9):
+				var rib_x := -4.5 + float(rib_index) * 1.125
+				_box(container, "ContainerRib", Vector3(0.075, 2.45, 0.045), Vector3(rib_x, 1.325, 1.43), Color(0.78, 0.78, 0.73))
+			container_index += 1
+
+	# Marked loading lanes and a small security checkpoint make the yard readable at a glance.
+	for lane_x in [-7.0, 7.0]:
+		_box(yard, "LoadingLaneLine", Vector3(0.16, 0.035, 12.0), Vector3(lane_x, 0.02, 7.0), GOLD)
+	_box(yard, "SecurityCheckpoint", Vector3(5.0, 2.6, 2.2), Vector3(0.0, 1.3, -14.0), DARK)
+	_box(yard, "CheckpointRoof", Vector3(6.0, 0.35, 3.0), Vector3(0.0, 2.75, -14.0), GOLD)
+	var checkpoint_sign := Label3D.new()
+	checkpoint_sign.name = "SecurityCheckpointSign"
+	checkpoint_sign.text = "SECURITY"
+	checkpoint_sign.position = Vector3(0.0, 3.0, -12.4)
+	checkpoint_sign.font_size = 24
+	checkpoint_sign.pixel_size = 0.009
+	checkpoint_sign.modulate = Color(1.0, 0.88, 0.62)
+	checkpoint_sign.outline_size = 4
+	yard.add_child(checkpoint_sign)
+
+	# Clear approach apron connects the compound gate to the existing city street fabric.
+	_box(self, "LogisticsCompoundAccessApron", Vector3(8.0, 0.12, 13.0), Vector3(185.0, 0.02, -147.5), DARK)
+	_add_static_box_collision(self, "LogisticsCompoundAccessApronCollision", Vector3(8.0, 0.12, 13.0), Vector3(185.0, 0.02, -147.5))
+	var compound_sign := Label3D.new()
+	compound_sign.name = "LogisticsCompoundWayfinding"
+	compound_sign.text = "LOGISTICS  •  INDUSTRIAL ZONE"
+	compound_sign.position = Vector3(185.0, 4.0, -188.0)
+	compound_sign.font_size = 34
+	compound_sign.pixel_size = 0.012
+	compound_sign.modulate = Color(1.0, 0.84, 0.48)
+	compound_sign.outline_size = 6
+	add_child(compound_sign)
 
 func _build_open_fuel_station() -> void:
 	# Open, drive-through forecourt on the approved west service edge.
 	# No enclosed building, door, interaction prompt, or entry trigger is created.
 	var station := Node3D.new()
 	station.name = "OpenFuelStation"
-	station.position = Vector3(-74.0, 0.0, 38.0)
+	station.position = Vector3(-148.0, 0.0, 57.0)
 	station.add_to_group("city_world_geometry")
 	station.add_to_group("approved_city_buildings")
 	add_child(station)
@@ -348,7 +866,7 @@ func _build_open_fuel_station() -> void:
 func _build_nile_waterfront() -> void:
 	# The former enclosed marina basin is replaced by open sea. main.gd removes
 	# the matching terrain footprint so there is no hidden walkable floor.
-	var water := _box(self, "RoyalOpenSea", Vector3(120.0, 0.18, 72.0), Vector3(0.0, -0.12, 114.0), Color(0.025, 0.24, 0.34))
+	var water := _box(self, "RoyalOpenSea", Vector3(540.0, 0.18, 280.0), Vector3(0.0, -0.12, -660.0), Color(0.025, 0.24, 0.34))
 	var water_material := _mat(Color(0.035, 0.34, 0.48), 0.22)
 	water_material.roughness = 0.12
 	water_material.metallic = 0.28
@@ -363,26 +881,26 @@ func _build_nile_waterfront() -> void:
 	ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ripple_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ripple_material.roughness = 0.24
-	for i in range(9):
+	for i in range(18):
 		var ripple := MeshInstance3D.new()
 		ripple.name = "OpenSeaSurfaceRipple_%02d" % i
 		var ripple_mesh := BoxMesh.new()
 		ripple_mesh.size = Vector3(84.0 - float(i % 3) * 12.0, 0.025, 0.10)
 		ripple.mesh = ripple_mesh
-		ripple.position = Vector3(0.0, 0.015, 88.0 + float(i) * 6.2)
+		ripple.position = Vector3(0.0, 0.015, -535.0 - float(i) * 14.5)
 		ripple.material_override = ripple_material
 		ripple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(ripple)
 	# A restrained pale shoreline accent makes the water/beach boundary readable.
 	var shore_material := _mat(Color(0.72, 0.66, 0.51))
 	shore_material.roughness = 0.94
-	_box(self, "RoyalBeachShoreline", Vector3(120.0, 0.06, 0.42), Vector3(0.0, 0.015, 77.9), Color(0.72, 0.66, 0.51)).material_override = shore_material
+	_box(self, "RoyalBeachShoreline", Vector3(540.0, 0.06, 0.42), Vector3(0.0, 0.015, -520.0), Color(0.72, 0.66, 0.51)).material_override = shore_material
 	# A continuous promenade forms the northern edge of the open-water beach.
-	_box(self, "WaterfrontPromenade", Vector3(180.0, 0.28, 3.0), Vector3(0.0, 0.02, 76.0), SAND)
-	for x in [-65.0, -45.0, -25.0, 25.0, 45.0, 65.0]:
-		_box(self, "PromenadeLamp", Vector3(0.18, 3.0, 0.18), Vector3(x, 1.5, 74.0), GOLD)
-		_box(self, "PromenadeLampHead", Vector3(0.8, 0.18, 0.8), Vector3(x, 3.0, 74.0), GOLD)
-		_add_city_night_light(self, "PromenadeNightLight", Vector3(x, 2.9, 74.0), 8.0)
+	_box(self, "WaterfrontPromenade", Vector3(540.0, 0.28, 3.0), Vector3(0.0, 0.02, -505.0), SAND)
+	for x in [-180.0, -120.0, -60.0, 60.0, 120.0, 180.0]:
+		_box(self, "PromenadeLamp", Vector3(0.18, 3.0, 0.18), Vector3(x, 1.5, -508.0), GOLD)
+		_box(self, "PromenadeLampHead", Vector3(0.8, 0.18, 0.8), Vector3(x, 3.0, -508.0), GOLD)
+		_add_city_night_light(self, "PromenadeNightLight", Vector3(x, 2.9, -508.0), 8.0)
 
 
 func _build_royal_sea_bridge() -> void:
@@ -390,7 +908,8 @@ func _build_royal_sea_bridge() -> void:
 	# This is scene geometry only; boarding and vehicle availability are a later gameplay task.
 	var bridge := Node3D.new()
 	bridge.name = "RoyalShipStyleSeaBridge"
-	bridge.position = Vector3(48.0, 0.0, 0.0)
+	bridge.position = Vector3(48.0, 0.0, -444.0)
+	bridge.rotation.y = PI
 	bridge.add_to_group("city_world_geometry")
 	bridge.add_to_group("royal_sea_bridge")
 	add_child(bridge)
@@ -398,7 +917,7 @@ func _build_royal_sea_bridge() -> void:
 	# Vehicle approach ties the bridge directly into the Royal Beach Club's
 	# existing eastern access walk; the deck begins at the waterfront promenade.
 	# One broad, vehicle-only approach: no pedestrian approach or separated footpath.
-	_path_segment(self, "RoyalSeaBridgeVehicleApproach", Vector3(84.0, 0.12, 62.5), Vector3(48.0, 0.12, 76.0), 9.0, DARK)
+	_path_segment(self, "RoyalSeaBridgeVehicleApproach", Vector3(84.0, 0.12, -506.5), Vector3(48.0, 0.12, -520.0), 9.0, DARK)
 	var deck_length := 60.0
 	var deck_width := 12.0
 	var deck_center_z := 106.0
@@ -465,6 +984,8 @@ func _build_jet_ski_course() -> void:
 	# validation are implemented in a later gameplay stage.
 	var course := Node3D.new()
 	course.name = "RoyalJetSkiCourse"
+	course.position.z = -432.0
+	course.rotation.y = PI
 	course.add_to_group("city_world_geometry")
 	course.add_to_group("royal_jet_ski_course")
 	add_child(course)
@@ -569,6 +1090,16 @@ func _build_royal_gate_and_square() -> void:
 	# The approved GLB is the single source of truth for the royal gate visual.
 	_box(self, "RoyalSquare", Vector3(46, 0.22, 30), Vector3(0, 0.03, -42), SAND)
 	_add_static_box_collision(self, "RoyalSquareWalkable", Vector3(46, 0.22, 30), Vector3(0, 0.03, -42))
+	# Thin inlaid gold border refines the existing plaza without raising obstacles.
+	var plaza_gold := _mat(Color(0.82, 0.60, 0.27), 0.62)
+	plaza_gold.emission_enabled = true
+	plaza_gold.emission = Color(0.38, 0.19, 0.055)
+	plaza_gold.emission_energy_multiplier = 0.24
+	for side in [-1.0, 1.0]:
+		var long_inlay := _box(self, "RoyalSquareGoldPerimeter", Vector3(0.10, 0.025, 29.4), Vector3(side * 22.55, 0.155, -42.0), GOLD)
+		long_inlay.material_override = plaza_gold
+		var short_inlay := _box(self, "RoyalSquareGoldPerimeter", Vector3(45.0, 0.025, 0.10), Vector3(0.0, 0.155, -42.0 + side * 14.65), GOLD)
+		short_inlay.material_override = plaza_gold
 
 	var gate_scene := load("res://assets/models/royal_gate.glb") as PackedScene
 	assert(gate_scene != null, "Approved royal gate GLB could not be loaded.")
@@ -881,6 +1412,27 @@ func _add_tree_lod_proxy(root: Node3D, scale_factor: float) -> void:
 	crown.add_to_group("city_world_geometry")
 	proxy.add_child(crown)
 
+func _garden_lawn_material() -> ShaderMaterial:
+	# One shared, low-cost shader gives the existing lawn patches subtle grass variation.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_disabled;
+void fragment() {
+	vec2 p = UV * vec2(42.0, 42.0);
+	float blades = sin(p.x * 1.7 + sin(p.y * 0.8)) * sin(p.y * 1.25);
+	float flecks = sin(p.x * 5.1 + p.y * 2.3) * sin(p.y * 4.4 - p.x * 1.2);
+	float variation = blades * 0.035 + flecks * 0.012;
+	vec3 grass = vec3(0.105, 0.245, 0.115);
+	ALBEDO = clamp(grass + vec3(variation * 0.58, variation, variation * 0.42), vec3(0.0), vec3(1.0));
+	ROUGHNESS = 1.0;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
 func _build_royal_square_landscaping() -> void:
 	# Keep the center of the plaza open for large player gatherings.
 	for x in [-25.0, 25.0]:
@@ -889,14 +1441,19 @@ func _build_royal_square_landscaping() -> void:
 	for x in [-19.0, 19.0]:
 		_box(self, "RoyalSquarePlanter", Vector3(2.2, 0.45, 2.2), Vector3(x, 0.23, -42), SAND)
 	# Low golden edge markers frame the gathering space without blocking entrances.
+	var marker_gold := _mat(Color(0.88, 0.65, 0.30), 0.66)
+	marker_gold.emission_enabled = true
+	marker_gold.emission = Color(0.38, 0.19, 0.055)
+	marker_gold.emission_energy_multiplier = 0.22
 	for x in [-20.0, -10.0, 10.0, 20.0]:
-		_box(self, "RoyalSquareEdgeMarker", Vector3(0.35, 0.65, 0.35), Vector3(x, 0.34, -27.5), GOLD)
+		var marker := _box(self, "RoyalSquareEdgeMarker", Vector3(0.35, 0.65, 0.35), Vector3(x, 0.34, -27.5), GOLD)
+		marker.material_override = marker_gold
 
 func _build_waterfront_landscaping() -> void:
 	for x in range(-60, 61, 20):
 		# Keep the ship approach and pier centerline free of palms.
 		if x != 0:
-			_tree(self, "WaterfrontPalm", Vector3(float(x), 0, 72.0), 0.9)
+			_tree(self, "WaterfrontPalm", Vector3(float(x) * 3.0, 0, -498.0), 0.9)
 
 
 func _build_beach_handball_court() -> void:
@@ -904,7 +1461,7 @@ func _build_beach_handball_court() -> void:
 	# It is a walkable outdoor court, not an enclosed building or interaction point.
 	var beach := Node3D.new()
 	beach.name = "BeachHandballCourt"
-	beach.position = Vector3(90.0, 0.0, 130.0)
+	beach.position = Vector3(180.0, 0.0, -430.0)
 	beach.add_to_group("city_world_geometry")
 	add_child(beach)
 
@@ -955,11 +1512,148 @@ func _build_beach_handball_court() -> void:
 	beach.add_child(sign)
 
 
+
+func _add_decorative_fence_multimesh(parent: Node3D, label: String, mesh: Mesh, positions: Array[Vector3], color: Color) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = positions.size()
+	for index in range(positions.size()):
+		multi.set_instance_transform(index, Transform3D(Basis(), positions[index]))
+	var instance := MultiMeshInstance3D.new()
+	instance.name = label
+	instance.multimesh = multi
+	instance.material_override = _mat(color, 0.22)
+	instance.add_to_group("city_world_geometry")
+	parent.add_child(instance)
+
+
+func _build_decorative_fenced_pitch(pitch_name: String, title: String, at: Vector3, width: float, depth: float, turf_color: Color, sport: String) -> void:
+	var pitch := Node3D.new()
+	pitch.name = pitch_name
+	pitch.position = at
+	pitch.add_to_group("city_world_geometry")
+	add_child(pitch)
+
+	# Decorative-only court: no gameplay scripts, triggers, or collision bodies.
+	_box(pitch, "PitchTurf", Vector3(width, 0.14, depth), Vector3(0.0, -0.07, 0.0), turf_color)
+	var line_y := 0.015
+	var line_color := Color(0.94, 0.94, 0.86)
+	_box(pitch, "PitchTouchlineNorth", Vector3(width, 0.045, 0.12), Vector3(0.0, line_y, -depth * 0.5), line_color)
+	_box(pitch, "PitchTouchlineSouth", Vector3(width, 0.045, 0.12), Vector3(0.0, line_y, depth * 0.5), line_color)
+	_box(pitch, "PitchGoalLineWest", Vector3(0.12, 0.045, depth), Vector3(-width * 0.5, line_y, 0.0), line_color)
+	_box(pitch, "PitchGoalLineEast", Vector3(0.12, 0.045, depth), Vector3(width * 0.5, line_y, 0.0), line_color)
+	_box(pitch, "PitchCenterLine", Vector3(0.10, 0.045, depth), Vector3(0.0, line_y, 0.0), line_color)
+
+	if sport == "football":
+		for side in [-1.0, 1.0]:
+			var goal_x: float = side * (width * 0.5 - 0.12)
+			for post_side in [-1.0, 1.0]:
+				_box(pitch, "FootballGoalPost", Vector3(0.16, 2.1, 0.16), Vector3(goal_x, 1.05, post_side * 1.65), line_color)
+			_box(pitch, "FootballGoalCrossbar", Vector3(0.16, 0.16, 3.3), Vector3(goal_x, 2.1, 0.0), GOLD)
+	else:
+		for side in [-1.0, 1.0]:
+			var hoop_x: float = side * (width * 0.5 - 0.35)
+			_box(pitch, "BasketballBackboard", Vector3(0.18, 1.1, 1.8), Vector3(hoop_x, 3.0, 0.0), IVORY)
+			_box(pitch, "BasketballRim", Vector3(0.8, 0.10, 0.10), Vector3(hoop_x - side * 0.48, 2.55, 0.0), GOLD)
+			_box(pitch, "BasketballSupport", Vector3(0.16, 2.8, 0.16), Vector3(hoop_x + side * 0.55, 1.4, 0.0), DARK)
+
+	# Realistic-looking metal mesh represented by batched thin bars for mobile rendering.
+	var vertical_positions: Array[Vector3] = []
+	var x_steps := int(ceil(width / 1.5))
+	var z_steps := int(ceil(depth / 1.5))
+	for index in range(x_steps + 1):
+		var x := -width * 0.5 + width * float(index) / float(x_steps)
+		vertical_positions.append(Vector3(x, 1.25, -depth * 0.5))
+		vertical_positions.append(Vector3(x, 1.25, depth * 0.5))
+	for index in range(1, z_steps):
+		var z := -depth * 0.5 + depth * float(index) / float(z_steps)
+		vertical_positions.append(Vector3(-width * 0.5, 1.25, z))
+		vertical_positions.append(Vector3(width * 0.5, 1.25, z))
+	var vertical_mesh := BoxMesh.new()
+	vertical_mesh.size = Vector3(0.045, 2.5, 0.045)
+	_add_decorative_fence_multimesh(pitch, "NetFenceVerticalWires", vertical_mesh, vertical_positions, Color(0.35, 0.41, 0.42))
+
+	var horizontal_x_positions: Array[Vector3] = []
+	var horizontal_z_positions: Array[Vector3] = []
+	for rail_y in [0.5, 1.0, 1.5, 2.0, 2.48]:
+		for side in [-1.0, 1.0]:
+			horizontal_x_positions.append(Vector3(0.0, rail_y, side * depth * 0.5))
+			horizontal_z_positions.append(Vector3(side * width * 0.5, rail_y, 0.0))
+	var horizontal_x_mesh := BoxMesh.new()
+	horizontal_x_mesh.size = Vector3(width, 0.045, 0.045)
+	_add_decorative_fence_multimesh(pitch, "NetFenceLongRails", horizontal_x_mesh, horizontal_x_positions, Color(0.35, 0.41, 0.42))
+	var horizontal_z_mesh := BoxMesh.new()
+	horizontal_z_mesh.size = Vector3(0.045, 0.045, depth)
+	_add_decorative_fence_multimesh(pitch, "NetFenceEndRails", horizontal_z_mesh, horizontal_z_positions, Color(0.35, 0.41, 0.42))
+
+	# Four heavier corner posts and a small identification sign finish the fenced enclosure.
+	for side_x in [-1.0, 1.0]:
+		for side_z in [-1.0, 1.0]:
+			_box(pitch, "FenceCornerPost", Vector3(0.14, 2.65, 0.14), Vector3(side_x * width * 0.5, 1.325, side_z * depth * 0.5), DARK)
+	var sign := Label3D.new()
+	sign.name = "DecorativePitchSign"
+	sign.text = title
+	sign.position = Vector3(0.0, 3.1, -depth * 0.5 - 0.8)
+	sign.font_size = 24
+	sign.pixel_size = 0.009
+	sign.modulate = Color(1.0, 0.88, 0.65)
+	sign.outline_size = 4
+	pitch.add_child(sign)
+
+
+func _build_decorative_fenced_pitches() -> void:
+	# Independent sports pocket in the vacant western block between the perimeter loop and west building row.
+	# Both courts remain together, clear of the royal bank, existing buildings, and the main cross streets.
+	_build_decorative_fenced_pitch("DecorativeFootballPitch", "FOOTBALL", Vector3(-160.0, 0.0, -125.0), 26.0, 16.0, Color(0.16, 0.38, 0.23), "football")
+	_build_decorative_fenced_pitch("DecorativeBasketballCourt", "BASKETBALL", Vector3(-160.0, 0.0, -92.0), 22.0, 14.0, Color(0.20, 0.32, 0.39), "basketball")
+
+
+func _build_royal_ship_boarding_bridge() -> void:
+	# Independent ivory-and-gold copy of the waterfront bridge, positioned west
+	# of the jet-ski slalom so the ship has its own clear approach.
+	var bridge := Node3D.new()
+	bridge.name = "RoyalCivilizationsShipBoardingBridge"
+	bridge.position = Vector3(-45.0, 0.0, -441.0)
+	bridge.rotation.y = PI
+	bridge.add_to_group("city_world_geometry")
+	bridge.add_to_group("royal_ship_boarding_bridge")
+	add_child(bridge)
+
+	var deck_width := 12.0
+	var deck_length := 120.0
+	var deck_center_z := 139.0
+	_path_segment(self, "ShipBridgeShoreApproach", Vector3(-45.0, 0.12, -517.0), Vector3(-45.0, 0.12, -520.0), 9.0, DARK)
+	_box(bridge, "ShipBridgeFoundation", Vector3(deck_width + 0.8, 0.55, deck_length + 1.0), Vector3(0.0, -0.30, deck_center_z), DARK)
+	_box(bridge, "ShipBridgeDeck", Vector3(deck_width, 0.32, deck_length), Vector3(0.0, 0.08, deck_center_z), IVORY)
+	_box(bridge, "ShipBridgeGoldCenterLine", Vector3(0.16, 0.035, deck_length - 1.0), Vector3(0.0, 0.255, deck_center_z), GOLD)
+	for side in [-1.0, 1.0]:
+		_box(bridge, "ShipBridgeOuterRailBase", Vector3(0.32, 0.38, deck_length), Vector3(side * 5.82, 0.40, deck_center_z), GOLD)
+		_box(bridge, "ShipBridgeTopHandrail", Vector3(0.22, 0.22, deck_length), Vector3(side * 5.82, 1.65, deck_center_z), GOLD)
+		for post_index in range(31):
+			var post_z := 80.0 + float(post_index) * 3.95
+			_box(bridge, "ShipBridgeSafetyPost", Vector3(0.22, 1.35, 0.22), Vector3(side * 5.82, 0.92, post_z), IVORY)
+			_box(bridge, "ShipBridgePostCap", Vector3(0.42, 0.12, 0.42), Vector3(side * 5.82, 1.66, post_z), GOLD)
+		for lamp_z in [88.0, 112.0, 136.0, 160.0, 184.0]:
+			_box(bridge, "ShipBridgeWarmGuideLight", Vector3(0.22, 0.18, 0.22), Vector3(side * 5.45, 0.42, lamp_z), GOLD)
+
+	_add_static_box_collision(bridge, "ShipBridgeDeckCollision", Vector3(deck_width, 0.48, deck_length), Vector3(0.0, 0.0, deck_center_z))
+	_box(bridge, "ShipBridgeArrivalPlatform", Vector3(18.0, 0.38, 14.0), Vector3(0.0, 0.08, 199.0), IVORY)
+	_add_static_box_collision(bridge, "ShipBridgeArrivalPlatformCollision", Vector3(18.0, 0.48, 14.0), Vector3(0.0, 0.0, 199.0))
+	_box(bridge, "ShipGangwayToVessel", Vector3(7.0, 0.28, 8.0), Vector3(0.0, 0.18, 210.0), SAND)
+	_add_static_box_collision(bridge, "ShipGangwayCollision", Vector3(7.0, 0.42, 8.0), Vector3(0.0, 0.12, 210.0))
+	for side in [-1.0, 1.0]:
+		for post_z in [194.0, 199.0, 204.0]:
+			_box(bridge, "ShipBridgePlatformPost", Vector3(0.28, 1.05, 0.28), Vector3(side * 8.2, 0.55, post_z), IVORY)
+			_box(bridge, "ShipBridgePlatformGoldCap", Vector3(0.42, 0.12, 0.42), Vector3(side * 8.2, 1.10, post_z), GOLD)
+
+
 func _build_royal_ship() -> void:
-	# A single stationary royal ship carries five civilization-themed deck banners.
+	# The ship is set apart from the race gates; its bow faces east.
 	var ship := Node3D.new()
 	ship.name = "RoyalCivilizationsShip"
-	ship.position = Vector3(0, 0, 85)
+	ship.position = Vector3(-45.0, 0.0, -657.0)
+	ship.rotation.y = PI * 0.5
 	add_child(ship)
 	_box(ship, "RoyalShipHull", Vector3(4.8, 1.8, 17.0), Vector3(0, 1.0, 0), Color(0.16, 0.20, 0.23))
 	_box(ship, "RoyalShipGoldTrim", Vector3(5.0, 0.22, 16.0), Vector3(0, 1.92, 0), GOLD)
@@ -992,13 +1686,6 @@ func _build_royal_ship() -> void:
 		flag.position = Vector3(0.62, 7.65, -5.0 + float(i) * 2.5)
 		flag.material_override = _mat(flag_colors[i])
 		ship.add_child(flag)
-	# A side pier connects the waterfront promenade to the ship without blocking the quay.
-	_box(self, "RoyalShipPier", Vector3(8.0, 0.28, 14.0), Vector3(-6.0, 0.02, 84.0), SAND)
-	_add_static_box_collision(ship, "RoyalShipPierWalkable", Vector3(8.0, 0.28, 14.0), Vector3(-6.0, 0.02, -1.0))
-	for x in [-10.0, -2.0]:
-		for z in [79.0, 84.0, 89.0]:
-			_box(self, "RoyalShipPierPost", Vector3(0.35, 1.1, 0.35), Vector3(x, 0.5, z), GOLD)
-
 
 func _add_building_collision_shell(root: Node3D, footprint: Vector2, height: float, door_width: float) -> void:
 	# Physical walls mirror the visible facade while leaving a real doorway opening.
@@ -1014,7 +1701,10 @@ func _add_building_collision_shell(root: Node3D, footprint: Vector2, height: flo
 	var opening_width := clampf(door_width, 1.5, maxf(1.5, footprint.x - 0.8))
 	var side_width := maxf(0.25, (footprint.x - opening_width) * 0.5)
 
-	_add_collision_box(body, "BackWall", Vector3(footprint.x, wall_height, wall_depth), Vector3(0.0, wall_height * 0.5, -half_depth))
+	_add_collision_box(body, "BackLeftWall", Vector3(side_width, wall_height, wall_depth), Vector3(-(opening_width + side_width) * 0.5, wall_height * 0.5, -half_depth))
+	_add_collision_box(body, "BackRightWall", Vector3(side_width, wall_height, wall_depth), Vector3((opening_width + side_width) * 0.5, wall_height * 0.5, -half_depth))
+	var back_lintel_height := maxf(0.2, wall_height - 2.8)
+	_add_collision_box(body, "BackDoorLintel", Vector3(opening_width, back_lintel_height, wall_depth), Vector3(0.0, 2.8 + back_lintel_height * 0.5, -half_depth))
 	_add_collision_box(body, "LeftWall", Vector3(wall_depth, wall_height, footprint.y), Vector3(-half_width, wall_height * 0.5, 0.0))
 	_add_collision_box(body, "RightWall", Vector3(wall_depth, wall_height, footprint.y), Vector3(half_width, wall_height * 0.5, 0.0))
 	_add_collision_box(body, "FrontLeftWall", Vector3(side_width, wall_height, wall_depth), Vector3(-(opening_width + side_width) * 0.5, wall_height * 0.5, half_depth))
@@ -1046,76 +1736,77 @@ func _add_static_box_collision(parent: Node3D, label: String, size: Vector3, at:
 
 func _build_access_roads_and_parking() -> void:
 	# A short connector links the royal square to the internal street grid.
-	_box(self, "RoyalSquareSouthConnector", Vector3(5.0, 0.08, 12.0), Vector3(0, 0.01, -21.0), DARK)
+	_box(self, "RoyalSquareSouthConnector", Vector3(8.0, 0.08, 12.0), Vector3(0, 0.01, -21.0), DARK)
 	# Small parking courts sit beside the service edge, outside building footprints and the main carriageways.
 	for side in [-1.0, 1.0]:
 		# Keep each court in the narrow clear strip between the outer service buildings and perimeter road.
 		# The 10 m width ends at the road edge and starts beyond the 81.5 m building footprint.
-		var parking_z := -35.0 if side < 0.0 else 34.0
-		var parking := _box(self, "ServiceParkingCourt", Vector3(10.0, 0.06, 18.0), Vector3(side * 87.0, 0.015, parking_z), Color(0.20, 0.22, 0.23))
+		var parking_z := -52.5 if side < 0.0 else 51.0
+		var parking := _box(self, "ServiceParkingCourt", Vector3(10.0, 0.06, 18.0), Vector3(side * 180.0, 0.015, parking_z), Color(0.20, 0.22, 0.23))
 		for slot in range(3):
 			_box(parking, "ParkingBayLine", Vector3(0.12, 0.025, 4.8), Vector3(-3.6 + float(slot) * 3.6, 0.06, 0), IVORY)
 	# Dedicated access spurs connect the perimeter roads to service destinations.
 	# Fuel station: the west spur opens directly into the outdoor forecourt.
-	_path_segment(self, "FuelStationAccessSpur", Vector3(-95.0, 0.12, 38.0), Vector3(-85.5, 0.12, 38.0), 4.2, DARK)
+	# The station-side endpoint meets the forecourt edge; main.gd merges the outer end into R2.
+	_path_segment(self, "FuelStationAccessSpur", Vector3(-156.00, 0.12, 57.00), Vector3(-190.00, 0.12, 57.00),  8.0, DARK)
 	# Move the west parking court away from the fuel forecourt; preserve the east parking court.
 	# Desert lodge and adventure district pedestrian access.
-	_path_segment(self, "WestAdventureAccess_01", Vector3(-95.0, 0.12, 58.0), Vector3(-84.0, 0.12, 58.0), 3.6, SAND)
-	_path_segment(self, "WestAdventureAccess_02", Vector3(-84.0, 0.12, 58.0), Vector3(-84.0, 0.12, 75.0), 3.6, SAND)
-	_path_segment(self, "AdventureCenterEntranceWalk", Vector3(-84.0, 0.12, 62.5), Vector3(-75.0, 0.12, 62.6), 3.0, SAND)
-	_path_segment(self, "DesertLodgeEntranceWalk", Vector3(-84.0, 0.12, 75.0), Vector3(-75.0, 0.12, 80.7), 3.0, SAND)
+	_path_segment(self, "WestAdventureAccess_01", Vector3(-190.00, 0.12, 87.00), Vector3(-168.00, 0.12, 87.00),  8.0, SAND)
+	_path_segment(self, "WestAdventureAccess_02", Vector3(-168.00, 0.12, 87.00), Vector3(-168.00, 0.12, 112.50),  8.0, SAND)
+	_path_segment(self, "AdventureCenterEntranceWalk", Vector3(-168.00, 0.12, 93.75), Vector3(-150.00, 0.12, 93.90),  8.0, SAND)
+	_path_segment(self, "DesertLodgeEntranceWalk", Vector3(-168.00, 0.12, 112.50), Vector3(-150.00, 0.12, 121.05),  8.0, SAND)
 	# The former yacht-club building is now the Royal Beach Club; no marina terminal remains.
-	_path_segment(self, "RoyalBeachClubEntranceWalk", Vector3(84.0, 0.12, 62.0), Vector3(75.0, 0.12, 62.6), 3.0, SAND)
+	_path_segment(self, "RoyalBeachClubEntranceWalk", Vector3(168.00, 0.12, 93.00), Vector3(150.00, 0.12, 93.90),  8.0, SAND)
 	# Beach handball access stays on dry land east of the expanded open sea.
-	_path_segment(self, "BeachHandballPromenadeConnector", Vector3(72.0, 0.12, 76.0), Vector3(72.0, 0.12, 106.0), 3.6, SAND)
-	_path_segment(self, "BeachHandballApronEntry", Vector3(72.0, 0.12, 106.0), Vector3(90.0, 0.12, 112.0), 3.6, SAND)
+	_path_segment(self, "BeachHandballPromenadeConnector", Vector3(144.00, 0.12, 114.00), Vector3(144.00, 0.12, 159.00),  8.0, SAND)
+	_path_segment(self, "BeachHandballApronEntry", Vector3(144.00, 0.12, 159.00), Vector3(180.00, 0.12, 168.00),  8.0, SAND)
 	# Temple approach branches from the mountain trail without moving the temple or summit.
-	_path_segment(self, "MountainTempleEntranceWalk", Vector3(83.0, 0.12, 68.0), Vector3(75.0, 0.12, 80.7), 3.2, SAND)
+	_path_segment(self, "MountainTempleEntranceWalk", Vector3(166.00, 0.12, 102.00), Vector3(150.00, 0.12, 121.05),  8.0, SAND)
 	# Short, collision-backed approaches connect visible entrances to the nearest public walk.
 	var entrance_walks := [
-		["RoyalPalaceEntranceWalk", Vector3(0.0, 0.12, -69.8), Vector3(0.0, 0.12, -58.5)],
-		["RoyalBankEntranceWalk", Vector3(42.0, 0.12, -54.1), Vector3(42.0, 0.12, -50.0)],
-		["SupermarketEntranceWalk", Vector3(-30.0, 0.12, -23.6), Vector3(-30.0, 0.12, -20.0)],
-		["MarketEntranceWalk", Vector3(0.0, 0.12, 6.4), Vector3(0.0, 0.12, 10.0)],
-		["EmploymentEntranceWalk", Vector3(30.0, 0.12, -23.6), Vector3(30.0, 0.12, -20.0)],
-		["RestaurantEntranceWalk", Vector3(60.0, 0.12, -23.6), Vector3(60.0, 0.12, -20.0)],
-		["CafeEntranceWalk", Vector3(-60.0, 0.12, 6.4), Vector3(-60.0, 0.12, 10.0)],
-		["CommercialServicesEntranceWalk", Vector3(60.0, 0.12, 6.4), Vector3(60.0, 0.12, 10.0)],
-		["ApartmentOneEntranceWalk", Vector3(-60.0, 0.12, 37.4), Vector3(-60.0, 0.12, 40.0)],
-		["ApartmentTwoEntranceWalk", Vector3(-30.0, 0.12, 37.4), Vector3(-30.0, 0.12, 40.0)],
-		["ApartmentThreeEntranceWalk", Vector3(0.0, 0.12, 37.4), Vector3(0.0, 0.12, 40.0)],
-		["ApartmentFourEntranceWalk", Vector3(30.0, 0.12, 37.4), Vector3(30.0, 0.12, 40.0)],
-		["CinemaEntranceWalk", Vector3(0.0, 0.12, -143.6), Vector3(0.0, 0.12, -138.0)],
-		["TheaterEntranceWalk", Vector3(-35.0, 0.12, -113.1), Vector3(-35.0, 0.12, -108.0)],
-		["StadiumEntranceWalk", Vector3(0.0, 0.12, -113.1), Vector3(0.0, 0.12, -108.0)],
-		["SportsClubEntranceWalk", Vector3(35.0, 0.12, -113.1), Vector3(35.0, 0.12, -108.0)],
-		["WaterCityEntranceWalk", Vector3(-35.0, 0.12, -143.1), Vector3(-35.0, 0.12, -138.0)],
-		["DailyArcadeEntranceWalk", Vector3(35.0, 0.12, -143.1), Vector3(35.0, 0.12, -138.0)]
+		["RoyalPalaceEntranceWalk", Vector3(0.00, 0.12, -104.70), Vector3(0.00, 0.12, -87.75)],
+		["RoyalBankEntranceWalk", Vector3(84.00, 0.12, -81.15), Vector3(84.00, 0.12, -75.00)],
+		["SupermarketEntranceWalk", Vector3(-55.00, 0.12, -28.50), Vector3(-55.00, 0.12, -23.00)],
+		["MarketEntranceWalk", Vector3(0.00, 0.12, 11.50), Vector3(0.00, 0.12, 17.00)],
+		["EmploymentEntranceWalk", Vector3(55.00, 0.12, -28.50), Vector3(55.00, 0.12, -23.00)],
+		["RestaurantEntranceWalk", Vector3(120.00, 0.12, -35.40), Vector3(120.00, 0.12, -30.00)],
+		["CafeEntranceWalk", Vector3(-112.00, 0.12, 11.50), Vector3(-112.00, 0.12, 17.00)],
+		["CommercialServicesEntranceWalk", Vector3(112.00, 0.12, 41.50), Vector3(112.00, 0.12, 47.00)],
+		["ApartmentOneEntranceWalk", Vector3(-112.00, 0.12, 64.50), Vector3(-112.00, 0.12, 70.00)],
+		["ApartmentTwoEntranceWalk", Vector3(-85.00, 0.12, 44.50), Vector3(-85.00, 0.12, 50.00)],
+		["ApartmentThreeEntranceWalk", Vector3(0.00, 0.12, 97.50), Vector3(0.00, 0.12, 103.00)],
+		["ApartmentFourEntranceWalk", Vector3(85.00, 0.12, 44.50), Vector3(85.00, 0.12, 50.00)],
+		["CinemaEntranceWalk", Vector3(0.00, 0.12, -215.40), Vector3(0.00, 0.12, -207.00)],
+		["TheaterEntranceWalk", Vector3(-70.00, 0.12, -169.65), Vector3(-70.00, 0.12, -162.00)],
+		["StadiumEntranceWalk", Vector3(0.00, 0.12, -169.65), Vector3(0.00, 0.12, -162.00)],
+		["SportsClubEntranceWalk", Vector3(70.00, 0.12, -169.65), Vector3(70.00, 0.12, -162.00)],
+		["WaterCityEntranceWalk", Vector3(-70.00, 0.12, -214.65), Vector3(-70.00, 0.12, -207.00)],
+		["DailyArcadeEntranceWalk", Vector3(70.00, 0.12, -214.65), Vector3(70.00, 0.12, -207.00)]
 	]
 	for walk in entrance_walks:
-		_path_segment(self, str(walk[0]), walk[1], walk[2], 2.6, SAND)
+		_path_segment(self, str(walk[0]), walk[1], walk[2], 8.0, SAND)
 	# Shared northern access spine connects both relocated building rows to the north perimeter road.
-	_path_segment(self, "NorthDistrictAccess_RowSouth", Vector3(-52.0, 0.12, -105.0), Vector3(52.0, 0.12, -105.0), 3.6, SAND)
-	_path_segment(self, "NorthDistrictAccess_RowNorth", Vector3(-52.0, 0.12, -135.0), Vector3(52.0, 0.12, -135.0), 3.6, SAND)
-	_path_segment(self, "NorthDistrictAccess_Spine", Vector3(0.0, 0.12, -135.0), Vector3(0.0, 0.12, -98.0), 3.6, SAND)
-	_path_segment(self, "PoliceServiceAccess", Vector3(-95.0, 0.12, -5.0), Vector3(-84.0, 0.12, -5.0), 3.2, SAND)
-	_path_segment(self, "PoliceEntranceTurn", Vector3(-84.0, 0.12, -5.0), Vector3(-84.0, 0.12, 0.9), 3.2, SAND)
-	_path_segment(self, "PoliceFrontWalk", Vector3(-84.0, 0.12, 0.9), Vector3(-75.0, 0.12, 0.9), 3.2, SAND)
-	_path_segment(self, "CourthouseServiceAccess", Vector3(95.0, 0.12, -5.0), Vector3(84.0, 0.12, -5.0), 3.2, SAND)
-	_path_segment(self, "CourthouseEntranceTurn", Vector3(84.0, 0.12, -5.0), Vector3(84.0, 0.12, 0.9), 3.2, SAND)
-	_path_segment(self, "CourthouseFrontWalk", Vector3(84.0, 0.12, 0.9), Vector3(75.0, 0.12, 0.9), 3.2, SAND)
-	_path_segment(self, "FireServiceAccess", Vector3(-95.0, 0.12, 15.0), Vector3(-84.0, 0.12, 15.0), 3.2, SAND)
-	_path_segment(self, "FireEntranceTurn", Vector3(-84.0, 0.12, 15.0), Vector3(-84.0, 0.12, 20.9), 3.2, SAND)
-	_path_segment(self, "FireFrontWalk", Vector3(-84.0, 0.12, 20.9), Vector3(-75.0, 0.12, 20.9), 3.2, SAND)
-	_path_segment(self, "TrainServiceAccess", Vector3(95.0, 0.12, 15.0), Vector3(84.0, 0.12, 15.0), 3.2, SAND)
-	_path_segment(self, "TrainEntranceTurn", Vector3(84.0, 0.12, 15.0), Vector3(84.0, 0.12, 20.9), 3.2, SAND)
-	_path_segment(self, "TrainFrontWalk", Vector3(84.0, 0.12, 20.9), Vector3(75.0, 0.12, 20.9), 3.2, SAND)
+	_path_segment(self, "NorthDistrictAccess_RowSouth", Vector3(-104.00, 0.12, -157.50), Vector3(104.00, 0.12, -157.50),  8.0, SAND)
+	_path_segment(self, "NorthDistrictAccess_RowNorth", Vector3(-104.00, 0.12, -202.50), Vector3(104.00, 0.12, -202.50),  8.0, SAND)
+	_path_segment(self, "NorthDistrictAccess_Spine", Vector3(0.00, 0.12, -202.50), Vector3(0.00, 0.12, -147.00),  8.0, SAND)
+	_path_segment(self, "PoliceServiceAccess", Vector3(-190.00, 0.12, -7.50), Vector3(-168.00, 0.12, -7.50),  8.0, SAND)
+	_path_segment(self, "PoliceEntranceTurn", Vector3(-168.00, 0.12, -7.50), Vector3(-168.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "PoliceFrontWalk", Vector3(-168.00, 0.12, 1.35), Vector3(-150.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "CourthouseServiceAccess", Vector3(190.00, 0.12, -7.50), Vector3(168.00, 0.12, -7.50),  8.0, SAND)
+	_path_segment(self, "CourthouseEntranceTurn", Vector3(168.00, 0.12, -7.50), Vector3(168.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "CourthouseFrontWalk", Vector3(168.00, 0.12, 1.35), Vector3(150.00, 0.12, 1.35),  8.0, SAND)
+	_path_segment(self, "FireServiceAccess", Vector3(-190.00, 0.12, 22.50), Vector3(-168.00, 0.12, 22.50),  8.0, SAND)
+	_path_segment(self, "FireEntranceTurn", Vector3(-168.00, 0.12, 22.50), Vector3(-168.00, 0.12, 31.35),  8.0, SAND)
+	_path_segment(self, "FireFrontWalk", Vector3(-168.00, 0.12, 31.35), Vector3(-150.00, 0.12, 31.35),  8.0, SAND)
+	_path_segment(self, "TrainServiceAccess", Vector3(190.00, 0.12, 22.50), Vector3(168.00, 0.12, 22.50),  8.0, SAND)
+	_path_segment(self, "TrainEntranceTurn", Vector3(168.00, 0.12, 22.50), Vector3(168.00, 0.12, 31.35),  8.0, SAND)
+	_path_segment(self, "TrainFrontWalk", Vector3(168.00, 0.12, 31.35), Vector3(150.00, 0.12, 31.35),  8.0, SAND)
 	# Green buffers line the outer edges while keeping sidewalks, parking courts, and entrances clear.
 	for side in [-1.0, 1.0]:
 		for z in [-65.0, -35.0, -5.0, 55.0]:
 			if side < 0.0 and z == -35.0:
 				continue
-			_tree(self, "OuterBoulevardPalm", Vector3(side * 87.0, 0, z), 0.85)
+			_tree(self, "OuterBoulevardPalm", Vector3(side * 174.0, 0, z), 0.85)
 
 
 func _build_public_gardens() -> void:
@@ -1125,7 +1816,8 @@ func _build_public_gardens() -> void:
 		garden.name = "PublicGarden_WestEast_%s" % str(side)
 		garden.position = Vector3(side * 45.0, 0, 0)
 		add_child(garden)
-		_box(garden, "GardenLawn", Vector3(13.0, 0.12, 12.0), Vector3(0, 0.06, 0), Color(0.20, 0.38, 0.22))
+		var lawn := _box(garden, "GardenLawn", Vector3(13.0, 0.12, 12.0), Vector3(0, 0.06, 0), Color(0.20, 0.38, 0.22))
+		lawn.material_override = _garden_lawn_material()
 		_box(garden, "GardenPath", Vector3(2.0, 0.08, 11.0), Vector3(0, 0.14, 0), SAND)
 		for z in [-4.0, 4.0]:
 			_tree(garden, "GardenPalm", Vector3(-4.5, 0, z), 0.72)
@@ -1159,7 +1851,8 @@ func _build_pedestrian_green_pockets() -> void:
 		pocket.name = "PedestrianGreenPocket_%02d" % (index + 1)
 		pocket.position = Vector3(centre.x, 0.0, centre.y)
 		add_child(pocket)
-		_box(pocket, "PocketLawn", Vector3(10.0, 0.12, 10.0), Vector3(0.0, 0.06, 0.0), Color(0.20, 0.38, 0.22))
+		var lawn := _box(pocket, "PocketLawn", Vector3(10.0, 0.12, 10.0), Vector3(0.0, 0.06, 0.0), Color(0.20, 0.38, 0.22))
+		lawn.material_override = _garden_lawn_material()
 		# A central stone walk remains clear between the seating and palm planters.
 		_box(pocket, "PocketWalkway", Vector3(2.0, 0.08, 9.8), Vector3(0.0, 0.15, 0.0), SAND)
 		_add_static_box_collision(pocket, "PocketWalkwayCollision", Vector3(2.0, 0.22, 9.8), Vector3(0.0, 0.10, 0.0))
@@ -1183,8 +1876,46 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	var segment_size := Vector3(width, 0.12, delta.length())
 	var segment_position := (start + finish) * 0.5
 	var segment := _box(parent, label, segment_size, segment_position, color)
+	segment.add_to_group("city_access_road_segments")
+	segment.set_meta("access_road_id", label)
+	segment.set_meta("access_road_width_m", width)
+	segment.set_meta("access_road_start", start)
+	segment.set_meta("access_road_finish", finish)
 	var segment_rotation := atan2(delta.x, delta.z)
 	segment.rotation.y = segment_rotation
+	# Local +X rotated by this yaw is the corridor's true side axis. Apply it
+	# to the child positions too, so angled corridors keep their curbs aligned.
+	var side_axis := Vector3(cos(segment_rotation), 0.0, -sin(segment_rotation))
+	# Wide corridors keep a dark, textured vehicle lane in the centre and
+	# two warm interlock pedestrian strips at the sides. All finishes stay
+	# strictly inside the original corridor width.
+	if width >= 6.0:
+		if color == DARK:
+			segment.material_override = _asphalt_material()
+		for side in [-1.0, 1.0]:
+			var paving := MeshInstance3D.new()
+			paving.name = label + ("_WestInterlockWalk" if side < 0.0 else "_EastInterlockWalk")
+			var paving_mesh := BoxMesh.new()
+			paving_mesh.size = Vector3(1.72, 0.025, maxf(0.1, delta.length() - 0.12))
+			paving.mesh = paving_mesh
+			paving.position = segment_position + side_axis * (side * (width * 0.5 - 1.0)) + Vector3(0.0, 0.1675, 0.0)
+			paving.rotation.y = segment_rotation
+			paving.material_override = _interlock_material()
+			paving.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			paving.add_to_group("city_world_geometry")
+			parent.add_child(paving)
+			var sidewalk_line := MeshInstance3D.new()
+			sidewalk_line.name = label + ("_SidewalkInnerLine_R" if side > 0.0 else "_SidewalkInnerLine_L")
+			var line_mesh := BoxMesh.new()
+			line_mesh.size = Vector3(0.10, 0.035, maxf(0.1, delta.length() - 0.24))
+			sidewalk_line.mesh = line_mesh
+			sidewalk_line.position = segment_position + side_axis * (side * 2.0) + Vector3(0.0, 0.22, 0.0)
+			sidewalk_line.rotation.y = segment_rotation
+			# Restrained champagne-gold seam visually separates pedestrian paving from the vehicle lane.
+			sidewalk_line.material_override = _mat(Color(0.82, 0.68, 0.42), 0.38)
+			sidewalk_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sidewalk_line.add_to_group("city_world_geometry")
+			parent.add_child(sidewalk_line)
 	# Every access path is physically walkable, not only a visible strip.
 	var body := StaticBody3D.new()
 	body.name = label + "WalkCollision"
@@ -1193,16 +1924,125 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	body.add_to_group("city_world_geometry")
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(width, 0.22, delta.length())
+	shape.size = Vector3(width, 0.12, delta.length())
 	collision.shape = shape
 	body.add_child(collision)
 	parent.add_child(body)
+
+
+func _clip_curb_interval(interval: Vector2, origin: Vector3, axis: Vector3, center: Vector3, basis: Vector3, half_extent: float) -> Vector2:
+	var projection_origin := (origin - center).dot(basis)
+	var projection_rate := axis.dot(basis)
+	if absf(projection_rate) < 0.00001:
+		return interval if absf(projection_origin) <= half_extent else Vector2(1.0, 0.0)
+	var bound_a := (-half_extent - projection_origin) / projection_rate
+	var bound_b := (half_extent - projection_origin) / projection_rate
+	var clipped_start := maxf(interval.x, minf(bound_a, bound_b))
+	var clipped_end := minf(interval.y, maxf(bound_a, bound_b))
+	if clipped_start > clipped_end:
+		return Vector2(1.0, 0.0)
+	return Vector2(clipped_start, clipped_end)
+
+
+func _finalize_access_road_curbs() -> void:
+	# Build curb runs only after every road exists, so T-junctions and crossings
+	# can open the full curb and collision together instead of sealing side roads.
+	var roads: Array[Node3D] = []
+	for node in get_tree().get_nodes_in_group("city_access_road_segments"):
+		if node is Node3D and node.get_parent() == self and float(node.get_meta("access_road_width_m", 0.0)) >= 6.0:
+			roads.append(node as Node3D)
+	var curb_material := _mat(Color(0.68, 0.62, 0.52), 0.08)
+	for road in roads:
+		var start: Vector3 = road.get_meta("access_road_start")
+		var finish: Vector3 = road.get_meta("access_road_finish")
+		var delta := finish - start
+		var road_length := delta.length()
+		if road_length <= 0.2:
+			continue
+		var direction := delta / road_length
+		var side_axis := Vector3(direction.z, 0.0, -direction.x)
+		var width := float(road.get_meta("access_road_width_m"))
+		var yaw := atan2(delta.x, delta.z)
+		for side_value in [-1.0, 1.0]:
+			var side := float(side_value)
+			var curb_offset := side * (width * 0.5 - 0.09)
+			var curb_origin := start + side_axis * curb_offset
+			var cuts: Array[Vector2] = []
+			for other in roads:
+				if other == road:
+					continue
+				var other_start: Vector3 = other.get_meta("access_road_start")
+				var other_finish: Vector3 = other.get_meta("access_road_finish")
+				var other_delta := other_finish - other_start
+				var other_length := other_delta.length()
+				if other_length <= 0.2:
+					continue
+				var other_direction := other_delta / other_length
+				var other_side := Vector3(other_direction.z, 0.0, -other_direction.x)
+				var other_center := (other_start + other_finish) * 0.5
+				var interval := Vector2(0.06, road_length - 0.06)
+				interval = _clip_curb_interval(interval, curb_origin, direction, other_center, other_direction, other_length * 0.5)
+				if interval.x <= interval.y:
+					interval = _clip_curb_interval(interval, curb_origin, direction, other_center, other_side, float(other.get_meta("access_road_width_m")) * 0.5)
+				if interval.x <= interval.y:
+					# A small stone-free margin keeps the opening visibly clear at both ends.
+					interval.x = maxf(0.06, interval.x - 0.12)
+					interval.y = minf(road_length - 0.06, interval.y + 0.12)
+					if interval.x < interval.y:
+						cuts.append(interval)
+			var cursor := 0.06
+			var piece_index := 0
+			while not cuts.is_empty():
+				var earliest_index := 0
+				for cut_index in range(1, cuts.size()):
+					if cuts[cut_index].x < cuts[earliest_index].x:
+						earliest_index = cut_index
+				var cut := cuts[earliest_index]
+				cuts.remove_at(earliest_index)
+				if cut.y <= cursor:
+					continue
+				if cut.x > cursor + 0.02:
+					_add_access_road_curb_piece(road, side, piece_index, cursor, cut.x, start, direction, side_axis, curb_offset, yaw, curb_material)
+					piece_index += 1
+				cursor = maxf(cursor, cut.y)
+			if cursor < road_length - 0.06:
+				_add_access_road_curb_piece(road, side, piece_index, cursor, road_length - 0.06, start, direction, side_axis, curb_offset, yaw, curb_material)
+
+
+func _add_access_road_curb_piece(road: Node3D, side: float, piece_index: int, from_distance: float, to_distance: float, start: Vector3, direction: Vector3, side_axis: Vector3, curb_offset: float, yaw: float, material: Material) -> void:
+	var piece_length := to_distance - from_distance
+	if piece_length <= 0.02:
+		return
+	var side_name := "R" if side > 0.0 else "L"
+	var piece_name := str(road.get_meta("access_road_id")) + "_Curb_" + side_name + "_" + str(piece_index)
+	var piece := MeshInstance3D.new()
+	piece.name = piece_name
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.18, 0.18, piece_length)
+	piece.mesh = mesh
+	piece.position = start + direction * ((from_distance + to_distance) * 0.5) + side_axis * curb_offset + Vector3(0.0, 0.16, 0.0)
+	piece.rotation.y = yaw
+	piece.material_override = material
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.add_to_group("city_world_geometry")
+	add_child(piece)
+	var body := StaticBody3D.new()
+	body.name = piece_name + "Collision"
+	body.position = piece.position
+	body.rotation.y = yaw
+	body.add_to_group("city_world_geometry")
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = mesh.size
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
 
 func _build_mountain_route() -> void:
 	# The mountain zone is placed at the far eastern edge, beyond the service-building row.
 	var mountain := Node3D.new()
 	mountain.name = "KingsMountainRoute"
-	mountain.position = Vector3(98, 0, 40)
+	mountain.position = Vector3(130, 0, 390)
 	add_child(mountain)
 	var lower := MeshInstance3D.new()
 	lower.name = "MountainLowerSlope"
@@ -1609,12 +2449,20 @@ func _build_mountain_animal_mesh(animal: Node3D, kind: String, coat: Color) -> v
 func _build_city_lighting_and_wayfinding() -> void:
 	# Low-cost decorative lamp posts mark the main pedestrian routes and plaza edges.
 	var lamp_points := [
-		Vector3(-24, 0, -42), Vector3(24, 0, -42),
-		Vector3(-45, 0, -18), Vector3(45, 0, -18),
-		Vector3(-45, 0, 18), Vector3(45, 0, 18),
-		Vector3(-45, 0, 48), Vector3(45, 0, 48),
-		Vector3(-80, 0, 34), Vector3(80, 0, 34)
+		Vector3(-48.00, 0, -63.00), Vector3(48.00, 0, -63.00),
+		Vector3(-90.00, 0, -27.00), Vector3(90.00, 0, -27.00),
+		Vector3(-90.00, 0, 27.00), Vector3(90.00, 0, 27.00),
+		Vector3(-90.00, 0, 72.00), Vector3(90.00, 0, 72.00),
+		Vector3(-160.00, 0, 51.00), Vector3(160.00, 0, 51.00)
 	]
+	var lamp_glow_material := _mat(Color(1.0, 0.72, 0.42), 0.18)
+	lamp_glow_material.emission_enabled = true
+	lamp_glow_material.emission = Color(1.0, 0.42, 0.12)
+	lamp_glow_material.emission_energy_multiplier = 0.48
+	var sign_gold_material := _mat(Color(0.88, 0.62, 0.25), 0.58)
+	sign_gold_material.emission_enabled = true
+	sign_gold_material.emission = Color(0.62, 0.30, 0.08)
+	sign_gold_material.emission_energy_multiplier = 0.32
 	for i in range(lamp_points.size()):
 		var lamp := Node3D.new()
 		lamp.name = "CityLamp_%02d" % i
@@ -1622,31 +2470,34 @@ func _build_city_lighting_and_wayfinding() -> void:
 		add_child(lamp)
 		_box(lamp, "LampPost", Vector3(0.22, 4.2, 0.22), Vector3(0, 2.1, 0), GOLD)
 		_box(lamp, "LampArm", Vector3(1.1, 0.16, 0.16), Vector3(0.48, 4.0, 0), GOLD)
-		_box(lamp, "LampHead", Vector3(0.7, 0.32, 0.55), Vector3(0.95, 3.85, 0), IVORY)
+		var lamp_head := _box(lamp, "LampHead", Vector3(0.7, 0.32, 0.55), Vector3(0.95, 3.85, 0), IVORY)
+		lamp_head.material_override = lamp_glow_material
 		_add_city_night_light(lamp, "CityLampNightLight", Vector3(0.95, 3.7, 0.0), 8.5)
-	# Direction markers use bilingual labels without adding standalone buildings.
+	# Direction markers use clear English labels without adding standalone buildings.
 	var sign_specs := [
-		["Sign_RoyalSquare", Vector3(8, 0, -24), "الميدان الملكي"],
-		["Sign_CommercialDistrict", Vector3(44, 0, -8), "المنطقة التجارية"],
-		["Sign_EntertainmentDistrict", Vector3(-44, 0, 48), "المنطقة الترفيهية"],
-		["Sign_Harbor", Vector3(20, 0, 70), "الميناء الملكي"],
-		["Sign_KingsMountain", Vector3(88, 0, 62), "طريق قمة الملوك"]
+		["Sign_RoyalSquare", Vector3(16.00, 0, -36.00), "ROYAL SQUARE"],
+		["Sign_CommercialDistrict", Vector3(88.00, 0, -12.00), "COMMERCIAL DISTRICT"],
+		["Sign_EntertainmentDistrict", Vector3(-88.00, 0, 72.00), "ENTERTAINMENT DISTRICT"],
+		["Sign_Harbor", Vector3(40.00, 0, 105.00), "ROYAL HARBOR"],
+		["Sign_KingsMountain", Vector3(176.00, 0, 93.00), "KINGS SUMMIT ROAD"]
 	]
 	for spec in sign_specs:
 		var sign := Node3D.new()
 		sign.name = str(spec[0])
 		sign.position = spec[1]
 		add_child(sign)
-		_box(sign, "SignBoard", Vector3(4.6, 1.0, 0.18), Vector3(0, 2.8, 0), DARK)
-		_box(sign, "SignTopTrim", Vector3(4.8, 0.12, 0.22), Vector3(0, 3.35, 0), GOLD)
+		_box(sign, "SignBoard", Vector3(7.4, 1.0, 0.18), Vector3(0, 2.8, 0), DARK)
+		var sign_trim := _box(sign, "SignTopTrim", Vector3(7.6, 0.12, 0.22), Vector3(0, 3.35, 0), GOLD)
+		sign_trim.material_override = sign_gold_material
 		var label := Label3D.new()
 		label.name = "DistrictLabel"
 		label.text = str(spec[2])
 		label.position = Vector3(0, 2.8, -0.13)
-		label.font_size = 32
-		label.pixel_size = 0.012
-		label.modulate = Color(1.0, 0.9, 0.64)
-		label.outline_size = 6
+		label.font_size = 28
+		label.pixel_size = 0.010
+		label.modulate = Color(1.0, 0.93, 0.72)
+		label.outline_size = 8
+		label.outline_modulate = Color(0.025, 0.018, 0.012, 0.98)
 		sign.add_child(label)
 
 
@@ -1778,7 +2629,11 @@ func _build_royal_square_mosaic_mural() -> void:
 	tiles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mural.add_child(tiles)
 
-	# Slim inlaid edges sit flush with the wall and visually finish the mosaic.
+	# Slim, softly emissive inlays sit flush with the wall and finish all four mosaic edges.
+	var mosaic_gold := _mat(gold, 0.62)
+	mosaic_gold.emission_enabled = true
+	mosaic_gold.emission = Color(0.46, 0.23, 0.055)
+	mosaic_gold.emission_energy_multiplier = 0.28
 	for side in [-1.0, 1.0]:
 		var edge := MeshInstance3D.new()
 		edge.name = "MosaicGoldSideInlay"
@@ -1786,5 +2641,137 @@ func _build_royal_square_mosaic_mural() -> void:
 		edge_mesh.size = Vector3(0.055, 3.22, 0.045)
 		edge.mesh = edge_mesh
 		edge.position = Vector3(side * 2.84, 0.0, 0.0)
-		edge.material_override = _mat(gold, 0.58)
+		edge.material_override = mosaic_gold
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mural.add_child(edge)
+	for side in [-1.0, 1.0]:
+		var edge := MeshInstance3D.new()
+		edge.name = "MosaicGoldHorizontalInlay"
+		var edge_mesh := BoxMesh.new()
+		edge_mesh.size = Vector3(5.72, 0.055, 0.045)
+		edge.mesh = edge_mesh
+		edge.position = Vector3(0.0, side * 1.61, 0.0)
+		edge.material_override = mosaic_gold
+		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mural.add_child(edge)
+
+func _interlock_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 stone_a : source_color = vec3(0.47, 0.39, 0.29);
+uniform vec3 stone_b : source_color = vec3(0.61, 0.51, 0.39);
+uniform vec3 joint : source_color = vec3(0.20, 0.16, 0.12);
+void fragment() {
+	vec2 grid = UV * vec2(38.0, 30.0);
+	float row = floor(grid.y);
+	float stagger = mod(row, 2.0) * 0.5;
+	vec2 cell = fract(vec2(grid.x + stagger, grid.y));
+	float edge = min(min(cell.x, 1.0-cell.x), min(cell.y, 1.0-cell.y));
+	float gap = 1.0 - smoothstep(0.018, 0.052, edge);
+	float tile_id = floor(grid.x + stagger) + row * 7.0;
+	float variation = fract(sin(tile_id * 12.9898) * 43758.5453);
+	float grain = fract(sin(dot(UV * 190.0, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 stone = mix(stone_a, stone_b, 0.18 + variation * 0.42);
+	stone *= 0.96 + grain * 0.07;
+	ALBEDO = mix(stone, joint, gap * 0.84);
+	ROUGHNESS = 0.94;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+func _asphalt_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 asphalt_base : source_color = vec3(0.075, 0.085, 0.088);
+void fragment() {
+	float grain = fract(sin(dot(UV * 920.0, vec2(127.1, 311.7))) * 43758.5453);
+	float broad = sin(UV.x * 83.0 + sin(UV.y * 41.0)) * 0.012;
+	ALBEDO = asphalt_base * (0.91 + grain * 0.14) + vec3(broad);
+	ROUGHNESS = 0.97;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+func _build_city_side_boundaries() -> void:
+	# Low-profile side markers occupy only the existing west/east ground strips.
+	# The northern and southern gaps deliberately preserve the circular roads,
+	# radial connectors, southern royal arc, buildings, and waterfront access.
+	var stone := Color(0.58, 0.49, 0.37)
+	var warm_gold := Color(0.88, 0.66, 0.29)
+	var boundary_light_material := _mat(warm_gold, 0.68)
+	boundary_light_material.emission_enabled = true
+	boundary_light_material.emission = Color(0.72, 0.38, 0.12)
+	boundary_light_material.emission_energy_multiplier = 0.75
+	var side_x := [-260.0, 260.0]
+	var safe_ranges := [
+		Vector2(-420.0, -260.0),
+		Vector2(390.0, 520.0)
+	]
+	for side_index in range(side_x.size()):
+		var x: float = side_x[side_index]
+		var side_label := "West" if side_index == 0 else "East"
+		var section_index := 0
+		for range_index in range(safe_ranges.size()):
+			var span: Vector2 = safe_ranges[range_index]
+			var z := span.x
+			while z <= span.y:
+				_box(
+					self,
+					"%sLowBoundaryStone_%d" % [side_label, section_index],
+					Vector3(2.8, 0.72, 0.72),
+					Vector3(x, 0.36, z),
+					stone
+				)
+				var light := _box(
+					self,
+					"%sBoundaryGoldMarker_%d" % [side_label, section_index],
+					Vector3(0.18, 0.045, 0.78),
+					Vector3(x, 0.745, z),
+					warm_gold
+				)
+				light.material_override = boundary_light_material
+				section_index += 1
+				z += 12.0
+
+	# Sparse palms sit inward from the low stone markers, away from road edges.
+	for side_index in range(side_x.size()):
+		var sign_x := -1.0 if side_index == 0 else 1.0
+		for palm_z in [-380.0, -300.0, 430.0, 500.0]:
+			var palm := Node3D.new()
+			palm.name = ("West" if sign_x < 0.0 else "East") + "RoyalSidePalm"
+			palm.position = Vector3(sign_x * 244.0, 0.0, palm_z)
+			palm.add_to_group("city_world_geometry")
+			add_child(palm)
+			var trunk := MeshInstance3D.new()
+			trunk.name = "PalmTrunk"
+			var trunk_mesh := CylinderMesh.new()
+			trunk_mesh.top_radius = 0.22
+			trunk_mesh.bottom_radius = 0.34
+			trunk_mesh.height = 5.2
+			trunk.mesh = trunk_mesh
+			trunk.position.y = 2.6
+			trunk.material_override = _mat(Color(0.39, 0.27, 0.16))
+			trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			palm.add_child(trunk)
+			for leaf_index in range(6):
+				var angle := TAU * float(leaf_index) / 6.0
+				var leaf := MeshInstance3D.new()
+				leaf.name = "PalmFrond"
+				var leaf_mesh := BoxMesh.new()
+				leaf_mesh.size = Vector3(0.28, 0.12, 3.4)
+				leaf.mesh = leaf_mesh
+				leaf.position = Vector3(cos(angle) * 1.25, 5.0, sin(angle) * 1.25)
+				leaf.rotation = Vector3(-0.42, -angle, 0.0)
+				leaf.material_override = _mat(Color(0.16, 0.34, 0.22))
+				leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				palm.add_child(leaf)

@@ -1,0 +1,108 @@
+name: Preview Suzuki Carry glass candidate
+run-name: Preview Suzuki Carry glass candidate without changing original model
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/preview-suzuki-carry-glass-candidate.yml
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender p7zip-full libegl1 libgl1
+      - name: Extract and render candidate glass preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested /tmp/suzuki/output
+          7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root=Path("/tmp/suzuki")
+          for z in Path("/tmp/suzuki/source").rglob("*.zip"):
+              dest=root/"nested"/z.stem
+              dest.mkdir(parents=True,exist_ok=True)
+              with ZipFile(z) as f:
+                  bad=f.testzip()
+                  if bad: raise SystemExit(f"Corrupt archive {z}: {bad}")
+                  f.extractall(dest)
+          model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          if not model.is_file(): raise SystemExit("Original FBX missing")
+          print("Original FBX extracted:",model)
+          PY
+          cat > /tmp/suzuki/preview.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from mathutils import Vector
+          model=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/output")
+          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.fbx_import(filepath=str(model))
+          bpy.context.view_layer.update()
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise SystemExit("No mesh objects imported")
+          # Candidate only: Material #326 is isolated in several broad upper-cabin regions.
+          glass=bpy.data.materials.new("PREVIEW_ONLY_Smoked_Glass_Candidate")
+          glass.diffuse_color=(0.035,0.075,0.105,0.42)
+          glass.use_nodes=True
+          bs=glass.node_tree.nodes.get("Principled BSDF")
+          bs.inputs["Base Color"].default_value=(0.035,0.075,0.105,1)
+          bs.inputs["Metallic"].default_value=0.22
+          bs.inputs["Roughness"].default_value=0.16
+          if "Alpha" in bs.inputs: bs.inputs["Alpha"].default_value=0.42
+          if "Transmission Weight" in bs.inputs: bs.inputs["Transmission Weight"].default_value=0.18
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  if slot.material and slot.material.name=="Material #326": slot.material=glass
+          corners=[]
+          for obj in meshes: corners.extend([obj.matrix_world @ Vector(c) for c in obj.bound_box])
+          lo=Vector((min(v.x for v in corners),min(v.y for v in corners),min(v.z for v in corners)))
+          hi=Vector((max(v.x for v in corners),max(v.y for v in corners),max(v.z for v in corners)))
+          center=(lo+hi)/2; span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE"
+          scene.render.resolution_x=1400; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"; scene.render.film_transparent=False
+          scene.world.color=(0.12,0.12,0.12); scene.view_settings.view_transform="AgX"
+          def area(name,loc,power,size):
+              data=bpy.data.lights.new(name,"AREA"); data.energy=power; data.shape="DISK"; data.size=size
+              ob=bpy.data.objects.new(name,data); scene.collection.objects.link(ob); ob.location=loc
+              ob.rotation_euler=(Vector(center)-ob.location).to_track_quat("-Z","Y").to_euler()
+          area("Studio_Key",(center.x-4,center.y-5,center.z+5),1700,5)
+          area("Studio_Fill",(center.x+4,center.y+3,center.z+3),1100,4)
+          area("Studio_Rim",(center.x-2,center.y+5,center.z+4),1400,3)
+          cd=bpy.data.cameras.new("PreviewCamera"); cam=bpy.data.objects.new("PreviewCamera",cd)
+          scene.collection.objects.link(cam); scene.camera=cam; cd.type="ORTHO"; cd.ortho_scale=span*1.75
+          for name,loc in {
+            "three_quarter":(center.x-span*1.55,center.y-span*1.75,center.z+span*.9),
+            "front":(center.x,lo.y-span*2.5,center.z+span*.35),
+            "side":(hi.x+span*2.5,center.y,center.z+span*.35)
+          }.items():
+              cam.location=loc; cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath=str(out/f"{name}-glass-candidate.png"); bpy.ops.render.render(write_still=True)
+              print("RENDERED",name)
+          (out/"PREVIEW-NOTES.txt").write_text(
+            "Preview only: Material #326 temporarily replaced with smoked-glass candidate. "
+            "Original model and game assets unchanged. Confirm highlighted surfaces are windows "
+            "before adoption. Original body paint colors were not recolored.\n",encoding="utf-8")
+          PY
+          blender -b -t 2 --python /tmp/suzuki/preview.py 2>&1 | tee /tmp/suzuki/preview.log
+      - name: Upload glass candidate preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-glass-candidate-preview
+          path: /tmp/suzuki/output/
+          if-no-files-found: error
+          retention-days: 14
