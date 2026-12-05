@@ -87,7 +87,7 @@ jobs:
           area('Key',(1.5,-1.8,2.2),1800); area('Fill',(-1.8,-0.4,1.0),1200); area('Rim',(0.4,1.8,1.8),1500)
           cd=bpy.data.cameras.new('Carry2PreviewCamera'); cam=bpy.data.objects.new('Carry2PreviewCamera',cd)
           bpy.context.collection.objects.link(cam); bpy.context.scene.camera=cam
-          cd.type='ORTHO'; cd.ortho_scale=span*2.0
+          cd.type='ORTHO'; cd.ortho_scale=span*2.0; cd.clip_start=0.01; cd.clip_end=span*20.0
           scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
           scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
           scene.display.shading.background_type='WORLD'; scene.display.shading.show_shadows=True
