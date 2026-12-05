@@ -19,7 +19,7 @@ jobs:
       - name: Install archive and Blender tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full curl xz-utils
+          sudo apt-get install -y p7zip-full curl xz-utils libegl1 libgl1 libx11-6 libxrender1 libxi6
           curl -L --fail --retry 3 https://download.blender.org/release/Blender4.2/blender-4.2.15-linux-x64.tar.xz -o /tmp/blender.tar.xz
           mkdir -p /opt/blender42
           tar -xJf /tmp/blender.tar.xz -C /opt/blender42 --strip-components=1
