@@ -87,7 +87,11 @@ jobs:
           print("SOURCE_FBX:", source)
           print("SOURCE_SHA256:", source_sha256)
 
-          bpy.ops.import_scene.fbx(filepath=source)
+          bpy.ops.import_scene.fbx(
+    filepath=source,
+    directory=os.path.dirname(source) + os.sep,
+    files=[{"name": os.path.basename(source)}]
+)
           scene = bpy.context.scene
 
           # Resolve FBX image references against both extracted original texture archives.
