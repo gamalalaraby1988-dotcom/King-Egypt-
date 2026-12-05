@@ -130,15 +130,15 @@ jobs:
             json.dump(material_audit,audit_file,indent=2)
           print("SOURCE_MATERIAL_AUDIT:",json.dumps(material_audit))
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
-          # Diagnostic-only variant: omit bag_low_display from the isolated rig copy
-          # to test whether it creates the dangling item between the legs.
-          # Original FBX objects and source files remain untouched.
-          suspected_bag_meshes=[o.name for o in all_meshes if o.name.casefold().startswith("bag_low")]
-          meshes=[o for o in all_meshes if o.name.casefold()!="cube" and not o.name.casefold().startswith("bag_low")]
-          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube and diagnostic bag candidate")
-          print("DIAGNOSTICALLY_EXCLUDED_BAG_MESHES:", suspected_bag_meshes)
-          if not suspected_bag_meshes:
-            raise RuntimeError("Expected bag_low* source mesh was not found; refuse to label preview as bag-free")
+          # Preview checkpoint: retain every original character mesh, including both bag_low*
+          # helper meshes, so the waist bag/back graphic cannot silently disappear.
+          # Only the known non-character helper Cube is excluded. Source FBX objects remain untouched.
+          included_bag_meshes=[o.name for o in all_meshes if o.name.casefold().startswith("bag_low")]
+          meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
+          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube")
+          print("INCLUDED_BAG_MESHES_IN_PREVIEW:", included_bag_meshes)
+          if not included_bag_meshes:
+            raise RuntimeError("Expected bag_low* source mesh was not found; refuse to render an incomplete character preview")
           bpy.context.view_layer.update()
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
@@ -273,9 +273,9 @@ jobs:
             result["deformation_test"]="failed: upper_arm.L missing"
           if result["deformation_test"]!="passed":
             result["warnings"].append("Manual proximity weights did not produce measurable arm deformation; do not integrate.")
-          # Export a separate diagnostic FBX containing only the isolated rig mesh
-          # (which omits bag_low_display) and its armature. Never overwrite source assets.
-          export_path=os.path.abspath("tf-char-rig-test/TF_char_main_without_bag_low_display_EXPERIMENTAL.fbx")
+          # Export a separate experimental FBX containing the complete isolated character
+          # mesh (including bag helper meshes) and its armature. Never overwrite source assets.
+          export_path=os.path.abspath("tf-char-rig-test/TF_char_main_COMPLETE_CHARACTER_EXPERIMENTAL.fbx")
           bpy.ops.object.select_all(action="DESELECT")
           body.select_set(True); arm.select_set(True)
           bpy.context.view_layer.objects.active=arm
@@ -290,7 +290,8 @@ jobs:
           export_op(filepath=export_path,use_selection=True,object_types={"ARMATURE","MESH"},
                     add_leaf_bones=False,bake_anim=False)
           result["experimental_fbx_export"]="created"
-          result["experimental_fbx_path"]="TF_char_main_without_bag_low_display_EXPERIMENTAL.fbx"
+          result["experimental_fbx_path"]="TF_char_main_COMPLETE_CHARACTER_EXPERIMENTAL.fbx"
+          result["included_bag_meshes"]=included_bag_meshes
           result["source_modified"]=False
           with open("tf-char-rig-test/experimental-rig-report.json","w") as f: json.dump(result,f,indent=2)
           with open("tf-char-rig-test/experimental-rig-report.txt","w") as f:
