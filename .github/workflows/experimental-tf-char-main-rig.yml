@@ -518,3 +518,5 @@ jobs:
           path: tf-char-rig-test/
           if-no-files-found: error
           retention-days: 14
+
+# Re-run approved diagnostic checkpoint after the character color-controller tests.
