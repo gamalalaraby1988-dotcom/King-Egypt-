@@ -522,7 +522,8 @@ jobs:
           print("TROUSER_ONLY_VARIANTS_RENDERED:",renders)
           print("FISHNET_TEXTURE_PRESERVED:",True)
           print("PRESERVED_MATERIALS:",{"fishnet":"original","shoes":"boot","outer_shirt":"Skirt","original_character":"00_original_character.png"})
-          PY          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_color_variants.py
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_color_variants.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-main-experimental-rig-test
