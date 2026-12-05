@@ -1,6 +1,9 @@
 name: Integrate approved character GLBs
 
 on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths: [.github/workflows/integrate-approved-character-glbs.yml]
   workflow_dispatch:
 
 permissions:
