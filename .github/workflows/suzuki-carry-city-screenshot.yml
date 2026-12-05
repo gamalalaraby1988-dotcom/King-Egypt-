@@ -1,5 +1,5 @@
 name: Capture Suzuki Carry2 inside KING OF EGYPT CITY
-run-name: Capture approved Suzuki Carry2 in city scene
+run-name: Capture approved white Suzuki Carry2 in city scene
 on:
   push:
     branches:
@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
           "$GODOT" --headless --editor --path . --import --quit
-      - name: Capture the approved Carry2 in the actual city scene
+      - name: Capture the approved white Carry2 in the actual city scene
         shell: bash
         run: |
           set -euo pipefail
@@ -77,26 +77,49 @@ jobs:
               vehicle.call("set_vehicle_model", "suzuki_carry")
               for frame in range(90):
                   await process_frame
-              if vehicle.get_node_or_null("ImportedVehicleModel") == null:
+              var imported := vehicle.get_node_or_null("ImportedVehicleModel") as Node3D
+              if imported == null:
                   push_error("Approved Suzuki Carry GLB did not load into the game vehicle controller")
                   quit(1)
                   return
-              var pending: Array[Node] = [city]
+              # Screenshot-only white override on this temporary instance; do not edit the GLB or game color system.
+              var pending: Array[Node] = [imported]
+              var white_surfaces := 0
               while not pending.is_empty():
                   var current: Node = pending.pop_back()
+                  if current is MeshInstance3D:
+                      var mesh_instance := current as MeshInstance3D
+                      if mesh_instance.mesh != null:
+                          for surface_index in range(mesh_instance.mesh.get_surface_count()):
+                              var original := mesh_instance.get_active_material(surface_index)
+                              if original != null and original.resource_name in ["S_Boya.001", "S_Boya.002"] and original is StandardMaterial3D:
+                                  var white_paint := (original as StandardMaterial3D).duplicate() as StandardMaterial3D
+                                  white_paint.albedo_color = Color(0.92, 0.92, 0.88, 1.0)
+                                  mesh_instance.set_surface_override_material(surface_index, white_paint)
+                                  white_surfaces += 1
+                  for child in current.get_children():
+                      pending.append(child)
+              if white_surfaces == 0:
+                  push_error("Could not identify the approved Carry2 body paint surfaces for screenshot-only white override")
+                  quit(1)
+                  return
+              var hide_pending: Array[Node] = [city]
+              while not hide_pending.is_empty():
+                  var current: Node = hide_pending.pop_back()
                   if current is CanvasLayer:
                       (current as CanvasLayer).visible = false
                   for child in current.get_children():
-                      pending.append(child)
+                      hide_pending.append(child)
               var camera := Camera3D.new()
               camera.name = "CityScreenshotCamera"
-              camera.fov = 48.0
+              camera.fov = 55.0
               camera.far = 650.0
               city.add_child(camera)
-              camera.global_position = Vector3(7.0, 4.0, -32.0)
-              camera.look_at(Vector3(0.0, 1.0, -42.0), Vector3.UP)
+              # The Carry faces -Z. Place the camera in front and slightly to its right for a clear three-quarter view.
+              camera.global_position = Vector3(5.8, 3.25, -50.0)
+              camera.look_at(Vector3(0.0, 1.05, -42.0), Vector3.UP)
               camera.current = true
-              for frame in range(24):
+              for frame in range(36):
                   await process_frame
               await RenderingServer.frame_post_draw
               var screenshot := root.get_texture().get_image()
@@ -110,7 +133,7 @@ jobs:
                   push_error("Could not save screenshot: " + str(save_error))
                   quit(1)
                   return
-              print("SUZUKI_CARRY_CITY_SCREENSHOT=PASSED path=" + output_path + " size=" + str(screenshot.get_size()))
+              print("SUZUKI_CARRY_CITY_SCREENSHOT=PASSED path=" + output_path + " size=" + str(screenshot.get_size()) + " white_surfaces=" + str(white_surfaces))
               quit(0)
           GDSCRIPT
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
