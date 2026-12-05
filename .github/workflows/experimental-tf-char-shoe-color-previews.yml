@@ -256,7 +256,21 @@ jobs:
                   out=root/(label+'_'+view+'.png')
                   if not out.exists() or out.stat().st_size<50000:
                       raise RuntimeError('Preview is missing or suspiciously small: '+str(out))
-          print('Rendered full character meshes:',len(meshes),'shoe meshes:',len(boots))
+              # Export the approved appearance as a standalone GLB character variant.
+              # Only character meshes are selected; the unwanted bag meshes stay excluded.
+              bpy.ops.object.select_all(action='DESELECT')
+              for ob in meshes:
+                  if ob.type=='MESH' and not ob.name.startswith('bag_low'):
+                      ob.hide_render=False
+                      ob.hide_viewport=False
+                      ob.select_set(True)
+              bpy.context.view_layer.objects.active=meshes[0]
+              glb_path=root/(label+'.glb')
+              bpy.ops.export_scene.gltf(filepath=str(glb_path),export_format='GLB',use_selection=True,export_apply=True)
+              if not glb_path.exists() or glb_path.stat().st_size<100000:
+                  raise RuntimeError('GLB export missing or suspiciously small: '+str(glb_path))
+              print('Exported character GLB:',glb_path,glb_path.stat().st_size)
+          print('Rendered and exported four character variants; meshes:',len(meshes),'shoe meshes:',len(boots))
           PY
           blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/render.py
       - name: Validate previews are full-character images
@@ -528,6 +542,7 @@ jobs:
           name: tf-character-outfit-color-previews
           path: |
             shoe-color-previews/*.png
+            shoe-color-previews/*.glb
             shoe-color-previews/mesh_material_report.txt
           if-no-files-found: error
           retention-days: 14
