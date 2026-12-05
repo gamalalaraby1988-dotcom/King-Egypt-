@@ -295,6 +295,18 @@ jobs:
           scene=bpy.context.scene
           boots=[o for o in scene.objects if o.type=='MESH' and o.name.startswith('boot_low')]
           if len(boots)!=2: raise RuntimeError(f'Expected two shoe meshes, found {len(boots)}')
+          # The source OBJ's boot material has no supplied color texture. Give it a
+          # controlled neutral preview material so highlights do not clip to white.
+          for ob in boots:
+              for slot in ob.material_slots:
+                  if slot.material:
+                      mat=slot.material
+                      mat.use_nodes=True
+                      bs=next((n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+                      if bs:
+                          bs.inputs['Base Color'].default_value=(0.22,0.20,0.18,1.0)
+                          bs.inputs['Roughness'].default_value=0.82
+                          bs.inputs['Metallic'].default_value=0.0
           pts=[o.matrix_world @ Vector(c) for o in boots for c in o.bound_box]
           lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
           hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
@@ -305,15 +317,16 @@ jobs:
           def aim(obj,point): obj.rotation_euler=(Vector(point)-obj.location).to_track_quat('-Z','Y').to_euler()
           aim(cam,target); cam.data.type='ORTHO'; cam.data.ortho_scale=span*2.4; scene.camera=cam
           bpy.ops.object.light_add(type='AREA',location=target+Vector((0,-span*2,span*2)))
-          key=bpy.context.object; key.data.energy=320; key.data.shape='DISK'; key.data.size=span*3; aim(key,target)
+          key=bpy.context.object; key.data.energy=95; key.data.shape='DISK'; key.data.size=span*3; aim(key,target)
           bpy.ops.object.light_add(type='AREA',location=target+Vector((span*2,span,span)))
-          fill=bpy.context.object; fill.data.energy=180; fill.data.size=span*2; aim(fill,target)
+          fill=bpy.context.object; fill.data.energy=45; fill.data.size=span*2; aim(fill,target)
           scene.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in scene.render.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_WORKBENCH'
           scene.render.resolution_x=1200; scene.render.resolution_y=800; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGBA'
           scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
-          scene.view_settings.exposure=-0.5
-          for view,offset in [('front',(0,-span*3,span*0.8)),('back',(0,span*3,span*0.8))]:
+          scene.view_settings.exposure=-1.0
+          scene.view_settings.gamma=1.0
+          for view,offset in [('front',(0,-span*3,span*0.8)),('back',(0,span*3,span*0.8)),('side',(span*3,0,span*0.8)),('sole',(0,-span*0.15,-span*3))]:
               cam.location=target+Vector(offset); aim(cam,target)
               scene.render.filepath=str(root/f'SHOES_CLOSEUP_{view}.png')
               bpy.ops.render.render(write_still=True)
