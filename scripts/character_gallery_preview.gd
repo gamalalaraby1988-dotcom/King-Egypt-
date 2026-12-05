@@ -74,8 +74,8 @@ func _ready() -> void:
 	camera.current = true
 	var center := all_bounds.get_center()
 	var span := maxf(all_bounds.size.x, all_bounds.size.y)
-	var distance := maxf(span * 2.25, 5.0)
-	camera.position = center + Vector3(0, all_bounds.size.y * 0.12, distance)
+	var distance := maxf(span * 0.78, 2.4)
+	camera.position = center + Vector3(0, all_bounds.size.y * 0.10, distance)
 	camera.look_at(center + Vector3(0, all_bounds.size.y * 0.08, 0), Vector3.UP)
 	camera.fov = 42.0
 	add_child(camera)
