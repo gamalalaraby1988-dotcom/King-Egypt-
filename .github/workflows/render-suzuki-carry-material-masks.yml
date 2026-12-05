@@ -150,8 +150,6 @@ jobs:
           span=max((mx-mn).length,1.0)
           scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE"
-          scene.eevee.use_gtao=True
-          scene.eevee.gtao_distance=span*0.025
           scene.render.resolution_x=1400
           scene.render.resolution_y=1050
           scene.render.resolution_percentage=100
@@ -182,7 +180,7 @@ jobs:
               "\n".join(f"{name}: replaced only S Boya slot {idx}" for name,idx in changed))
           print("Burgundy preview rendered; changed slots:",changed)
           PY
-          blender -b -t 2 --python /tmp/suzuki/burgundy_preview.py
+          blender -b -t 2 --python-exit-code 1 --python /tmp/suzuki/burgundy_preview.py
       - uses: actions/upload-artifact@v4
         with:
           name: suzuki-carry-true-original-material-masks
