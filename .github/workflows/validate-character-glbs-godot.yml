@@ -130,6 +130,12 @@ jobs:
               return result
           GDSCRIPT
 
+      - name: Run Godot editor import scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --editor --path . --import
+
       - name: Import all four GLBs using Godot 4.7.2
         shell: bash
         run: |
