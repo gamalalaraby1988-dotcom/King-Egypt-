@@ -1,5 +1,10 @@
 name: Inspect Suzuki Carry2 USD candidate
 on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-suzuki-carry2-usd.yml
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/carry2/inspect_usd.py <<'PY'
-          import bpy, json, math
+          import bpy, json
           from pathlib import Path
           from mathutils import Vector
           src=Path('/tmp/carry2/nested/Suzuki+Carry2_usd/Suzuki Carry2.usd')
@@ -67,7 +72,6 @@ jobs:
             'bounds':[round(v,5) for v in size],'objects':objects}
           (out/'carry2-usd-geometry.json').write_text(json.dumps(summary,indent=2))
           print('CARRY2_USD_GEOMETRY',json.dumps(summary))
-          # neutral studio setup: diagnostic render of the actual USD mesh, not OBJ/FBX.
           world=bpy.context.scene.world or bpy.data.worlds.new('World')
           bpy.context.scene.world=world; world.color=(0.42,0.42,0.42)
           def area(name,offset,power):
