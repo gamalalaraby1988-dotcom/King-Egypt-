@@ -1,6 +1,5 @@
-import bpy, json, sys
+import bpy, json
 from pathlib import Path
-from zipfile import ZipFile
 
 root = Path("/tmp/suzuki")
 source = root / "nested" / "Files" / "Suzuki Carry.FBX"
@@ -9,6 +8,19 @@ if not source.is_file():
     raise SystemExit(f"Missing source FBX: {source}")
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+
+# Blender 5 ships these import/export operators as extensions; register them explicitly.
+for module in ("io_scene_fbx", "io_scene_gltf2"):
+    try:
+        bpy.ops.preferences.addon_enable(module=module)
+    except Exception as exc:
+        print(f"Addon enable notice for {module}: {exc}")
+
+if not hasattr(bpy.ops.import_scene, "fbx"):
+    raise SystemExit("Blender FBX importer is unavailable")
+if not hasattr(bpy.ops.export_scene, "gltf"):
+    raise SystemExit("Blender glTF exporter is unavailable")
+
 bpy.ops.import_scene.fbx(filepath=str(source))
 meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 if not meshes:
@@ -55,12 +67,10 @@ for obj in meshes:
             obj.material_slots[i].material = red
             changes.append("Stops/Stop -> realistic red")
 
-required = ["realistic white", "realistic amber", "realistic red"]
-for item in required:
+for item in ("realistic white", "realistic amber", "realistic red"):
     if not any(item in change for change in changes):
         raise SystemExit("Expected lamp region was not found: " + item)
 
-# Preserve the original S Boya body-paint material as the default white finish.
 if not any(slot.material and slot.material.name == "S Boya" for obj in meshes for slot in obj.material_slots):
     raise SystemExit("Original S Boya body-paint material was not found")
 
@@ -81,7 +91,7 @@ if not out.is_file() or out.stat().st_size < 100_000:
 Path("/tmp/suzuki/integration_manifest.json").write_text(json.dumps({
     "asset": str(out), "size_bytes": out.stat().st_size,
     "mesh_objects": len(meshes), "lamp_material_changes": changes,
-    "body_paint": "Original S Boya preserved as default; burgundy runtime option supported separately.",
+    "body_paint": "Original S Boya preserved as default; burgundy option not yet wired in-game.",
     "source_modified": False
 }, indent=2))
 print("Exported", out, out.stat().st_size, changes)
