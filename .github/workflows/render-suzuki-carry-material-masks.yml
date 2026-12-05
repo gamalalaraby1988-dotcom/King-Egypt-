@@ -86,8 +86,15 @@ jobs:
                   if "Emission Strength" in bs.inputs: bs.inputs["Emission Strength"].default_value=strength
               return m
           burgundy=principled("PREVIEW_ONLY_Royal_Burgundy",(0.24,0.012,0.045),0.28,0.3)
-          purple_lamp=principled("PREVIEW_ONLY_Realistic_Purple_Lamp",(0.34,0.12,0.72),0.08,0.16,0.28,(0.42,0.10,0.95),1.1)
-          lightblue_lamp=principled("PREVIEW_ONLY_Realistic_LightBlue_Lamp",(0.12,0.58,0.82),0.06,0.16,0.3,(0.08,0.48,1.0),1.0)
+          # Real automotive lamp colors: neutral white headlamp lens and amber turn-signal lens.
+          # Keep the original lamp meshes; only replace the two confirmed colored lamp materials.
+          white_headlamp=principled("PREVIEW_ONLY_Realistic_White_Headlamp",(0.88,0.93,1.0),0.08,0.12,0.0,(0.72,0.82,1.0),0.18)
+          amber_signal=principled("PREVIEW_ONLY_Realistic_Amber_TurnSignal",(1.0,0.34,0.035),0.04,0.16,0.0,(1.0,0.19,0.012),0.12)
+          for lamp in (white_headlamp, amber_signal):
+              bs=lamp.node_tree.nodes.get("Principled BSDF")
+              if "Coat Weight" in bs.inputs: bs.inputs["Coat Weight"].default_value=0.72
+              if "Coat Roughness" in bs.inputs: bs.inputs["Coat Roughness"].default_value=0.08
+              if "IOR" in bs.inputs: bs.inputs["IOR"].default_value=1.48
           for obj in meshes:
               for i,slot in enumerate(obj.material_slots):
                   mat=slot.material
@@ -97,14 +104,14 @@ jobs:
                   # Only the two confirmed original cool-color lamp regions:
                   # Headlights/Lights is purple; Signal/Signal is light blue-cyan.
                   if obj.name=="Headlights" and mat.name=="Lights":
-                      obj.material_slots[i].material=purple_lamp
-                      changes.append("Headlights: Lights (original purple region, 64 faces) -> realistic purple lamp")
+                      obj.material_slots[i].material=white_headlamp
+                      changes.append("Headlights: Lights (original purple region, 64 faces) -> realistic neutral-white automotive headlamp")
                   elif obj.name=="Signal" and mat.name=="Signal":
-                      obj.material_slots[i].material=lightblue_lamp
-                      changes.append("Signal: Signal (original light-blue region, 72 faces) -> realistic light-blue lamp")
+                      obj.material_slots[i].material=amber_signal
+                      changes.append("Signal: Signal (original light-blue region, 72 faces) -> realistic amber automotive turn signal")
           if not paint_slots: raise SystemExit("No S Boya paint slots found")
-          if not any("realistic purple lamp" in x for x in changes): raise SystemExit("Confirmed purple lamp material Lights not found")
-          if not any("realistic light-blue lamp" in x for x in changes): raise SystemExit("Confirmed light-blue lamp material Signal not found")
+          if not any("realistic neutral-white automotive headlamp" in x for x in changes): raise SystemExit("Confirmed purple lamp material Lights not found")
+          if not any("realistic amber automotive turn signal" in x for x in changes): raise SystemExit("Confirmed light-blue lamp material Signal not found")
           pts=[obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
           mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
@@ -141,7 +148,7 @@ jobs:
           bpy.ops.render.render(write_still=True)
           (out/"preview_material_changes.txt").write_text(
               "PREVIEW ONLY. Original FBX was imported fresh and not saved or modified.\\n"+
-              "Two separate previews: original body color and additional royal burgundy. Only Headlights/Lights (purple) and Signal/Signal (light blue) are changed in preview; all other lamp and glass materials remain original.\\n"+
+              "Two separate previews: original body color and additional royal burgundy. Only Headlights/Lights (purple -> realistic neutral white) and Signal/Signal (light blue -> realistic amber) are changed in preview; all other lamp and glass materials remain original.\\n"+
               "\\n".join(changes))
           print("Original-color and burgundy realistic-lamp previews rendered; changes:",changes)
           PY
