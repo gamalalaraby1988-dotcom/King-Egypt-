@@ -67,6 +67,8 @@ jobs:
           set -euo pipefail
           mkdir -p original-tf-character-extraction/previews
           cat > /tmp/extract_original_tf_character.py <<'PY'
+          import sys
+          sys.path.append("/usr/lib/python3/dist-packages")
           import bpy, os, json, hashlib, math
           from mathutils import Vector
 
