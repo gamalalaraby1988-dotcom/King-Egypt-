@@ -90,7 +90,8 @@ jobs:
           # Keep the original lamp meshes; only replace the two confirmed colored lamp materials.
           white_headlamp=principled("PREVIEW_ONLY_Realistic_White_Headlamp",(0.88,0.93,1.0),0.08,0.12,0.0,(0.72,0.82,1.0),0.18)
           amber_signal=principled("PREVIEW_ONLY_Realistic_Amber_TurnSignal",(1.0,0.34,0.035),0.04,0.16,0.0,(1.0,0.19,0.012),0.12)
-          for lamp in (white_headlamp, amber_signal):
+          red_tail_lamp=principled("PREVIEW_ONLY_Realistic_Red_Rear_TailLamp",(0.72,0.012,0.025),0.06,0.14,0.0,(0.42,0.003,0.008),0.16)
+          for lamp in (white_headlamp, amber_signal, red_tail_lamp):
               bs=lamp.node_tree.nodes.get("Principled BSDF")
               if "Coat Weight" in bs.inputs: bs.inputs["Coat Weight"].default_value=0.72
               if "Coat Roughness" in bs.inputs: bs.inputs["Coat Roughness"].default_value=0.08
@@ -109,9 +110,13 @@ jobs:
                   elif obj.name=="Signal" and mat.name=="Signal":
                       obj.material_slots[i].material=amber_signal
                       changes.append("Signal: Signal (original light-blue region, 72 faces) -> realistic amber automotive turn signal")
+                  elif obj.name=="Stops" and mat.name=="Stop":
+                      obj.material_slots[i].material=red_tail_lamp
+                      changes.append("Stops: Stop (original rear purple/blue region, 48 faces) -> realistic red rear tail/brake lamp")
           if not paint_slots: raise SystemExit("No S Boya paint slots found")
           if not any("realistic neutral-white automotive headlamp" in x for x in changes): raise SystemExit("Confirmed purple lamp material Lights not found")
           if not any("realistic amber automotive turn signal" in x for x in changes): raise SystemExit("Confirmed light-blue lamp material Signal not found")
+          if not any("realistic red rear tail/brake lamp" in x for x in changes): raise SystemExit("Confirmed rear purple/blue Stop lamp material not found")
           pts=[obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
           mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
@@ -148,7 +153,7 @@ jobs:
           bpy.ops.render.render(write_still=True)
           (out/"preview_material_changes.txt").write_text(
               "PREVIEW ONLY. Original FBX was imported fresh and not saved or modified.\\n"+
-              "Two separate previews: original body color and additional royal burgundy. Only Headlights/Lights (purple -> realistic neutral white) and Signal/Signal (light blue -> realistic amber) are changed in preview; all other lamp and glass materials remain original.\\n"+
+              "Two separate previews: original body color and additional royal burgundy. Only Headlights/Lights (purple -> realistic neutral white), Signal/Signal (light blue -> realistic amber), and Stops/Stop (rear purple-blue -> realistic red tail/brake lamp) are changed in preview; all other lamp and glass materials remain original.\\n"+
               "\\n".join(changes))
           print("Original-color and burgundy realistic-lamp previews rendered; changes:",changes)
           PY
