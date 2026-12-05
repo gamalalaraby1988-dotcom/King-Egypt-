@@ -1,6 +1,8 @@
 name: Validate approved character GLBs in Godot
 
 on:
+  push:
+    branches: [feature/expanded-city-master-plan]
   workflow_dispatch:
 
 permissions:
