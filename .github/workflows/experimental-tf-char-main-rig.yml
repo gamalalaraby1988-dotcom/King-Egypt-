@@ -106,6 +106,24 @@ jobs:
             elif basename:
               unresolved.append(basename)
           all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          # Record exact source object/material/image-node assignments before any tinting.
+          material_audit=[]
+          for ob in all_meshes:
+            if ob.name.casefold()=="cube": continue
+            slots=[]
+            for slot in ob.material_slots:
+              mat=slot.material
+              if not mat: continue
+              images=[]
+              if mat.use_nodes:
+                for node in mat.node_tree.nodes:
+                  if node.type=="TEX_IMAGE" and node.image:
+                    images.append(os.path.basename(bpy.path.abspath(node.image.filepath)))
+              slots.append({"material":mat.name,"images":images})
+            material_audit.append({"object":ob.name,"materials":slots})
+          with open("tf-char-rig-test/source-material-audit.json","w") as audit_file:
+            json.dump(material_audit,audit_file,indent=2)
+          print("SOURCE_MATERIAL_AUDIT:",json.dumps(material_audit))
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
           # Diagnostic-only variant: omit bag_low_display from the isolated rig copy
           # to test whether it creates the dangling item between the legs.
