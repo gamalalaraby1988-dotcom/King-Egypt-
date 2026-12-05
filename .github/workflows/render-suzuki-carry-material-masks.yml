@@ -24,7 +24,7 @@ jobs:
       - name: Extract original FBX
         run: |
           set -euo pipefail
-          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested /tmp/suzuki/masks
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested /tmp/suzuki/output
           7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
           python3 - <<'PY'
           from pathlib import Path
@@ -37,98 +37,27 @@ jobs:
           model=root/"nested"/"Files"/"Suzuki Carry.FBX"
           if not model.is_file(): raise SystemExit(f"Missing original FBX: {model}")
           PY
-      - name: Render true original material masks (preserve slots before masking)
+      - name: Create material manifest and separate burgundy preview
         run: |
-          cat > /tmp/suzuki/masks.py <<'PY'
-          import bpy, re, json
+          cat > /tmp/suzuki/preview.py <<'PY'
+          import bpy, json
           from pathlib import Path
           from mathutils import Vector
           src=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
-          out=Path("/tmp/suzuki/masks")
+          out=Path("/tmp/suzuki/output")
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.wm.fbx_import(filepath=str(src))
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise SystemExit("No mesh objects imported")
-          # CRITICAL: snapshot every original material and face index BEFORE any slot is changed.
-          snapshots={}
+          manifest={}
           for obj in meshes:
-              snapshots[obj.name]={
-                  "materials":[slot.material.name if slot.material else "NO_MATERIAL" for slot in obj.material_slots],
-                  "indices":[poly.material_index for poly in obj.data.polygons]
-              }
-          (out/"original_material_manifest.json").write_text(json.dumps({
-              name:{"materials":v["materials"],"face_count":len(v["indices"]),
-                    "faces_per_slot":{str(i):sum(1 for x in v["indices"] if x==i) for i in range(len(v["materials"]))}}
-              for name,v in snapshots.items()
-          },indent=2))
-          pts=[obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
-          mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
-          mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
-          center=(mn+mx)*0.5
-          span=max((mx-mn).length,1.0)
-          scene=bpy.context.scene
-          scene.render.engine="BLENDER_EEVEE"
-          scene.render.resolution_x=960; scene.render.resolution_y=720
-          scene.render.resolution_percentage=100
-          scene.render.image_settings.file_format="PNG"
-          world=bpy.data.worlds.new("MaskWorld"); world.use_nodes=True
-          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.005,0.005,0.005,1)
-          scene.world=world
-          def make_mat(name,color):
-              m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
-              nodes=m.node_tree.nodes; nodes.clear()
-              emission=nodes.new("ShaderNodeEmission"); emission.inputs["Color"].default_value=(*color,1)
-              output=nodes.new("ShaderNodeOutputMaterial")
-              m.node_tree.links.new(emission.outputs[0],output.inputs["Surface"])
-              return m
-          dark=make_mat("MASK_BACKGROUND",(0.005,0.005,0.005))
-          white=make_mat("MASK_SELECTED",(1,1,1))
-          cam_data=bpy.data.cameras.new("MaskCamera"); cam=bpy.data.objects.new("MaskCamera",cam_data)
-          scene.collection.objects.link(cam); scene.camera=cam
-          cam_data.type="ORTHO"; cam_data.ortho_scale=span*1.5
-          cam.location=center+Vector((1.8,-2.8,1.25)).normalized()*span*2.8
-          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
-          terms=("body","door","light","head","mirror","cockpit","window","glass","stop","signal")
-          important=[o for o in meshes if any(t in o.name.lower() for t in terms)]
-          if not important: raise SystemExit("No target meshes found")
-          # Put all objects in black only AFTER the original manifest and indices are safely stored.
-          for obj in meshes:
-              obj.data.materials.clear(); obj.data.materials.append(dark)
-              for poly in obj.data.polygons: poly.material_index=0
-          count=0
-          for obj in important:
-              snap=snapshots[obj.name]
-              slug=re.sub(r"[^A-Za-z0-9_.-]+","_",obj.name)[:48]
-              # Whole-object silhouette
-              obj.data.materials.clear(); obj.data.materials.append(white)
-              for poly in obj.data.polygons: poly.material_index=0
-              scene.render.filepath=str(out/f"{slug}__overview.png")
-              bpy.ops.render.render(write_still=True); count+=1
-              # One mask per ORIGINAL material slot, based on the preserved polygon indices.
-              for mi,label in enumerate(snap["materials"]):
-                  obj.data.materials.clear(); obj.data.materials.append(dark); obj.data.materials.append(white)
-                  for poly,old_index in zip(obj.data.polygons,snap["indices"]):
-                      poly.material_index=1 if old_index==mi else 0
-                  safe=re.sub(r"[^A-Za-z0-9_.-]+","_",label)[:32]
-                  filename=f"{slug}__original_mat_{mi}_{safe}.png"
-                  scene.render.filepath=str(out/filename)
-                  bpy.ops.render.render(write_still=True); count+=1
-              obj.data.materials.clear(); obj.data.materials.append(dark)
-              for poly in obj.data.polygons: poly.material_index=0
-          print(f"Rendered {count} masks for {len(important)} objects; original material manifest saved.")
-          PY
-          blender -b -t 2 --python /tmp/suzuki/masks.py
-      - name: Render separate royal burgundy body preview (original asset unchanged)
-        run: |
-          cat > /tmp/suzuki/burgundy_preview.py <<'PY'
-          import bpy
-          from pathlib import Path
-          from mathutils import Vector
-          src=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
-          out=Path("/tmp/suzuki/masks")
-          bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.wm.fbx_import(filepath=str(src))
-          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+              names=[s.material.name if s.material else "NO_MATERIAL" for s in obj.material_slots]
+              counts={}
+              for p in obj.data.polygons:
+                  k=str(p.material_index)
+                  counts[k]=counts.get(k,0)+1
+              manifest[obj.name]={"materials":names,"face_count":len(obj.data.polygons),"faces_per_slot":counts}
+          (out/"original_material_manifest.json").write_text(json.dumps(manifest,indent=2))
           changed=[]
           burgundy=bpy.data.materials.new("PREVIEW_ONLY_Royal_Burgundy")
           burgundy.diffuse_color=(0.24,0.012,0.045,1)
@@ -142,7 +71,7 @@ jobs:
                   if slot.material and slot.material.name=="S Boya":
                       obj.material_slots[i].material=burgundy
                       changed.append((obj.name,i))
-          if not changed: raise SystemExit("No S Boya paint slots found; preview not rendered")
+          if not changed: raise SystemExit("No S Boya paint slots found")
           pts=[obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
           mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
@@ -150,27 +79,27 @@ jobs:
           span=max((mx-mn).length,1.0)
           scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE"
-          scene.render.resolution_x=1400
-          scene.render.resolution_y=1050
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=900
           scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
-          scene.render.film_transparent=False
           world=bpy.data.worlds.new("PreviewWorld")
           world.use_nodes=True
           world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.12,0.12,0.12,1)
           world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.5
           scene.world=world
           def area(name,loc,power,size):
-              data=bpy.data.lights.new(name,"AREA"); data.energy=power; data.shape="DISK"; data.size=size
+              data=bpy.data.lights.new(name,"AREA")
+              data.energy=power; data.shape="DISK"; data.size=size
               ob=bpy.data.objects.new(name,data); scene.collection.objects.link(ob)
               ob.location=center+Vector(loc)*span
               ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
-          area("Key", (1,-2,2), span*180, span*1.1)
-          area("Fill", (-2,-1,0.8), span*90, span*1.4)
-          area("Rim", (0.5,2,1.5), span*220, span*0.9)
-          cam_data=bpy.data.cameras.new("PreviewCamera")
-          cam=bpy.data.objects.new("PreviewCamera",cam_data); scene.collection.objects.link(cam); scene.camera=cam
-          cam_data.type="ORTHO"; cam_data.ortho_scale=span*1.18
+          area("Key",(1,-2,2),span*180,span*1.1)
+          area("Fill",(-2,-1,0.8),span*90,span*1.4)
+          area("Rim",(0.5,2,1.5),span*220,span*0.9)
+          cd=bpy.data.cameras.new("PreviewCamera")
+          cam=bpy.data.objects.new("PreviewCamera",cd); scene.collection.objects.link(cam); scene.camera=cam
+          cd.type="ORTHO"; cd.ortho_scale=span*1.18
           cam.location=center+Vector((1.8,-2.8,1.15)).normalized()*span*2.6
           cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
           scene.render.filepath=str(out/"suzuki-carry-royal-burgundy-preview.png")
@@ -178,12 +107,12 @@ jobs:
           (out/"burgundy_preview_material_changes.txt").write_text(
               "PREVIEW ONLY. Original FBX was imported fresh and not saved or modified.\n"+
               "\n".join(f"{name}: replaced only S Boya slot {idx}" for name,idx in changed))
-          print("Burgundy preview rendered; changed slots:",changed)
+          print("Preview rendered; changed slots:",changed)
           PY
-          blender -b -t 2 --python-exit-code 1 --python /tmp/suzuki/burgundy_preview.py
+          blender -b -t 2 --python-exit-code 1 --python /tmp/suzuki/preview.py
       - uses: actions/upload-artifact@v4
         with:
-          name: suzuki-carry-true-original-material-masks
-          path: /tmp/suzuki/masks/*
+          name: suzuki-carry-burgundy-preview
+          path: /tmp/suzuki/output/*
           if-no-files-found: error
           retention-days: 14
