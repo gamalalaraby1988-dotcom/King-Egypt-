@@ -339,6 +339,26 @@ jobs:
               hidden_source_meshes.append(ob.name)
           body.hide_render=False
           print("HIDDEN_SOURCE_MESHES_FROM_PREVIEW:", hidden_source_meshes)
+          # Diagnostic comparison from the untouched imported FBX meshes:
+          # render the complete source character twice, omitting one bag mesh at a time.
+          # This identifies the waist bag versus the dangling between-legs helper.
+          source_meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          bag_meshes=[o for o in source_meshes if o.name.casefold().startswith("bag_low")]
+          if len(bag_meshes)<2:
+            raise RuntimeError("Expected both bag_low source meshes for side-by-side identification")
+          body.hide_render=True
+          for ob in source_meshes:
+            ob.hide_render=False
+          for omitted in bag_meshes:
+            omitted.hide_render=True
+            scene.render.filepath=os.path.abspath(
+              "tf-char-rig-test/previews/source_without_"+omitted.name.replace("/","_")+".png")
+            bpy.ops.render.render(write_still=True)
+            omitted.hide_render=False
+          for ob in source_meshes:
+            ob.hide_render=True
+          body.hide_render=False
+          print("BAG_MESH_DIAGNOSTIC_RENDERS:", [o.name for o in bag_meshes])
           arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
           if arm is None: raise RuntimeError("Experimental armature not found")
           bpy.context.view_layer.update()
