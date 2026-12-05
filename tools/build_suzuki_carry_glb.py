@@ -45,7 +45,9 @@ for obj in fbx_meshes:
 
 for obj in carry2_meshes:
     for slot in obj.material_slots:
-        src_name = aliases.get(slot.material.name, slot.material.name) if slot.material else None
+        raw_name = slot.material.name if slot.material else None
+        base_name = raw_name.rsplit(".", 1)[0] if raw_name and raw_name.rsplit(".", 1)[-1].isdigit() else raw_name
+        src_name = aliases.get(base_name, base_name) if base_name else None
         src = material_library.get(src_name) if src_name else None
         if src:
             restored = src.copy()
@@ -94,7 +96,7 @@ for obj in carry2_meshes:
 for expected in ("realistic white", "realistic amber", "realistic red"):
     if not any(expected in change for change in changes):
         raise SystemExit("Expected Carry2 lamp region was not found: " + expected)
-if not any(slot.material and slot.material.name in ("S_Boya", "S Boya") for obj in carry2_meshes for slot in obj.material_slots):
+if not any(slot.material and slot.material.name.split(".")[0] in ("S_Boya", "S Boya") for obj in carry2_meshes for slot in obj.material_slots):
     raise SystemExit("Carry2 original body-paint material S_Boya was not found")
 
 # Keep the USD model's authored object transforms and geometry; do not rescale it.
