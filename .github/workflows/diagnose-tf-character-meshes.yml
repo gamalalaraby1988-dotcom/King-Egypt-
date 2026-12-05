@@ -30,11 +30,12 @@ jobs:
           import bpy, os, json
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
-          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
-          if hasattr(bpy.ops.import_scene,"fbx"):
-              bpy.ops.import_scene.fbx(filepath=src)
-          elif hasattr(bpy.ops.wm,"fbx_import"):
+          # Blender 5 ships the FBX importer as a built-in WM operator.
+          if hasattr(bpy.ops.wm,"fbx_import"):
               bpy.ops.wm.fbx_import(filepath=src)
+          elif hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+              bpy.ops.import_scene.fbx(filepath=src)
           else:
               raise RuntimeError("FBX importer unavailable")
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
@@ -69,21 +70,16 @@ jobs:
               ob.location=target+Vector(offset)
               ob.rotation_euler=(target-ob.location).to_track_quat("-Z","Y").to_euler()
           audit=[]
-          # Full source reference first.
           for o in meshes: o.hide_render=False
           scene.render.filepath=os.path.abspath("tf-char-mesh-audit/previews/00_all_source_meshes.png")
           bpy.ops.render.render(write_still=True)
-          # Each object is rendered alone in the same camera frame. This identifies
-          # whether the dangling shape belongs to body, pants, shirt, or an accessory.
           for index,o in enumerate(meshes,1):
               for other in meshes: other.hide_render=(other!=o)
               bpy.context.view_layer.update()
               safe="".join(c if c.isalnum() or c in "-_." else "_" for c in o.name)
               scene.render.filepath=os.path.abspath("tf-char-mesh-audit/previews/%02d_%s.png"%(index,safe))
               bpy.ops.render.render(write_still=True)
-              mats=[]
-              for slot in o.material_slots:
-                  if slot.material: mats.append(slot.material.name)
+              mats=[slot.material.name for slot in o.material_slots if slot.material]
               audit.append({"object":o.name,"vertices":len(o.data.vertices),
                             "polygons":len(o.data.polygons),"materials":mats,
                             "bounds_local":[list(o.bound_box[0]),list(o.bound_box[6])]})
