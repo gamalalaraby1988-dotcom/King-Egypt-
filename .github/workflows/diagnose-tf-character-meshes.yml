@@ -1,0 +1,97 @@
+name: Diagnose TF Character Meshes Individually
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/diagnose-tf-character-meshes.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolate-meshes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Render every source mesh independently
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-mesh-audit/previews
+          cat > tf-char-mesh-audit/isolate.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          if not meshes: raise RuntimeError("No source meshes found")
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900
+          scene.render.resolution_y=900
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          if scene.world is None: scene.world=bpy.data.worlds.new("AuditWorld")
+          scene.world.use_nodes=True
+          scene.world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.035,0.04,0.055,1)
+          scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.8
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          height=max(hi.z-lo.z,0.001); center=(lo+hi)*0.5
+          target=Vector((center.x,center.y,lo.z+height*0.405))
+          camd=bpy.data.cameras.new("AuditCamera"); cam=bpy.data.objects.new("AuditCamera",camd)
+          scene.collection.objects.link(cam); scene.camera=cam; camd.type="ORTHO"; camd.ortho_scale=height*.48
+          cam.location=target+Vector((0,-height*2.8,0))
+          cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+          for name,offset,power,size in [
+            ("AuditKey",(height*.7,-height*1.2,height*.8),900,height*.65),
+            ("AuditFill",(-height*.8,-height*.8,height*.25),500,height*.8),
+            ("AuditRim",(0,height*.8,height*.7),550,height*.7)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=size
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob)
+              ob.location=target+Vector(offset)
+              ob.rotation_euler=(target-ob.location).to_track_quat("-Z","Y").to_euler()
+          audit=[]
+          # Full source reference first.
+          for o in meshes: o.hide_render=False
+          scene.render.filepath=os.path.abspath("tf-char-mesh-audit/previews/00_all_source_meshes.png")
+          bpy.ops.render.render(write_still=True)
+          # Each object is rendered alone in the same camera frame. This identifies
+          # whether the dangling shape belongs to body, pants, shirt, or an accessory.
+          for index,o in enumerate(meshes,1):
+              for other in meshes: other.hide_render=(other!=o)
+              bpy.context.view_layer.update()
+              safe="".join(c if c.isalnum() or c in "-_." else "_" for c in o.name)
+              scene.render.filepath=os.path.abspath("tf-char-mesh-audit/previews/%02d_%s.png"%(index,safe))
+              bpy.ops.render.render(write_still=True)
+              mats=[]
+              for slot in o.material_slots:
+                  if slot.material: mats.append(slot.material.name)
+              audit.append({"object":o.name,"vertices":len(o.data.vertices),
+                            "polygons":len(o.data.polygons),"materials":mats,
+                            "bounds_local":[list(o.bound_box[0]),list(o.bound_box[6])]})
+          with open("tf-char-mesh-audit/mesh-audit.json","w") as f:
+              json.dump(audit,f,indent=2)
+          print("ISOLATED_MESH_COUNT:",len(meshes))
+          print("MESH_AUDIT:",json.dumps(audit))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-mesh-audit/isolate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-individual-mesh-audit
+          path: tf-char-mesh-audit/
+          if-no-files-found: error
+          retention-days: 14
