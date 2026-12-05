@@ -18,6 +18,10 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender
         uses: ./.github/actions/setup-blender
+      - name: Install Blender FBX importer dependency
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-numpy
       - name: Render every source mesh independently
         run: |
           set -euo pipefail
@@ -88,7 +92,7 @@ jobs:
           print("ISOLATED_MESH_COUNT:",len(meshes))
           print("MESH_AUDIT:",json.dumps(audit))
           PY
-          blender -b -t 2 --python-exit-code 1 --python tf-char-mesh-audit/isolate.py
+          PYTHONPATH=/usr/lib/python3/dist-packages blender -b -t 2 --python-exit-code 1 --python tf-char-mesh-audit/isolate.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-character-individual-mesh-audit
