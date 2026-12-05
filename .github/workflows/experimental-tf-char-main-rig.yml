@@ -428,13 +428,14 @@ jobs:
           blender -b --python-expr "import ensurepip; ensurepip.bootstrap()"
           blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'pillow', 'numpy'])"
           cat > tf-char-rig-test/render_color_variants.py <<'PY'
-          import os, colorsys
+          import os, shutil
           import numpy as np
           from PIL import Image
           import bpy
 
           root="tf-char-rig-test/textures"
           out="tf-char-rig-test/color-variants"
+          if os.path.isdir(out): shutil.rmtree(out)
           os.makedirs(out,exist_ok=True)
           def find_texture(name):
             for base, _, files in os.walk(root):
@@ -466,22 +467,15 @@ jobs:
             Image.fromarray(a,"RGBA").save(dst)
 
           pants_src=find_texture("lowerbody_color.png")
-          mesh_src=find_texture("shirt_fn_color.png")
           pants={
             "black":(None,0.12,0.48),
             "camel":(0.095,0.58,1.0),
-            "grey":(None,0.0,0.90),
-          }
-          mesh={
-            "white":(None,0.04,1.0),
-            "red":(0.0,1.0,1.0),
-            "yellow":(0.145,1.0,1.0),
+            "burgundy":(0.975,0.78,0.62),
           }
           for name,(h,s,v) in pants.items():
             recolor(pants_src,os.path.join(out,"pants_"+name+".png"),h,s,v)
-          for name,(h,s,v) in mesh.items():
-            recolor(mesh_src,os.path.join(out,"mesh_"+name+".png"),h,s,v)
 
+          # Keep the fishnet texture exactly as supplied; only trousers are recolored.
           # Reuse the exact isolated character, camera, and lighting from the pose previews.
           exec(compile(open("tf-char-rig-test/render_previews.py").read(),
                        "render_previews.py","exec"))
@@ -514,23 +508,21 @@ jobs:
           bpy.ops.render.render(write_still=True)
           renders=0
           for p_name in pants:
-            for m_name in mesh:
-              pant_image=bpy.data.images.load(os.path.abspath(os.path.join(out,"pants_"+p_name+".png")),check_existing=False)
-              mesh_image=bpy.data.images.load(os.path.abspath(os.path.join(out,"mesh_"+m_name+".png")),check_existing=False)
-              pant_node.image=pant_image
-              fishnet_node.image=mesh_image
-              # Assert shoes and outer shirt keep their original image links for every combination.
-              assert [n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_boot
-              assert [n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_skirt
-              scene.render.filepath=os.path.abspath(os.path.join(out,"pants_"+p_name+"__mesh_"+m_name+".png"))
-              bpy.ops.render.render(write_still=True)
-              renders+=1
+            pant_image=bpy.data.images.load(os.path.abspath(os.path.join(out,"pants_"+p_name+".png")),check_existing=False)
+            pant_node.image=pant_image
+            fishnet_node.image=original_mesh
+            assert fishnet_node.image==original_mesh, "Fishnet texture must remain original"
+            assert [n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_boot
+            assert [n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_skirt
+            scene.render.filepath=os.path.abspath(os.path.join(out,"pants_"+p_name+"__mesh_original.png"))
+            bpy.ops.render.render(write_still=True)
+            renders+=1
           pant_node.image=original_pant
           fishnet_node.image=original_mesh
-          print("INDEPENDENT_COLOR_COMBINATIONS_RENDERED:",renders)
-          print("PRESERVED_MATERIALS:",{"shoes":"boot","outer_shirt":"Skirt","original_character":"00_original_character.png"})
-          PY
-          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_color_variants.py
+          print("TROUSER_ONLY_VARIANTS_RENDERED:",renders)
+          print("FISHNET_TEXTURE_PRESERVED:",True)
+          print("PRESERVED_MATERIALS:",{"fishnet":"original","shoes":"boot","outer_shirt":"Skirt","original_character":"00_original_character.png"})
+          PY          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_color_variants.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-main-experimental-rig-test
