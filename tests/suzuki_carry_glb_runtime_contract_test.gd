@@ -110,22 +110,27 @@ func _run() -> void:
 			var source_material := mesh.mesh.surface_get_material(surface_index)
 			if source_material != null and source_material.resource_name in ["S_Boya.001", "S_Boya.002"]:
 				var override_material := mesh.get_surface_override_material(surface_index) as StandardMaterial3D
-				if override_material != null and override_material.albedo_color.is_equal_approx(Color(0.32, 0.018, 0.065, 1.0)):
+				if override_material != null and override_material.albedo_color.is_equal_approx(Color(0.32, 0.018, 0.065, 1.0)) and override_material.albedo_texture == null:
 					burgundy_surfaces += 1
 	if burgundy_surfaces == 0:
 		_fail("Burgundy body color was not applied to S Boya surfaces.")
 		return
 	if not vehicle.call("set_suzuki_carry_color", "white"):
-		_fail("Suzuki Carry original white paint could not be restored.")
+		_fail("Suzuki Carry white body color could not be applied.")
 		return
+	var white_surfaces := 0
 	for mesh in runtime_meshes:
 		if mesh.mesh == null:
 			continue
 		for surface_index in range(mesh.mesh.get_surface_count()):
 			var source_material := mesh.mesh.surface_get_material(surface_index)
-			if source_material != null and source_material.resource_name in ["S_Boya.001", "S_Boya.002"] and mesh.get_surface_override_material(surface_index) != null:
-				_fail("Suzuki Carry white selection did not restore the original body material.")
-				return
+			if source_material != null and source_material.resource_name in ["S_Boya.001", "S_Boya.002"]:
+				var white_override := mesh.get_surface_override_material(surface_index) as StandardMaterial3D
+				if white_override != null and white_override.albedo_color.is_equal_approx(Color(0.92, 0.92, 0.88, 1.0)) and white_override.albedo_texture == null:
+					white_surfaces += 1
+	if white_surfaces == 0:
+		_fail("Suzuki Carry white paint did not clear the baked blue albedo texture.")
+		return
 	for material_name in lamp_material_names:
 		var lamp_found := false
 		for mesh in runtime_meshes:
@@ -138,7 +143,7 @@ func _run() -> void:
 		if not lamp_found:
 			_fail("Lamp material disappeared after burgundy paint: " + material_name)
 			return
-	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=fitted white_default=restored burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
+	print("SUZUKI_CARRY_CONTRACT_RESULT glb=loaded materials=passed runtime_model=loaded collision=fitted white_paint=passed burgundy_option=passed lamps=preserved mesh_count=", runtime_meshes.size(), " status=passed")
 	vehicle.queue_free()
 	quit(0)
 
