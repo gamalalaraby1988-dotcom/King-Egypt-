@@ -40,7 +40,8 @@ jobs:
           7z x "texture-source/assets/TF_char_Textures.7z" -o"texture-source/extracted/archive-1" -y
           7z x "texture-source/assets/TF_char_Textures 2.7z" -o"texture-source/extracted/archive-2" -y
           find texture-source/extracted -type f | sort > texture-source/extracted/extracted-file-list.txt
-          cp -a texture-source/extracted original-tf-character-extraction/source-textures
+          mkdir -p original-tf-character-extraction/source-textures
+          cp -a texture-source/extracted/. original-tf-character-extraction/source-textures/
 
       - name: Verify original source file
         shell: bash
