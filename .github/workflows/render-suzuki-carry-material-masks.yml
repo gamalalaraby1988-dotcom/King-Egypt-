@@ -118,6 +118,71 @@ jobs:
           print(f"Rendered {count} masks for {len(important)} objects; original material manifest saved.")
           PY
           blender -b -t 2 --python /tmp/suzuki/masks.py
+      - name: Render separate royal burgundy body preview (original asset unchanged)
+        run: |
+          cat > /tmp/suzuki/burgundy_preview.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from mathutils import Vector
+          src=Path("/tmp/suzuki/nested/Files/Suzuki Carry.FBX")
+          out=Path("/tmp/suzuki/masks")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          changed=[]
+          burgundy=bpy.data.materials.new("PREVIEW_ONLY_Royal_Burgundy")
+          burgundy.diffuse_color=(0.24,0.012,0.045,1)
+          burgundy.use_nodes=True
+          bs=burgundy.node_tree.nodes.get("Principled BSDF")
+          bs.inputs["Base Color"].default_value=(0.24,0.012,0.045,1)
+          bs.inputs["Metallic"].default_value=0.28
+          bs.inputs["Roughness"].default_value=0.3
+          for obj in meshes:
+              for i,slot in enumerate(obj.material_slots):
+                  if slot.material and slot.material.name=="S Boya":
+                      obj.material_slots[i].material=burgundy
+                      changed.append((obj.name,i))
+          if not changed: raise SystemExit("No S Boya paint slots found; preview not rendered")
+          pts=[obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
+          mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(mn+mx)*0.5
+          span=max((mx-mn).length,1.0)
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE"
+          scene.eevee.use_gtao=True
+          scene.eevee.gtao_distance=span*0.025
+          scene.render.resolution_x=1400
+          scene.render.resolution_y=1050
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          world=bpy.data.worlds.new("PreviewWorld")
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.12,0.12,0.12,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.5
+          scene.world=world
+          def area(name,loc,power,size):
+              data=bpy.data.lights.new(name,"AREA"); data.energy=power; data.shape="DISK"; data.size=size
+              ob=bpy.data.objects.new(name,data); scene.collection.objects.link(ob)
+              ob.location=center+Vector(loc)*span
+              ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+          area("Key", (1,-2,2), span*180, span*1.1)
+          area("Fill", (-2,-1,0.8), span*90, span*1.4)
+          area("Rim", (0.5,2,1.5), span*220, span*0.9)
+          cam_data=bpy.data.cameras.new("PreviewCamera")
+          cam=bpy.data.objects.new("PreviewCamera",cam_data); scene.collection.objects.link(cam); scene.camera=cam
+          cam_data.type="ORTHO"; cam_data.ortho_scale=span*1.18
+          cam.location=center+Vector((1.8,-2.8,1.15)).normalized()*span*2.6
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.filepath=str(out/"suzuki-carry-royal-burgundy-preview.png")
+          bpy.ops.render.render(write_still=True)
+          (out/"burgundy_preview_material_changes.txt").write_text(
+              "PREVIEW ONLY. Original FBX was imported fresh and not saved or modified.\n"+
+              "\n".join(f"{name}: replaced only S Boya slot {idx}" for name,idx in changed))
+          print("Burgundy preview rendered; changed slots:",changed)
+          PY
+          blender -b -t 2 --python /tmp/suzuki/burgundy_preview.py
       - uses: actions/upload-artifact@v4
         with:
           name: suzuki-carry-true-original-material-masks
