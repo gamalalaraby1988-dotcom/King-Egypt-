@@ -1,5 +1,5 @@
 name: Render Suzuki Carry focused part masks
-run-name: Render Suzuki Carry focused part masks
+run-name: Render Suzuki Carry white amber red realistic lamp preview
 on:
   push:
     branches:
@@ -102,7 +102,7 @@ jobs:
                   if not mat: continue
                   if mat.name=="S Boya":
                       paint_slots.append((obj,i))
-                  # Only the two confirmed original cool-color lamp regions:
+                  # Only the three confirmed original cool-color lamp regions:
                   # Headlights/Lights is purple; Signal/Signal is light blue-cyan.
                   if obj.name=="Headlights" and mat.name=="Lights":
                       obj.material_slots[i].material=white_headlamp
@@ -117,6 +117,10 @@ jobs:
           if not any("realistic neutral-white automotive headlamp" in x for x in changes): raise SystemExit("Confirmed purple lamp material Lights not found")
           if not any("realistic amber automotive turn signal" in x for x in changes): raise SystemExit("Confirmed light-blue lamp material Signal not found")
           if not any("realistic red rear tail/brake lamp" in x for x in changes): raise SystemExit("Confirmed rear purple/blue Stop lamp material not found")
+          # Record explicit assertions so the artifact proves all three regions were replaced.
+          assert any("Headlights: Lights" in x and "neutral-white" in x for x in changes)
+          assert any("Signal: Signal" in x and "amber" in x for x in changes)
+          assert any("Stops: Stop" in x and "red rear" in x for x in changes)
           pts=[obj.matrix_world @ Vector(c) for obj in meshes for c in obj.bound_box]
           mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
           mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
