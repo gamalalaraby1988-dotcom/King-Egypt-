@@ -12,7 +12,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -127,8 +127,11 @@ jobs:
           center=(mn+mx)*0.5; span=max((mx-mn).length,1.0)
           scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE"
-          scene.render.resolution_x=1400; scene.render.resolution_y=1050
-          scene.render.resolution_percentage=100
+          scene.render.resolution_x=1000; scene.render.resolution_y=750
+          scene.render.resolution_percentage=65
+          # Lower EEVEE sampling for a fast review render; keep original asset untouched.
+          if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+              scene.eevee.taa_render_samples=8
           scene.render.image_settings.file_format="PNG"
           world=bpy.data.worlds.new("PreviewWorld"); world.use_nodes=True
           world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.12,0.12,0.12,1)
@@ -161,7 +164,8 @@ jobs:
               scene.camera=cam2; cd2.type="ORTHO"; cd2.ortho_scale=span*0.42
               cam2.location=target+direction*span*1.05
               cam2.rotation_euler=(target-cam2.location).to_track_quat("-Z","Y").to_euler()
-              scene.render.resolution_x=1200; scene.render.resolution_y=900
+              scene.render.resolution_x=800; scene.render.resolution_y=600
+              scene.render.resolution_percentage=65
               scene.render.filepath=str(out/filename)
               bpy.ops.render.render(write_still=True)
               bpy.data.objects.remove(cam2,do_unlink=True)
