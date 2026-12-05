@@ -20,7 +20,7 @@ jobs:
       - name: Install Blender and archive tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender
+          sudo apt-get install -y p7zip-full blender libegl1 libgl1 libxrender1 libxext6
       - name: Extract original FBX
         run: |
           set -euo pipefail
