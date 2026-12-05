@@ -7,6 +7,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
         version="4.5.0"
         archive="blender-${version}-linux-x64.tar.xz"
         url="https://download.blender.org/release/Blender4.5/${archive}"
