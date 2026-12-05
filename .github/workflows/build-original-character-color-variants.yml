@@ -21,108 +21,106 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Set up Blender
         uses: ./.github/actions/setup-blender
-      - name: Install image tools
-        run: |
-          blender -b --python-expr "import ensurepip; ensurepip.bootstrap()"
-          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'pillow', 'numpy'])"
-      - name: Generate variants from the original GLB without changing other materials
+      - name: Generate nine variants using Blender native image tools
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p /tmp/character-colors
           cat > /tmp/build.py <<'PY'
-          import bpy, os
-          import numpy as np
-          from PIL import Image
+          import bpy, os, array
 
           src=os.path.abspath("assets/models/characters/king_egypt_character_original.glb")
           out="/tmp/character-colors"
           if not os.path.isfile(src): raise RuntimeError("Original approved GLB not found")
           bpy.ops.import_scene.gltf(filepath=src)
           mats=list(bpy.data.materials)
-          print("SOURCE_MATERIALS:",[m.name for m in mats])
 
-          def material(prefix):
-            found=[m for m in mats if m.name.casefold()==prefix.casefold()]
-            if len(found)!=1: raise RuntimeError("Expected exactly one material %s; found %s"%(prefix,[m.name for m in found]))
+          def material(name):
+            found=[m for m in mats if m.name.casefold()==name.casefold()]
+            if len(found)!=1: raise RuntimeError("Expected one material %s; got %s"%(name,[m.name for m in found]))
             m=found[0]
-            if not m.use_nodes: raise RuntimeError(prefix+" has no nodes")
-            candidates=[]
+            if not m.use_nodes: raise RuntimeError(name+" has no node graph")
+            nodes=[]
             for link in m.node_tree.links:
               if link.to_socket.name=="Base Color" and link.from_node.type=="TEX_IMAGE" and link.from_node.image:
-                candidates.append(link.from_node)
-            if len(candidates)!=1: raise RuntimeError("Expected one base-color image on %s; found %d"%(prefix,len(candidates)))
-            return m,candidates[0]
+                nodes.append(link.from_node)
+            if len(nodes)!=1: raise RuntimeError("Expected one base-color image on %s; got %d"%(name,len(nodes)))
+            return m,nodes[0]
 
           pant,pnode=material("pant")
-          fish, fnode=material("Fishnet")
+          fish,fnode=material("Fishnet")
           boot=next((m for m in mats if m.name.casefold()=="boot"),None)
           shirt=next((m for m in mats if m.name.casefold()=="skirt"),None)
-          if boot is None or shirt is None: raise RuntimeError("Original boot or Skirt material is missing")
-          def assignments(m):
-            return [(n.name,n.image.name if n.image else None) for n in m.node_tree.nodes if n.type=="TEX_IMAGE"]
-          boot_before=assignments(boot); shirt_before=assignments(shirt)
+          if boot is None or shirt is None: raise RuntimeError("Original boot or outer shirt material missing")
 
-          def save_source(img,name):
-            p=os.path.join(out,name)
-            img.save_render(p,scene=bpy.context.scene)
-            return p
-          ps=save_source(pnode.image,"pants_source.png")
-          fs=save_source(fnode.image,"fishnet_source.png")
+          def links(m):
+            return [(n.name,n.image.name if n.image else None,n.image.filepath if n.image else None)
+                    for n in m.node_tree.nodes if n.type=="TEX_IMAGE"]
+          boot_before=links(boot); shirt_before=links(shirt)
 
-          def recolor(src,dst,hue,sat,scale):
-            im=Image.open(src).convert("RGBA")
-            a=np.asarray(im).copy()
-            rgb=a[:,:,:3].astype(np.float32)/255.0
-            # Convert original texture to luminance so folds, shadows and fine detail survive.
-            lum=(rgb[:,:,0]*0.2126+rgb[:,:,1]*0.7152+rgb[:,:,2]*0.0722)*scale
-            lum=np.clip(lum,0,1)
-            h=hue*6.0; c=lum*sat; x=c*(1-abs((h%2)-1)); m=lum-c
-            if h<1: rr,gg,bb=c,x,0
-            elif h<2: rr,gg,bb=x,c,0
-            elif h<3: rr,gg,bb=0,c,x
-            elif h<4: rr,gg,bb=0,x,c
-            elif h<5: rr,gg,bb=x,0,c
-            else: rr,gg,bb=c,0,x
-            rgbout=np.stack([rr+m,gg+m,bb+m],axis=2)
-            a[:,:,:3]=np.clip(rgbout*255,0,255).astype(np.uint8)
-            Image.fromarray(a,"RGBA").save(dst)
+          def recolor(source,name,rgb):
+            w,h=source.size
+            if w<1 or h<1: raise RuntimeError("Source texture has invalid dimensions")
+            raw=array.array('f',[0.0])*(w*h*4)
+            source.pixels.foreach_get(raw)
+            result=array.array('f',[0.0])*(w*h*4)
+            # Retain the source texture's folds, shadows, alpha and fine detail.
+            for i in range(0,len(raw),4):
+              lum=0.2126*raw[i]+0.7152*raw[i+1]+0.0722*raw[i+2]
+              # A restrained floor keeps dark folds visible while preserving each chosen color.
+              factor=0.20+0.80*lum
+              result[i]=min(1.0,rgb[0]*factor)
+              result[i+1]=min(1.0,rgb[1]*factor)
+              result[i+2]=min(1.0,rgb[2]*factor)
+              result[i+3]=raw[i+3]
+            image=bpy.data.images.new(name,width=w,height=h,alpha=True,float_buffer=False)
+            image.pixels.foreach_set(result)
+            image.file_format='PNG'
+            image.filepath_raw=os.path.join(out,name+".png")
+            image.save()
+            image.pack()
+            return image
 
-          pants={"black":(0.0,0.0,0.36),"camel":(0.095,0.58,0.88),"grey":(0.0,0.0,0.68)}
-          nets={"white":(0.0,0.02,1.0),"red":(0.0,0.90,0.92),"yellow":(0.145,0.92,0.98)}
-          generated={}
-          for name,(h,s,v) in pants.items():
-            p=os.path.join(out,"pants_"+name+".png"); recolor(ps,p,h,s,v); generated["p_"+name]=p
-          for name,(h,s,v) in nets.items():
-            p=os.path.join(out,"fishnet_"+name+".png"); recolor(fs,p,h,s,v); generated["f_"+name]=p
+          pant_colors={
+            "black":(0.10,0.10,0.10),
+            "camel":(0.62,0.39,0.20),
+            "grey":(0.40,0.40,0.40),
+          }
+          fish_colors={
+            "white":(0.92,0.92,0.92),
+            "red":(0.72,0.035,0.045),
+            "yellow":(0.95,0.66,0.025),
+          }
+          pimgs={k:recolor(pnode.image,"pants_"+k,v) for k,v in pant_colors.items()}
+          fimgs={k:recolor(fnode.image,"fishnet_"+k,v) for k,v in fish_colors.items()}
 
-          def image(path):
-            im=bpy.data.images.load(path,check_existing=False); im.pack(); return im
-          n=0
-          for pn in pants:
-            for fn in nets:
-              pnode.image=image(generated["p_"+pn])
-              fnode.image=image(generated["f_"+fn])
-              if assignments(boot)!=boot_before or assignments(shirt)!=shirt_before:
-                raise RuntimeError("Shoe or outer-shirt image assignment changed")
+          count=0
+          for pn in pant_colors:
+            for fn in fish_colors:
+              pnode.image=pimgs[pn]
+              fnode.image=fimgs[fn]
+              if links(boot)!=boot_before or links(shirt)!=shirt_before:
+                raise RuntimeError("A shoe or outer-shirt texture assignment changed")
               name="pants_"+pn+"__fishnet_"+fn+".glb"
               target=os.path.join(out,name)
               bpy.ops.export_scene.gltf(filepath=target,export_format="GLB",use_selection=False)
               if not os.path.isfile(target) or os.path.getsize(target)<100000:
-                raise RuntimeError("Invalid export "+name)
-              print("EXPORTED",name,os.path.getsize(target)); n+=1
-          if n!=9: raise RuntimeError("Expected 9 variants, got "+str(n))
-          if assignments(boot)!=boot_before or assignments(shirt)!=shirt_before:
-            raise RuntimeError("Original shoe or outer-shirt textures were changed")
-          print("PASS: nine combinations from original GLB; shoes and outer shirt unchanged")
+                raise RuntimeError("Invalid GLB export: "+name)
+              print("EXPORTED",name,os.path.getsize(target))
+              count+=1
+          if count!=9: raise RuntimeError("Expected nine combinations, got "+str(count))
+          if links(boot)!=boot_before or links(shirt)!=shirt_before:
+            raise RuntimeError("Original shoe or outer-shirt image assignments changed")
+          print("PASS: nine color combinations; original boot and shirt texture links unchanged")
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/build.py
           cat > /tmp/character-colors/README.txt <<'EOF'
-          Generated from assets/models/characters/king_egypt_character_original.glb.
-          Trouser colors: black, camel, grey.
-          Fishnet colors: white, red, yellow.
-          Nine independent combinations. Original GLB is not overwritten.
-          Original boot and outer shirt image assignments are checked unchanged.
+          Generated from the approved original character GLB.
+          Trousers: black, camel, grey.
+          Fishnet: white, red, yellow.
+          Nine independent combinations.
+          Original GLB is not overwritten.
+          Shoe and outer-shirt image assignments are checked unchanged.
           Review exports only; not yet integrated into the player scene.
           EOF
           cd /tmp && zip -qr king-egypt-original-character-color-choices.zip character-colors
