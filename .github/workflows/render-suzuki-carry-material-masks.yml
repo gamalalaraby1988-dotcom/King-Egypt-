@@ -49,6 +49,8 @@ jobs:
           bpy.ops.wm.fbx_import(filepath=str(src))
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise SystemExit("No mesh objects imported")
+          # Preserve original material slots and polygon indices before creating masks.
+          originals={o.name: {"materials":[s.material for s in o.material_slots], "indices":[p.material_index for p in o.data.polygons]} for o in meshes}
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           mn=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
           mx=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
@@ -88,18 +90,17 @@ jobs:
               slug=re.sub(r"[^A-Za-z0-9_.-]+","_",obj.name)[:48]
               scene.render.filepath=str(out/f"{slug}__overview.png")
               bpy.ops.render.render(write_still=True); count+=1
-              # For the main body only, isolate each original material region.
-              if "body" in obj.name.lower():
-                  original=[]
-                  for slot in obj.material_slots:
-                      original.append(slot.material.name if slot.material else "None")
-                  indices=[p.material_index for p in obj.data.polygons]
-                  for mi,label in enumerate(original):
-                      obj.data.materials.clear(); obj.data.materials.append(dark); obj.data.materials.append(white)
-                      for p,old in zip(obj.data.polygons,indices): p.material_index=1 if old==mi else 0
-                      safe=re.sub(r"[^A-Za-z0-9_.-]+","_",label)[:32]
-                      scene.render.filepath=str(out/f"{slug}__bodymat_{mi}_{safe}.png")
-                      bpy.ops.render.render(write_still=True); count+=1
+              # Isolate every original material region on key parts, not just the body.
+              saved=originals[obj.name]
+              original=saved["materials"]
+              indices=saved["indices"]
+              for mi,material in enumerate(original):
+                  label=material.name if material else f"slot_{mi}"
+                  obj.data.materials.clear(); obj.data.materials.append(dark); obj.data.materials.append(white)
+                  for p,old in zip(obj.data.polygons,indices): p.material_index=1 if old==mi else 0
+                  safe=re.sub(r"[^A-Za-z0-9_.-]+","_",label)[:32]
+                  scene.render.filepath=str(out/f"{slug}__mat_{mi}_{safe}.png")
+                  bpy.ops.render.render(write_still=True); count+=1
               obj.data.materials.clear(); obj.data.materials.append(dark)
               for p in obj.data.polygons: p.material_index=0
           print(f"Rendered {count} focused masks for {len(important)} named mesh objects.")
