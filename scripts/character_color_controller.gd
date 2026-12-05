@@ -3,19 +3,15 @@ class_name CharacterColorController
 ## Changes only the imported pants and fishnet material slots. Source textures and shoes stay untouched.
 
 const SAVE_PATH := "user://king_egypt_character_colors.cfg"
-const PANTS_OPTIONS := ["original", "black", "camel", "grey"]
-const FISHNET_OPTIONS := ["original", "white", "red", "yellow"]
+const PANTS_OPTIONS := ["original", "black", "camel", "burgundy"]
+const FISHNET_OPTIONS := ["original"]
 
 const PANTS_COLORS := {
 	"black": Color("#252525"),
 	"camel": Color("#a8794d"),
-	"grey": Color("#777777")
+	"burgundy": Color("#6b263b")
 }
-const FISHNET_COLORS := {
-	"white": Color("#ffffff"),
-	"red": Color("#c62828"),
-	"yellow": Color("#f2c230")
-}
+const FISHNET_COLORS := {}
 
 static func apply_to_character(character: Node, pants_id: String, fishnet_id: String) -> Dictionary:
 	var result := {"pants": 0, "fishnet": 0}
