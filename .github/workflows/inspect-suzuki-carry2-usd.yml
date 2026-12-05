@@ -100,7 +100,7 @@ jobs:
               scene.render.filepath=str(out/f'carry2-usd-{name}.png')
               bpy.ops.render.render(write_still=True)
           PY
-          blender -b -t 2 --python /tmp/carry2/inspect_usd.py 2>&1 | tee /tmp/carry2/out/blender.log
+          /opt/blender42/blender -b -t 2 --python /tmp/carry2/inspect_usd.py 2>&1 | tee /tmp/carry2/out/blender.log
           test -s /tmp/carry2/out/carry2-usd-geometry.json
           test -s /tmp/carry2/out/carry2-usd-three_quarter.png
       - uses: actions/upload-artifact@v4
