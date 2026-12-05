@@ -107,10 +107,10 @@ func _run() -> void:
 		if mesh.mesh == null:
 			continue
 		for surface_index in range(mesh.mesh.get_surface_count()):
-			var material := mesh.get_active_material(surface_index)
-			if material != null and material.resource_name == "S Boya":
+			var source_material := mesh.mesh.surface_get_material(surface_index)
+			if source_material != null and source_material.resource_name in ["S_Boya.001", "S_Boya.002"]:
 				var override_material := mesh.get_surface_override_material(surface_index) as StandardMaterial3D
-				if override_material != null and override_material.albedo_color == Color(0.32, 0.018, 0.065, 1.0):
+				if override_material != null and override_material.albedo_color.is_equal_approx(Color(0.32, 0.018, 0.065, 1.0)):
 					burgundy_surfaces += 1
 	if burgundy_surfaces == 0:
 		_fail("Burgundy body color was not applied to S Boya surfaces.")
@@ -122,8 +122,8 @@ func _run() -> void:
 		if mesh.mesh == null:
 			continue
 		for surface_index in range(mesh.mesh.get_surface_count()):
-			var material := mesh.get_active_material(surface_index)
-			if material != null and material.resource_name == "S Boya" and mesh.get_surface_override_material(surface_index) != null:
+			var source_material := mesh.mesh.surface_get_material(surface_index)
+			if source_material != null and source_material.resource_name in ["S_Boya.001", "S_Boya.002"] and mesh.get_surface_override_material(surface_index) != null:
 				_fail("Suzuki Carry white selection did not restore the original body material.")
 				return
 	for material_name in lamp_material_names:
