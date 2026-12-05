@@ -1,0 +1,90 @@
+name: Inspect TF Character FBX Rig
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/inspect-tf-char-main-fbx.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-fbx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup pinned Blender 4.5.0
+        uses: ./.github/actions/setup-blender
+      - name: Read-only FBX import and rig inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s assets/TF_char_main.fbx
+          mkdir -p tf-char-fbx-inspection
+          cat > /tmp/inspect_tf_fbx.py <<'PY'
+          import bpy, json, os
+          from mathutils import Vector
+          out = os.path.abspath("tf-char-fbx-inspection")
+          os.makedirs(out, exist_ok=True)
+          bpy.ops.import_scene.fbx(filepath=os.path.abspath("assets/TF_char_main.fbx"))
+          objects = list(bpy.context.scene.objects)
+          meshes = [o for o in objects if o.type == "MESH"]
+          arms = [o for o in objects if o.type == "ARMATURE"]
+          actions = list(bpy.data.actions)
+          report = {
+              "source": "assets/TF_char_main.fbx",
+              "source_modified": False,
+              "blender_version": bpy.app.version_string,
+              "objects": [{"name": o.name, "type": o.type, "parent": o.parent.name if o.parent else None} for o in objects],
+              "armatures": [],
+              "meshes": [],
+              "actions": [{"name": a.name, "frame_range": list(a.frame_range)} for a in actions]
+          }
+          for arm in arms:
+              report["armatures"].append({
+                  "name": arm.name,
+                  "bone_count": len(arm.data.bones),
+                  "bones": [{"name": b.name, "parent": b.parent.name if b.parent else None, "deform": b.use_deform} for b in arm.data.bones],
+                  "active_action": arm.animation_data.action.name if arm.animation_data and arm.animation_data.action else None
+              })
+          for obj in meshes:
+              weighted = {}
+              for v in obj.data.vertices:
+                  for g in v.groups:
+                      if g.weight > 0.000001:
+                          name = obj.vertex_groups[g.group].name
+                          weighted[name] = weighted.get(name, 0) + 1
+              report["meshes"].append({
+                  "name": obj.name,
+                  "vertices": len(obj.data.vertices),
+                  "faces": len(obj.data.polygons),
+                  "vertex_groups": [g.name for g in obj.vertex_groups],
+                  "weighted_vertices_by_group": weighted,
+                  "armature_modifiers": [{"name": m.name, "target": m.object.name if m.object else None} for m in obj.modifiers if m.type == "ARMATURE"],
+                  "materials": [m.name if m else None for m in obj.data.materials]
+              })
+          report["summary"] = {
+              "objects": len(objects), "meshes": len(meshes), "armatures": len(arms),
+              "bones": sum(len(a.data.bones) for a in arms), "actions": len(actions),
+              "skinned_meshes": sum(1 for m in meshes if any(x.type == "ARMATURE" for x in m.modifiers))
+          }
+          with open(os.path.join(out, "fbx-inspection.json"), "w") as f:
+              json.dump(report, f, indent=2)
+          with open(os.path.join(out, "fbx-inspection.txt"), "w") as f:
+              f.write("TF_char_main.fbx — imported for inspection only; original file not modified.\\n")
+              f.write(json.dumps(report, indent=2))
+          print("FBX_INSPECTION_COMPLETE", json.dumps(report["summary"]))
+          print("===== DETAILED FBX RIG REPORT =====")
+          print(json.dumps(report, indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/inspect_tf_fbx.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-main-fbx-inspection
+          path: tf-char-fbx-inspection/
+          if-no-files-found: error
+          retention-days: 14
