@@ -95,15 +95,20 @@ jobs:
                 if filename.lower().endswith((".png",".jpg",".jpeg",".tga",".bmp",".tif",".tiff",".webp")):
                   texture_by_name.setdefault(filename.casefold(),os.path.join(walk_root,filename))
           relinked=[]; unresolved=[]
+          # The FBX references an obsolete body-normal filename; the supplied
+          # texture archive contains body_normal_.png, which is the matching body normal map.
+          texture_aliases={"body_normal_fix_finger.png":"body_normal_.png"}
           for image in bpy.data.images:
             if image.source not in {"FILE","TILED"}: continue
             basename=os.path.basename(bpy.path.abspath(image.filepath)).casefold()
             candidate=texture_by_name.get(basename)
+            if candidate is None and basename in texture_aliases:
+              candidate=texture_by_name.get(texture_aliases[basename].casefold())
             if candidate:
               image.filepath=candidate
               try: image.reload(); relinked.append(os.path.basename(candidate))
               except Exception: unresolved.append(os.path.basename(candidate))
-            elif basename:
+            elif basename and basename not in {".",""}:
               unresolved.append(basename)
           all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           # Record exact source object/material/image-node assignments before any tinting.
@@ -128,10 +133,12 @@ jobs:
           # Diagnostic-only variant: omit bag_low_display from the isolated rig copy
           # to test whether it creates the dangling item between the legs.
           # Original FBX objects and source files remain untouched.
-          suspected_bag_meshes=[o.name for o in all_meshes if o.name.casefold()=="bag_low_display"]
-          meshes=[o for o in all_meshes if o.name.casefold() not in {"cube","bag_low_display"}]
+          suspected_bag_meshes=[o.name for o in all_meshes if o.name.casefold().startswith("bag_low")]
+          meshes=[o for o in all_meshes if o.name.casefold()!="cube" and not o.name.casefold().startswith("bag_low")]
           if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube and diagnostic bag candidate")
           print("DIAGNOSTICALLY_EXCLUDED_BAG_MESHES:", suspected_bag_meshes)
+          if not suspected_bag_meshes:
+            raise RuntimeError("Expected bag_low* source mesh was not found; refuse to label preview as bag-free")
           bpy.context.view_layer.update()
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
@@ -390,11 +397,23 @@ jobs:
           scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/01-neutral.png")
           bpy.ops.render.render(write_still=True)
           if pb:
-            pb.rotation_euler=(math.radians(-55),0,0)
+            # Render both signs on each local Euler axis. The prior X/-55 pose
+            # was visually wrong, so no single direction is assumed approved.
+            for axis in range(3):
+              for sign in (-1,1):
+                angles=[0.0,0.0,0.0]
+                angles[axis]=math.radians(55*sign)
+                pb.rotation_euler=angles
+                bpy.context.view_layer.update()
+                suffix=("minus" if sign<0 else "plus")
+                scene.render.filepath=os.path.abspath(
+                  "tf-char-rig-test/previews/arm_axis_"+str(axis)+"_"+suffix+".png")
+                bpy.ops.render.render(write_still=True)
+            pb.rotation_euler=(0,0,0)
             bpy.context.view_layer.update()
-          scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/02-left-arm-raised.png")
-          bpy.ops.render.render(write_still=True)
-          if pb: pb.rotation_euler=(0,0,0)
+            # Keep the legacy filename as a neutral reference, not a claimed raised-arm pose.
+            scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/02-left-arm-raised.png")
+            bpy.ops.render.render(write_still=True)
           bpy.context.view_layer.update()
           aim_and_fit((1,0,0))
           scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/03-side-view.png")
