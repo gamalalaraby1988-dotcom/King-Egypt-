@@ -35,7 +35,8 @@ func _run() -> void:
 		"SuzukiCarry_Realistic_White_Headlamp",
 		"SuzukiCarry_Realistic_Amber_Signal",
 		"SuzukiCarry_Realistic_Red_TailLamp",
-		"S Boya"
+		"S_Boya.001",
+		"S_Boya.002"
 	]
 	var found := {}
 	for mesh in glb_meshes:
@@ -93,7 +94,7 @@ func _run() -> void:
 			continue
 		for surface_index in range(mesh.mesh.get_surface_count()):
 			var material := mesh.get_active_material(surface_index)
-			if material != null and material.resource_name == "S Boya":
+			if material != null and material.resource_name in ["S_Boya.001", "S_Boya.002"]:
 				body_paint_surfaces += 1
 	if body_paint_surfaces == 0:
 		_fail("Suzuki Carry body paint surface was not found at runtime.")
