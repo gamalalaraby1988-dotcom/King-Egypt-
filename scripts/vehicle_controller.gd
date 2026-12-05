@@ -26,9 +26,11 @@ func set_vehicle_model(vehicle_id: String) -> void:
 		_imported_vehicle_model_root = null
 	_active_vehicle_model_id = vehicle_id
 	var collision := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if vehicle_id in ["jeep_compass_2021", "jeep_renegade_2016", "volkswagen_beetle_1963_ivory", "volkswagen_beetle_1963_blue", "volkswagen_beetle_1963_red", "volkswagen_beetle_1963_mint"]:
+	if vehicle_id in ["suzuki_carry", "jeep_compass_2021", "jeep_renegade_2016", "volkswagen_beetle_1963_ivory", "volkswagen_beetle_1963_blue", "volkswagen_beetle_1963_red", "volkswagen_beetle_1963_mint"]:
 		var model_path := ""
 		match vehicle_id:
+			"suzuki_carry":
+				model_path = "res://assets/models/suzuki-carry.glb"
 			"jeep_compass_2021":
 				model_path = "res://assets/models/jeep-compass-2021.glb"
 			"jeep_renegade_2016":
@@ -54,7 +56,7 @@ func set_vehicle_model(vehicle_id: String) -> void:
 		_imported_vehicle_model_root.position.y = 0.7273
 		add_child(_imported_vehicle_model_root)
 		_imported_vehicle_model_root.add_child(packed.instantiate())
-		if is_instance_valid(collision):
+		if is_instance_valid(collision) and vehicle_id != "suzuki_carry":
 			var jeep_shape := BoxShape3D.new()
 			jeep_shape.size = Vector3(2.30, 2.03, 4.93)
 			collision.shape = jeep_shape
