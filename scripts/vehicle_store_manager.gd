@@ -128,3 +128,21 @@ func select_horus_color(color_id: String) -> bool:
 		return false
 	config.set_value("profile", "selected_horus_color", color_id)
 	return WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips"))
+
+
+func get_selected_suzuki_carry_color() -> String:
+	var config := ConfigFile.new()
+	if config.load(_save_path()) != OK:
+		return "white"
+	var selected := str(config.get_value("profile", "selected_suzuki_carry_color", "white"))
+	return selected if selected in ["white", "burgundy"] else "white"
+
+
+func select_suzuki_carry_color(color_id: String) -> bool:
+	if not ["white", "burgundy"].has(color_id) or not has_vehicle("suzuki_carry"):
+		return false
+	var config := ConfigFile.new()
+	if config.load(_save_path()) != OK:
+		return false
+	config.set_value("profile", "selected_suzuki_carry_color", color_id)
+	return WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips"))
