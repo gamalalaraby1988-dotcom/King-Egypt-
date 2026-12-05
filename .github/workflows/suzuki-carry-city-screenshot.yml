@@ -53,6 +53,10 @@ jobs:
               root.add_child(city)
               for frame in range(180):
                   await process_frame
+              if city.has_method("_select_offline_mode"):
+                  city.call("_select_offline_mode")
+              for frame in range(60):
+                  await process_frame
               var vehicle_packed := load("res://scenes/vehicle.tscn") as PackedScene
               if vehicle_packed == null:
                   push_error("Could not load the game's vehicle controller scene")
@@ -74,10 +78,14 @@ jobs:
                   push_error("Approved Suzuki Carry GLB did not load into the game vehicle controller")
                   quit(1)
                   return
-              for layer_name in ["MobileHUD", "CityActionHUD", "VehicleInteractionLayer"]:
-                  var layer := city.get_node_or_null(layer_name)
-                  if layer != null:
-                      layer.visible = false
+              # Hide every CanvasLayer for a clean in-game 3D capture, including GameModeSelection.
+              var pending: Array[Node] = [city]
+              while not pending.is_empty():
+                  var current: Node = pending.pop_back()
+                  if current is CanvasLayer:
+                      (current as CanvasLayer).visible = false
+                  for child in current.get_children():
+                      pending.append(child)
               var camera := Camera3D.new()
               camera.name = "CityScreenshotCamera"
               camera.fov = 48.0
