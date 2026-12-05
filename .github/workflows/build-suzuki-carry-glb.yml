@@ -1,0 +1,72 @@
+name: Build and integrate Suzuki Carry GLB
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/build-suzuki-carry-glb.yml
+      - tools/build_suzuki_carry_glb.py
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender libegl1 libgl1 libxrender1 libxext6
+      - name: Extract original Suzuki FBX
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/suzuki/source /tmp/suzuki/nested
+          7z x "assets/Suzuki Horse.7z" -o/tmp/suzuki/source -y
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root=Path("/tmp/suzuki")
+          for archive in Path("/tmp/suzuki/source").rglob("*.zip"):
+              target=root/"nested"/archive.stem
+              target.mkdir(parents=True,exist_ok=True)
+              with ZipFile(archive) as z:
+                  z.extractall(target)
+          model=root/"nested"/"Files"/"Suzuki Carry.FBX"
+          if not model.is_file():
+              raise SystemExit(f"Missing source model: {model}")
+          PY
+      - name: Export Godot-ready GLB with approved realistic lamps
+        run: |
+          blender -b -t 2 --python-exit-code 1 --python tools/build_suzuki_carry_glb.py
+          test -s assets/models/suzuki-carry.glb
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("assets/models/suzuki-carry.glb")
+          assert p.stat().st_size > 100_000
+          print(f"GLB ready: {p.stat().st_size} bytes")
+          PY
+      - name: Commit generated GLB to project branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/suzuki-carry.glb
+          if git diff --cached --quiet; then
+            echo "No GLB changes to commit."
+          else
+            git commit -m "Integrate Suzuki Carry with approved realistic lamps"
+            git push origin HEAD:feature/expanded-city-master-plan
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suzuki-carry-godot-glb
+          path: |
+            assets/models/suzuki-carry.glb
+            /tmp/suzuki/integration_manifest.json
+          if-no-files-found: error
+          retention-days: 14
