@@ -56,8 +56,8 @@ jobs:
           print("BAG_LOW_DISPLAY_PRESENT=false")
           print("FISHNET_MATERIAL_PRESENT=true")
           os.makedirs(".ci", exist_ok=True)
-          bpy.ops.export_scene.gltf(filepath=os.path.abspath(".ci/TF_char_main_ci.glb"), export_format="GLB")
-          print("GODOT_TEST_GLB_EXPORTED=.ci/TF_char_main_ci.glb")
+          bpy.ops.export_scene.gltf(filepath=os.path.abspath("tests/ci_tf_char_main_ci.glb"), export_format="GLB")
+          print("GODOT_TEST_GLB_EXPORTED=tests/ci_tf_char_main_ci.glb")
           '
 
       - name: Install Godot 4.7.2
@@ -82,7 +82,7 @@ jobs:
           extends SceneTree
 
           func _initialize() -> void:
-              var resource = load("res://.ci/TF_char_main_ci.glb")
+              var resource = load("res://tests/ci_tf_char_main_ci.glb")
               if resource == null or not (resource is PackedScene):
                   push_error("SINGLE_CHARACTER_GLB_LOAD_FAILED")
                   quit(1)
@@ -110,6 +110,7 @@ jobs:
               for child in node.get_children():
                   _inspect(child, counts)
           GDSCRIPT
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --editor --path . --import
           LOG=/tmp/godot-single-character.log
           set +e
           /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://.ci_single_character_test.gd 2>&1 | tee "$LOG"
