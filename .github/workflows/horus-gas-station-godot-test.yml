@@ -61,7 +61,7 @@ jobs:
           assert doc.get("meshes"), "GLB contains no meshes"
           print("HORUS_GLB_STRUCTURE status=passed bytes=", len(data), "meshes=", len(doc["meshes"]), "nodes=", len(doc.get("nodes", [])))
           PY
-          npm install --global gltf-validator
+          npm install --no-save gltf-validator
           node - <<'JS'
           const fs = require('fs');
           const validator = require('gltf-validator');
