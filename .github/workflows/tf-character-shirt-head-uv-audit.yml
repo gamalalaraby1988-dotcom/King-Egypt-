@@ -76,7 +76,7 @@ jobs:
           with open("uv-audit/output/all-mesh-material-inventory.json","w") as f:
             json.dump(inventory,f,indent=2)
           print("ALL_MESH_MATERIAL_INVENTORY:",json.dumps(inventory))
-          targets={"shirt_low","shirt_low_fishnet","head_low","Hair"}
+          targets={"shirt_low","shirt_low_fishnet","head_low","hair"}
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold() in targets]
           found={o.name.casefold() for o in meshes}
           missing=targets-found
