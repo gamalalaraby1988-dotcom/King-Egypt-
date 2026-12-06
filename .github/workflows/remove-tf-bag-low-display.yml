@@ -1,5 +1,9 @@
 name: Remove bag_low_display from original TF character
 on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/remove-tf-bag-low-display.yml
   workflow_dispatch:
 permissions:
   contents: write
