@@ -33,7 +33,7 @@ jobs:
           out=root/"horus-restored"/"horus-gas-station-textures-restored.glb"
           report=root/"horus-restored"/"restore-report.json"
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(src), use_custom_normals=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
           images=[]
           for im in bpy.data.images:
               item={"name":im.name,"source":im.source,"size":list(im.size),"packed":bool(im.packed_file),"filepath":im.filepath}
