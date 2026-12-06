@@ -24,7 +24,7 @@ jobs:
       - name: Install archive and preview tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender python3-pil assimp-utils
+          sudo apt-get install -y p7zip-full blender python3-pil assimp-utils libegl1 libgl1 libxrender1 libxi6 libxkbcommon0
 
       - name: Verify, extract and inspect source archive
         shell: bash
@@ -97,12 +97,12 @@ jobs:
           conversion_dir=preview/'converted_for_preview'; conversion_dir.mkdir(exist_ok=True)
           for src in files:
               if src.suffix.lower()=='.fbx':
-                  dst=conversion_dir/(src.stem+'.obj')
+                  dst=conversion_dir/(src.stem+'.glb')
                   try:
-                      result=subprocess.run(['assimp','export',str(src),str(dst),'-f','obj'],check=True,timeout=180,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+                      result=subprocess.run(['assimp','export',str(src),str(dst),'-f','glb2'],check=True,timeout=180,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
                       if dst.exists() and dst.stat().st_size>0:
                           converted.append(dst)
-                          (conversion_dir/'conversion-log.txt').write_text(result.stdout or 'FBX converted to OBJ for preview.')
+                          (conversion_dir/'conversion-log.txt').write_text(result.stdout or 'FBX converted to GLB for preview.')
                   except Exception as e:
                       (conversion_dir/'CONVERSION_FAILED.txt').write_text(str(e)+'\\n'+(getattr(e,'stdout','') or ''))
           files.extend(converted)
