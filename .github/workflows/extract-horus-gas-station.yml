@@ -148,8 +148,11 @@ jobs:
           # Hide only oversized, nearly-flat base/ground meshes in preview renders.
           # Their source geometry remains intact in the imported scene and uploaded GLB.
           hidden_preview=[]
+          # Exclude the known oversized cylindrical/outlier mesh from preview framing.
+          # This is a render-only visibility change; the imported source and exported GLB stay intact.
+          preview_only_exclusions={'251_obj(4002336)'}
           for item in bounds:
-              if item not in framing:
+              if item not in framing or item[0].name in preview_only_exclusions:
                   item[0].hide_render=True
                   hidden_preview.append(item[0].name)
           lo=Vector(tuple(min(b[1][i] for b in framing) for i in range(3)))
