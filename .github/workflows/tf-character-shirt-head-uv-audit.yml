@@ -120,6 +120,46 @@ jobs:
           print("SOURCE_ASSETS_MODIFIED: false")
           PY
           blender -b -t 2 --python-exit-code 1 --python uv-audit/audit_uv.py
+      - name: Render untouched original character for headwear identification
+        run: |
+          set -euo pipefail
+          cat > uv-audit/render_original.py <<'PY'
+          import bpy, os, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+            bpy.ops.import_scene.fbx(filepath=src)
+          else:
+            bpy.ops.wm.fbx_import(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No mesh objects imported")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)/2
+          span=max((hi-lo).length,1.0)
+          def aim(obj,target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
+          bpy.ops.object.camera_add(location=center+Vector((span*1.8,-span*2.6,span*1.0)))
+          cam=bpy.context.object; cam.data.type='ORTHO'; cam.data.ortho_scale=max((hi-lo).z*1.35,(hi-lo).x*1.35,span*0.8); aim(cam,center)
+          scene=bpy.context.scene; scene.camera=cam
+          for loc,power,size in [((span,-span,span*2),1800,span*1.2),((-span,-span,span),1100,span),((0,span,span*1.4),1400,span)]:
+            bpy.ops.object.light_add(type='AREA',location=center+Vector(loc)); light=bpy.context.object; light.data.energy=power; light.data.shape='DISK'; light.data.size=size; aim(light,center)
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=1400; scene.render.resolution_y=1400; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
+          scene.world.color=(0.12,0.12,0.12)
+          scene.render.filepath=os.path.abspath('uv-audit/output/original-character-front.png')
+          bpy.ops.render.render(write_still=True)
+          # A second profile view makes headwear silhouette easier to distinguish.
+          cam.location=center+Vector((span*2.8,0,span*0.75)); aim(cam,center)
+          scene.render.filepath=os.path.abspath('uv-audit/output/original-character-side.png')
+          bpy.ops.render.render(write_still=True)
+          print('ORIGINAL_CHARACTER_RENDERED; SOURCE_ASSETS_MODIFIED: false')
+          PY
+          blender -b -t 2 --python-exit-code 1 --python uv-audit/render_original.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-character-shirt-head-uv-audit
