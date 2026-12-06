@@ -589,7 +589,7 @@ jobs:
 
           pants_src=find_texture("lowerbody_color.png")
           pants={
-            "black":(None,0.12,0.48),
+            "black":(None,0.0,0.18),
             "camel":(0.095,0.58,1.0),
             "burgundy":(0.975,0.78,0.62),
           }
@@ -626,12 +626,14 @@ jobs:
           for light_name in ("KeySoftbox","FillSoftbox","RimSoftbox"):
             light_obj=bpy.data.objects.get(light_name)
             if light_obj and light_obj.type=="LIGHT":
-              light_obj.data.energy *= 0.25
-          scene.view_settings.exposure=-1.5
+              light_obj.data.energy *= 0.04
+          scene.view_settings.view_transform="Standard"
+          scene.view_settings.look="None"
+          scene.view_settings.exposure=-2.5
           print("MISSING_ALPHA_PREVIEW_FALLBACKS:",hair_alpha_fallbacks)
           with open(os.path.join(out,"preview-material-fallbacks.json"),"w") as report_file:
             import json
-            json.dump({"missing_hair_alpha_source":True,"preview_only_opaque_alpha_fallbacks":hair_alpha_fallbacks,"lighting_power_scale":0.25,"exposure":-1.5},report_file,indent=2)
+            json.dump({"missing_hair_alpha_source":True,"preview_only_opaque_alpha_fallbacks":hair_alpha_fallbacks,"lighting_power_scale":0.04,"exposure":-2.5},report_file,indent=2)
           # render_previews.py ends on the side camera; reset to a full front view
           # before comparing trouser colors so the pants are actually visible.
           arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
