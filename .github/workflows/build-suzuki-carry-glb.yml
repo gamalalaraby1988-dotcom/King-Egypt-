@@ -28,7 +28,7 @@ jobs:
           BLENDER="/tmp/blender-4.5.17-linux-x64/blender"
           "$BLENDER" --version
           "$BLENDER" --background --python-expr "import bpy; assert bpy.app.version[:2] == (4, 5); print('Pinned Blender LTS verified:', bpy.app.version_string)"
-      - name: Extract original Suzuki FBX
+      - name: Extract approved Carry2 USD geometry and original FBX materials
         run: |
           set -euo pipefail
           mkdir -p /tmp/suzuki/source /tmp/suzuki/nested
