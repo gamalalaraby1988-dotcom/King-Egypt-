@@ -8,7 +8,7 @@ runs:
       run: |
         set -euo pipefail
         sudo apt-get update
-        sudo apt-get install -y blender python3-numpy libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+        sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
         echo "PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-}" >> "$GITHUB_ENV"
         PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender --version
-        PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender -b --python-expr "import bpy, numpy; print('BLENDER_READY:', bpy.app.version_string, 'NUMPY_READY:', numpy.__version__)"
+        PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender -b --python-expr "import bpy, numpy, PIL; print('BLENDER_READY:', bpy.app.version_string, 'NUMPY_READY:', numpy.__version__, 'PIL_READY:', PIL.__version__)"
