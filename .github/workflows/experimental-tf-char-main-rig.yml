@@ -486,8 +486,11 @@ jobs:
       - name: Render original plus independent trouser and fishnet color choices
         run: |
           set -euo pipefail
+          PY_PACKAGES="$RUNNER_TEMP/blender-python-packages"
+          mkdir -p "$PY_PACKAGES"
           blender -b --python-expr "import ensurepip; ensurepip.bootstrap()"
-          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', 'pillow', 'numpy'])"
+          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', '--target', '$PY_PACKAGES', 'pillow', 'numpy']); sys.path.insert(0, '$PY_PACKAGES'); import PIL,numpy; print('BLENDER_PIL_NUMPY_READY:', PIL.__version__, numpy.__version__)"
+          export PYTHONPATH="$PY_PACKAGES:${PYTHONPATH:-}"
           cat > tf-char-rig-test/render_color_variants.py <<'PY'
           import os, shutil
           import numpy as np
