@@ -103,3 +103,5 @@ jobs:
           path: uv-audit/output/
           if-no-files-found: error
           retention-days: 14
+
+# Diagnostic only: never edits or replaces the original FBX or texture archives.
