@@ -139,15 +139,16 @@ jobs:
             json.dump(material_audit,audit_file,indent=2)
           print("SOURCE_MATERIAL_AUDIT:",json.dumps(material_audit))
           excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
-          # Preview checkpoint: retain every original character mesh, including both bag_low*
-          # helper meshes, so the waist bag/back graphic cannot silently disappear.
-          # Only the known non-character helper Cube is excluded. Source FBX objects remain untouched.
-          included_bag_meshes=[o.name for o in all_meshes if o.name.casefold().startswith("bag_low")]
-          meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
-          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube")
-          print("INCLUDED_BAG_MESHES_IN_PREVIEW:", included_bag_meshes)
-          if not included_bag_meshes:
-            raise RuntimeError("Expected bag_low* source mesh was not found; refuse to render an incomplete character preview")
+          # Keep the user-confirmed waist bag mesh bag_low_ and exclude bag_low_display
+          # from the isolated experimental character. Original imported FBX objects remain untouched.
+          included_bag_meshes=[o.name for o in all_meshes if o.name.casefold()=="bag_low_"]
+          excluded_bag_helpers=[o.name for o in all_meshes if o.name.casefold() in {"cube","bag_low_display"}]
+          meshes=[o for o in all_meshes if o.name.casefold() not in {"cube","bag_low_display"}]
+          if not meshes: raise RuntimeError("No character meshes found after excluding known helper meshes")
+          print("INCLUDED_APPROVED_BAG_MESHES:", included_bag_meshes)
+          print("EXCLUDED_HELPER_MESHES:", excluded_bag_helpers)
+          if len(included_bag_meshes)!=1:
+            raise RuntimeError("Expected exactly one approved bag_low_ waist-bag mesh; refuse to render an incomplete character preview")
           bpy.context.view_layer.update()
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
@@ -218,7 +219,7 @@ jobs:
                   "texture_files_found":len(texture_by_name),
                   "textures_relinked":len(relinked),
                   "unresolved_texture_names":unresolved,
-                  "excluded_helper_meshes":excluded_meshes,
+                  "excluded_helper_meshes":sorted(set(excluded_meshes+excluded_bag_helpers)),
                   "included_source_meshes":[o.name for o in meshes],
                   "test_mesh":body.name,"bones":[b[0] for b in bones],
                   "automatic_weights":"replaced_by_manual_proximity_weights","deformation_test":"not run",
@@ -282,8 +283,8 @@ jobs:
             result["deformation_test"]="failed: upper_arm.L missing"
           if result["deformation_test"]!="passed":
             result["warnings"].append("Manual proximity weights did not produce measurable arm deformation; do not integrate.")
-          # Export a separate experimental FBX containing the complete isolated character
-          # mesh (including bag helper meshes) and its armature. Never overwrite source assets.
+          # Export a separate experimental FBX containing the isolated character
+          # mesh with approved bag_low_ only (bag_low_display excluded). Never overwrite source assets.
           export_path=os.path.abspath("tf-char-rig-test/TF_char_main_COMPLETE_CHARACTER_EXPERIMENTAL.fbx")
           bpy.ops.object.select_all(action="DESELECT")
           body.select_set(True); arm.select_set(True)
@@ -348,13 +349,11 @@ jobs:
               hidden_source_meshes.append(ob.name)
           body.hide_render=False
           print("HIDDEN_SOURCE_MESHES_FROM_PREVIEW:", hidden_source_meshes)
-          # Diagnostic comparison from untouched source FBX meshes.
-          # Frame the waist-to-knees region closely so the waist bag and dangling
-          # between-legs object can be distinguished; render one omission per image.
-          source_meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
-          bag_meshes=[o for o in source_meshes if o.name.casefold().startswith("bag_low")]
-          if len(bag_meshes)<2:
-            raise RuntimeError("Expected both bag_low source meshes for side-by-side identification")
+          # Diagnostic renders now confirm the approved bag_low_ remains while bag_low_display is excluded.
+          source_meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold() not in {"cube","bag_low_display"}]
+          bag_meshes=[o for o in source_meshes if o.name.casefold()=="bag_low_"]
+          if len(bag_meshes)!=1:
+            raise RuntimeError("Expected exactly the approved bag_low_ source mesh")
           bpy.context.view_layer.update()
           src_pts=[o.matrix_world @ Vector(c) for o in source_meshes for c in o.bound_box]
           src_lo=Vector(tuple(min(p[i] for p in src_pts) for i in range(3)))
@@ -387,16 +386,13 @@ jobs:
           body.hide_render=True
           for ob in source_meshes:
             ob.hide_render=False
-          for omitted in bag_meshes:
-            omitted.hide_render=True
-            scene.render.filepath=os.path.abspath(
-              "tf-char-rig-test/previews/waist_closeup_without_"+omitted.name.replace("/","_")+".png")
-            bpy.ops.render.render(write_still=True)
-            omitted.hide_render=False
+          scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/waist_closeup_approved_bag_low.png")
+          bpy.ops.render.render(write_still=True)
           for ob in source_meshes:
             ob.hide_render=True
           body.hide_render=False
-          print("BAG_MESH_DIAGNOSTIC_RENDERS:", [o.name for o in bag_meshes])
+          print("APPROVED_WAIST_BAG_VISIBLE:", [o.name for o in bag_meshes])
+          print("BAG_LOW_DISPLAY_EXCLUDED_FROM_EXPERIMENT:", True)
           arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
           if arm is None: raise RuntimeError("Experimental armature not found")
           bpy.context.view_layer.update()
