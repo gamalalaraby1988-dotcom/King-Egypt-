@@ -129,12 +129,27 @@ jobs:
           meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
           if not meshes: raise RuntimeError('No mesh geometry imported')
           bpy.context.view_layer.update()
-          pts=[o.matrix_world@Vector(c) for o in meshes for c in o.bound_box]
-          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
-          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          # Exclude oversized, nearly-flat ground/base meshes from camera framing only.
+          # Keep every mesh in the scene so the complete asset remains visible.
+          bounds=[]
+          for o in meshes:
+              corners=[o.matrix_world@Vector(c) for c in o.bound_box]
+              olo=Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+              ohi=Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+              ext=ohi-olo
+              bounds.append((o,olo,ohi,ext))
+          largest=max(max(b[3]) for b in bounds)
+          framing=[]
+          for item in bounds:
+              ext=item[3]; dims=sorted((float(ext.x),float(ext.y),float(ext.z)),reverse=True)
+              is_oversized_flat=(dims[0] > largest*0.55 and dims[2] < dims[0]*0.02)
+              if not is_oversized_flat: framing.append(item)
+          if not framing: framing=bounds
+          lo=Vector(tuple(min(b[1][i] for b in framing) for i in range(3)))
+          hi=Vector(tuple(max(b[2][i] for b in framing) for i in range(3)))
           center=(lo+hi)*.5; span=max((hi-lo).length,1.0)
           scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
-          scene.display.shading.light='STUDIO'; scene.display.shading.color_type='SINGLE'; scene.display.shading.single_color=(0.72,0.76,0.82)
+          scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
           scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
           scene.display.shading.background_type='WORLD'; scene.world=bpy.data.worlds.new('PreviewWorld') if scene.world is None else scene.world; scene.world.color=(0.08,0.09,0.11)
           scene.render.resolution_x=1000; scene.render.resolution_y=750; scene.render.resolution_percentage=100
