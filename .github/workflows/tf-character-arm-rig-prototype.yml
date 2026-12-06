@@ -165,7 +165,7 @@ jobs:
           bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("rig-prototype/output/TF_char_anatomical_arm_rig.blend"))
           scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE_NEXT"
-          scene.render.resolution_x=900; scene.render.resolution_y=1100; scene.render.resolution_percentage=100
+          scene.render.resolution_x=1000; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
           scene.view_settings.view_transform="Standard"; scene.view_settings.look="None"
           scene.view_settings.exposure=0; scene.view_settings.gamma=1
@@ -177,12 +177,12 @@ jobs:
           hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
           center=(lo+hi)*.5
           cd=bpy.data.cameras.new("AuditFrontCamera"); cam=bpy.data.objects.new("AuditFrontCamera",cd)
-          scene.collection.objects.link(cam); scene.camera=cam; cd.type="ORTHO"; cd.ortho_scale=1.85
-          cam.location=center+Vector((0,-3.8,0)); cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.collection.objects.link(cam); scene.camera=cam; cd.type="ORTHO"; cd.ortho_scale=max(hi.x-lo.x,hi.z-lo.z)*1.25
+          cam.location=center+Vector((0,-3.8,0)); cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Z").to_euler()
           def light(name,loc,power,size):
             ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=size
             ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob); ob.location=center+Vector(loc)
-            ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+            ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Z").to_euler()
           light("Key",(1.6,-2.6,2.0),500,2.2); light("Fill",(-1.7,-2.0,.5),250,2.5); light("Rim",(0,1.8,1.5),350,1.8)
           os.makedirs("rig-prototype/output/poses",exist_ok=True)
           poses=[]
