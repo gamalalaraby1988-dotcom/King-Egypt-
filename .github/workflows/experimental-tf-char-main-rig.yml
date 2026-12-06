@@ -636,6 +636,77 @@ jobs:
           print("PRESERVED_MATERIALS:",{"fishnet":"original","shoes":"boot","outer_shirt":"Skirt","original_character":"00_original_character.png"})
           PY
           blender -b -t 2 --python-exit-code 1 --python-expr "import sys; sys.path.insert(0, '$PY_PACKAGES')" --python tf-char-rig-test/render_color_variants.py
+      - name: Audit material nodes and assignments before and after mesh join
+        run: |
+          set -euo pipefail
+          cat > tf-char-rig-test/audit_material_pipeline.py <<'PY'
+          import bpy, os, json
+          from collections import Counter
+          blend=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend")
+          bpy.ops.wm.open_mainfile(filepath=blend)
+          def audit_object(ob):
+            slots=[]
+            for i,slot in enumerate(ob.material_slots):
+              mat=slot.material
+              if not mat:
+                slots.append({"slot":i,"material":None})
+                continue
+              nodes=[]
+              if mat.use_nodes and mat.node_tree:
+                for n in mat.node_tree.nodes:
+                  item={"name":n.name,"type":n.type}
+                  if n.type=="TEX_IMAGE":
+                    img=n.image
+                    item.update({"image":img.name if img else None,
+                      "filepath":bpy.path.abspath(img.filepath) if img else None,
+                      "size":list(img.size) if img else None,
+                      "colorspace":img.colorspace_settings.name if img else None,
+                      "alpha_mode":img.alpha_mode if img else None})
+                  if n.type=="BSDF_PRINCIPLED":
+                    item["metallic"]=n.inputs["Metallic"].default_value
+                    item["roughness"]=n.inputs["Roughness"].default_value
+                  nodes.append(item)
+                links=[{"from_node":l.from_node.name,"from_socket":l.from_socket.name,
+                        "to_node":l.to_node.name,"to_socket":l.to_socket.name}
+                       for l in mat.node_tree.links]
+              else: links=[]
+              slots.append({"slot":i,"material":mat.name,"nodes":nodes,"links":links})
+            uv=[{"name":u.name,"active":u.active} for u in ob.data.uv_layers] if ob.type=="MESH" else []
+            counts=Counter(p.material_index for p in ob.data.polygons) if ob.type=="MESH" else {}
+            return {"object":ob.name,"type":ob.type,"slots":slots,
+                    "polygon_material_index_counts":dict(counts),"uv_layers":uv,
+                    "vertex_count":len(ob.data.vertices) if ob.type=="MESH" else 0,
+                    "polygon_count":len(ob.data.polygons) if ob.type=="MESH" else 0}
+          targets=[o for o in bpy.context.scene.objects if o.type=="MESH" and
+                   (o.name=="TF_char_main_RIG_TEST_MESH" or
+                    o.name.startswith("RIGTEST_") or
+                    any(k in o.name.casefold() for k in ("pant","shirt","fishnet","bag")))]
+          report={"objects":[audit_object(o) for o in targets],"images":[]}
+          for img in bpy.data.images:
+            if img.source!="FILE": continue
+            try:
+              w,h=img.size
+              sample=list(img.pixels[:min(w*h*4,4000)])
+              report["images"].append({"name":img.name,"filepath":bpy.path.abspath(img.filepath),
+                "size":[w,h],"colorspace":img.colorspace_settings.name,
+                "alpha_mode":img.alpha_mode,"sample_rgba_min":[min(sample[i::4]) for i in range(4)],
+                "sample_rgba_max":[max(sample[i::4]) for i in range(4)] if sample else []})
+            except Exception as e:
+              report["images"].append({"name":img.name,"error":str(e)})
+          out="tf-char-rig-test/material-pipeline-audit.json"
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print("MATERIAL_PIPELINE_AUDIT:",json.dumps(report))
+          for ob in targets:
+            for slot in ob.material_slots:
+              mat=slot.material
+              if not mat or not mat.use_nodes: continue
+              principled=[n for n in mat.node_tree.nodes if n.type=="BSDF_PRINCIPLED"]
+              for p in principled:
+                base_links=[l for l in mat.node_tree.links if l.to_node==p and l.to_socket==p.inputs["Base Color"]]
+                print("BASE_COLOR_CONNECTION_CHECK:",ob.name,mat.name,
+                      [{"from":l.from_node.name,"socket":l.from_socket.name} for l in base_links])
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/audit_material_pipeline.py
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-main-experimental-rig-test
