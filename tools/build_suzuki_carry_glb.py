@@ -21,7 +21,7 @@ if not hasattr(bpy.ops.wm, "usd_import"):
 if not hasattr(bpy.ops.import_scene, "fbx") or not hasattr(bpy.ops.export_scene, "gltf"):
     raise SystemExit("Blender FBX/glTF operators are unavailable")
 
-# The USD is the actual Carry2 geometry source. The FBX is imported only as
+# APPROVED DESIGN: Suzuki Carry2.usd is the game geometry source. The FBX is imported only as
 # a material library so the original paint, glass, rubber and trim appearance
 # is retained instead of accepting USD's gray headless preview materials.
 result = bpy.ops.wm.usd_import(filepath=str(usd_source))
