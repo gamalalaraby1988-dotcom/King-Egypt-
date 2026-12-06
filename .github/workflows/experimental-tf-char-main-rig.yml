@@ -376,9 +376,9 @@ jobs:
           scene.render.image_settings.file_format="PNG"
           # Add close-range soft lighting for the diagnostic source meshes.
           for light_name,offset,power,size in [
-            ("BagDiagKey",(src_height*.7,-src_height*1.2,src_height*.8),850,src_height*.65),
-            ("BagDiagFill",(-src_height*.8,-src_height*.8,src_height*.25),450,src_height*.8),
-            ("BagDiagRim",(0,src_height*.8,src_height*.7),500,src_height*.7)]:
+            ("BagDiagKey",(src_height*.7,-src_height*1.2,src_height*.8),180,src_height*.65),
+            ("BagDiagFill",(-src_height*.8,-src_height*.8,src_height*.25),90,src_height*.8),
+            ("BagDiagRim",(0,src_height*.8,src_height*.7),120,src_height*.7)]:
             ld=bpy.data.lights.new(light_name,"AREA"); ld.energy=power
             ld.shape="DISK"; ld.size=size
             lo=bpy.data.objects.new(light_name,ld); scene.collection.objects.link(lo)
@@ -440,12 +440,12 @@ jobs:
             obj.location=center+Vector(offset)
             obj.rotation_euler=(center-obj.location).to_track_quat("-Z","Y").to_euler()
           scale=max(height,width,depth,0.1)
-          area("KeySoftbox",(scale*1.2,-scale*1.8,scale*1.4),650,scale*1.1)
-          area("FillSoftbox",(-scale*1.4,-scale*1.0,scale*.6),300,scale*1.3)
-          area("RimSoftbox",(0,scale*1.2,scale*1.3),450,scale*.9)
+          area("KeySoftbox",(scale*1.2,-scale*1.8,scale*1.4),180,scale*1.1)
+          area("FillSoftbox",(-scale*1.4,-scale*1.0,scale*.6),90,scale*1.3)
+          area("RimSoftbox",(0,scale*1.2,scale*1.3),130,scale*.9)
           scene.view_settings.view_transform="Standard"
           scene.view_settings.look="Medium High Contrast"
-          scene.view_settings.exposure=-0.7
+          scene.view_settings.exposure=-1.2
           scene.view_settings.gamma=1
           os.makedirs("tf-char-rig-test/previews",exist_ok=True)
           pb=arm.pose.bones.get("upper_arm.L")
@@ -573,7 +573,7 @@ jobs:
             assert fishnet_node.image==original_mesh, "Fishnet texture must remain original"
             assert [n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_boot
             assert [n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_skirt
-            scene.render.filepath=os.path.abspath(os.path.join(out,"pants_"+p_name+"__mesh_original.png"))
+            scene.render.filepath=os.path.abspath(os.path.join(out,"pants_"+p_name+"_character.png"))
             bpy.ops.render.render(write_still=True)
             renders+=1
           pant_node.image=original_pant
