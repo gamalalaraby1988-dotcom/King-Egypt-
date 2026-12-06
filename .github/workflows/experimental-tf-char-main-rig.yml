@@ -546,6 +546,14 @@ jobs:
           scene=bpy.context.scene
           body=bpy.data.objects.get("TF_char_main_RIG_TEST_MESH")
           if body is None: raise RuntimeError("Character mesh missing")
+          # render_previews.py ends on the side camera; reset to a full front view
+          # before comparing trouser colors so the pants are actually visible.
+          arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
+          if arm and arm.pose.bones.get("upper_arm.L"):
+            arm.pose.bones["upper_arm.L"].rotation_mode="XYZ"
+            arm.pose.bones["upper_arm.L"].rotation_euler=(0.0,0.0,0.0)
+          aim_and_fit((0,-1,0))
+          bpy.context.view_layer.update()
           def color_node(material_name, expected_image):
             mat=bpy.data.materials.get(material_name)
             if mat is None or not mat.use_nodes:
