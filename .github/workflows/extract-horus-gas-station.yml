@@ -138,21 +138,24 @@ jobs:
               ohi=Vector(tuple(max(p[i] for p in corners) for i in range(3)))
               ext=ohi-olo
               bounds.append((o,olo,ohi,ext))
-          largest=max(max(b[3]) for b in bounds)
+          # Robustly frame the main station cluster instead of letting detached,
+          # oversized FBX helper meshes determine the camera scale.
+          centers=[(b[1]+b[2])*.5 for b in bounds]
+          median_center=Vector(tuple(sorted(float(p[i]) for p in centers)[len(centers)//2] for i in range(3)))
+          ranked=sorted((float((p-median_center).length) for p in centers))
+          radius_limit=max(25000.0, ranked[int((len(ranked)-1)*0.90)]*1.15)
           framing=[]
           for item in bounds:
-              ext=item[3]; dims=sorted((float(ext.x),float(ext.y),float(ext.z)),reverse=True)
-              is_oversized_flat=(dims[0] > largest*0.55 and dims[2] < dims[0]*0.02)
-              if not is_oversized_flat: framing.append(item)
+              ext=item[3]; center=(item[1]+item[2])*.5
+              max_dim=max(float(ext.x),float(ext.y),float(ext.z))
+              if (center-median_center).length <= radius_limit and max_dim <= 30000.0:
+                  framing.append(item)
           if not framing: framing=bounds
-          # Hide only oversized, nearly-flat base/ground meshes in preview renders.
-          # Their source geometry remains intact in the imported scene and uploaded GLB.
+          # Hide detached/outlier pieces in preview only; preserve all source geometry.
           hidden_preview=[]
-          # Exclude the known oversized cylindrical/outlier mesh from preview framing.
-          # This is a render-only visibility change; the imported source and exported GLB stay intact.
-          preview_only_exclusions={'251_obj(4002336)'}
+          framing_ids={id(item[0]) for item in framing}
           for item in bounds:
-              if item not in framing or item[0].name in preview_only_exclusions:
+              if id(item[0]) not in framing_ids:
                   item[0].hide_render=True
                   hidden_preview.append(item[0].name)
           lo=Vector(tuple(min(b[1][i] for b in framing) for i in range(3)))
