@@ -197,3 +197,5 @@ jobs:
             ${{ runner.temp }}/horus_gas_station_previews/
           if-no-files-found: error
           retention-days: 14
+
+# Automatic inspection retry trigger: 2026-12-06
