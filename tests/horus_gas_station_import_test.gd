@@ -36,11 +36,26 @@ func _run() -> void:
         return
     root.add_child(city)
     await process_frame
-    print("HORUS_GAS_STATION_TEST status=passed mesh_nodes=", meshes, " main_scene=instantiated")
+    var station_node := _find_named(city, "HorusGasStationGLB")
+    if station_node == null:
+        push_error("HORUS_GAS_STATION_TEST failed: HorusGasStationGLB is absent from the live city scene")
+        city.queue_free()
+        quit(1)
+        return
+    print("HORUS_GAS_STATION_TEST status=passed mesh_nodes=", meshes, " city_station=present main_scene=instantiated")
     city.queue_free()
     quit(0)
 
-func _count_meshes(node: Node) -> int:
+func _find_named(node: Node, target: String) -> Node:
+    if node.name == target:
+        return node
+    for child in node.get_children():
+        var found := _find_named(child, target)
+        if found != null:
+            return found
+    return null
+
+func _count_meshes(node: Node):
     var total := 1 if node is MeshInstance3D else 0
     for child in node.get_children():
         total += _count_meshes(child)
