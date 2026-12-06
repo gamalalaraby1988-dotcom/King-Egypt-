@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   inspect-and-extract:
@@ -179,6 +179,30 @@ jobs:
               '\nMaterials: '+str(len(bpy.data.materials))+
               '\nDimensions: '+str(tuple(round(x,3) for x in (hi-lo)))+
               '\nHidden from preview only (source preserved): '+str(hidden_preview)+'\n')
+          # Build a centered, game-scale GLB from the station cluster.
+          # Only render outliers are omitted; the original FBX archive remains untouched.
+          from mathutils import Matrix
+          for obj in list(meshes):
+              if obj.name in hidden_preview:
+                  bpy.data.objects.remove(obj, do_unlink=True)
+          bpy.context.view_layer.update()
+          game_scale=0.00042
+          offset=Matrix.Translation(-center)
+          scale_matrix=Matrix.Scale(game_scale,4)
+          runtime_meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          for obj in runtime_meshes:
+              obj.matrix_world=scale_matrix @ offset @ obj.matrix_world
+          bpy.ops.object.select_all(action='DESELECT')
+          for obj in runtime_meshes: obj.select_set(True)
+          if runtime_meshes:
+              bpy.context.view_layer.objects.active=runtime_meshes[0]
+              runtime_path=os.path.join(out,'horus_gas_station_runtime.glb')
+              bpy.ops.export_scene.gltf(filepath=runtime_path,export_format='GLB',use_selection=True,export_apply=True,export_yup=True)
+              with open(os.path.join(out,'runtime-model-report.txt'),'w') as report:
+                  report.write('Runtime GLB created from main station cluster.\\n')
+                  report.write('Meshes: '+str(len(runtime_meshes))+'\\n')
+                  report.write('Scale applied: '+str(game_scale)+'\\n')
+                  report.write('Target dimensions in metres: '+str(tuple(round(float(x)*game_scale,3) for x in (hi-lo)))+'\\n')
           ''')
           for i,p in enumerate(files):
               target=preview/(f'asset_{i+1:02d}'); target.mkdir()
@@ -196,6 +220,24 @@ jobs:
               )
               print('WARNING: no preview rendered; preserving extracted files and continuing to artifact upload.')
           PY
+
+      - name: Build and commit normalized in-game station model
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/horus_gas_station_previews/asset_02/horus_gas_station_runtime.glb"
+          test -s "$SOURCE"
+          mkdir -p assets/models
+          cp "$SOURCE" assets/models/horus-gas-station.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/horus-gas-station.glb
+          if git diff --cached --quiet; then
+            echo "Runtime station model is already current."
+          else
+            git commit -m "Add normalized Horus gas station runtime model"
+            git push
+          fi
 
       - name: Build preview contact sheet
         run: |
