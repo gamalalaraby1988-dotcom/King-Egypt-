@@ -603,6 +603,35 @@ jobs:
           scene=bpy.context.scene
           body=bpy.data.objects.get("TF_char_main_RIG_TEST_MESH")
           if body is None: raise RuntimeError("Character mesh missing")
+          # The supplied texture archives do not contain hair_alpha. The FBX
+          # points that image at a stale directory, producing a 0x0 image.
+          # In this isolated preview only, disconnect that invalid alpha image
+          # and use opaque alpha rather than pretending a missing texture exists.
+          hair_alpha_fallbacks=[]
+          for material in bpy.data.materials:
+            if not material.use_nodes or not material.node_tree: continue
+            principled=[n for n in material.node_tree.nodes if n.type=="BSDF_PRINCIPLED"]
+            for node in [n for n in material.node_tree.nodes if n.type=="TEX_IMAGE"]:
+              image=node.image
+              if image is None: continue
+              if image.size[0] > 0 and image.size[1] > 0: continue
+              for shader in principled:
+                for link in list(material.node_tree.links):
+                  if link.from_node==node and link.to_node==shader and link.to_socket==shader.inputs["Alpha"]:
+                    material.node_tree.links.remove(link)
+                    shader.inputs["Alpha"].default_value=1.0
+                    hair_alpha_fallbacks.append({"material":material.name,"node":node.name,"fallback":"opaque_alpha_preview_only"})
+          # The previous studio lights overexposed skin and cloth. Reduce their
+          # power in the experimental render only to make source colors readable.
+          for light_name in ("KeySoftbox","FillSoftbox","RimSoftbox"):
+            light_obj=bpy.data.objects.get(light_name)
+            if light_obj and light_obj.type=="LIGHT":
+              light_obj.data.energy *= 0.25
+          scene.view_settings.exposure=-1.5
+          print("MISSING_ALPHA_PREVIEW_FALLBACKS:",hair_alpha_fallbacks)
+          with open(os.path.join(out,"preview-material-fallbacks.json"),"w") as report_file:
+            import json
+            json.dump({"missing_hair_alpha_source":True,"preview_only_opaque_alpha_fallbacks":hair_alpha_fallbacks,"lighting_power_scale":0.25,"exposure":-1.5},report_file,indent=2)
           # render_previews.py ends on the side camera; reset to a full front view
           # before comparing trouser colors so the pants are actually visible.
           arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
