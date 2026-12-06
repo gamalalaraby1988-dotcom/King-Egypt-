@@ -1,23 +1,13 @@
-name: Setup pinned Blender 4.5 LTS
-description: Install a fixed Blender 4.5.0 build so FBX import behavior cannot change with the runner image
+name: Setup Blender from Ubuntu packages
+description: Install Blender and required runtime libraries from Ubuntu repositories
 runs:
   using: composite
   steps:
-    - name: Install pinned Blender 4.5.0
+    - name: Install Blender
       shell: bash
       run: |
         set -euo pipefail
         sudo apt-get update
-        sudo apt-get install -y libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
-        version="4.5.0"
-        archive="blender-${version}-linux-x64.tar.xz"
-        url="https://download.blender.org/release/Blender4.5/${archive}"
-        install_root="${RUNNER_TEMP}/blender-${version}"
-        mkdir -p "${install_root}"
-        curl --fail --location --retry 3 --retry-delay 2 "${url}" -o "${install_root}/${archive}"
-        tar -xJf "${install_root}/${archive}" -C "${install_root}"
-        blender_dir="${install_root}/blender-${version}-linux-x64"
-        test -x "${blender_dir}/blender"
-        echo "${blender_dir}" >> "${GITHUB_PATH}"
-        "${blender_dir}/blender" --version
-        "${blender_dir}/blender" -b --python-expr "import bpy, numpy; print('PINNED_BLENDER_READY:', bpy.app.version_string, 'NUMPY:', numpy.__version__)"
+        sudo apt-get install -y blender libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+        blender --version
+        PYTHONPATH=/usr/lib/python3/dist-packages blender -b --python-expr "import bpy; print('BLENDER_READY:', bpy.app.version_string)"
