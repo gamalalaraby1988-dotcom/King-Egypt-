@@ -39,7 +39,8 @@ jobs:
           cat > /tmp/diagnose_tf_meshes.py <<'PY'
           import bpy, json, os
           from mathutils import Vector
-          bpy.ops.wm.fbx_import(filepath=os.path.abspath("assets/TF_char_main.fbx"))
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+bpy.ops.import_scene.fbx(filepath=os.path.abspath("assets/TF_char_main.fbx"))
           rows=[]
           for ob in bpy.context.scene.objects:
               if ob.type != "MESH":
