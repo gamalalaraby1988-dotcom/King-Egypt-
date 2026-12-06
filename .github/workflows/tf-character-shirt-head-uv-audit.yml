@@ -44,6 +44,8 @@ jobs:
           7z x -y "texture-source/assets/TF_char_Textures.7z" "-ouv-audit/textures"
           7z x -y "texture-source/assets/TF_char_Textures 2.7z" "-ouv-audit/textures"
           find uv-audit/textures -type f | sort
+          mkdir -p uv-audit/output/original-textures
+          find uv-audit/textures -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) -exec cp -n {} uv-audit/output/original-textures/ \;
       - name: Audit shirt and head UV coordinates without changing source assets
         run: |
           set -euo pipefail
