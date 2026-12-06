@@ -55,7 +55,7 @@ jobs:
             find "$OUT" -type f | awk -F. 'NF>1 {print tolower($NF)}' | sort | uniq -c | sort -nr
             echo
             echo "## Geometry summary"
-          } >> "$REPORT"
+          } | tee -a "$REPORT"
           python3 - "$OUT" "$REPORT" <<'PY'
           import sys, pathlib, struct
           root=pathlib.Path(sys.argv[1]); report=pathlib.Path(sys.argv[2])
@@ -146,7 +146,10 @@ jobs:
               except Exception as e:
                   (target/'RENDER_FAILED.txt').write_text(str(e))
           if not any(preview.glob('asset_*/front.png')):
-              raise SystemExit('No supported asset rendered successfully; inspect render failure reports.')
+              (preview/'PREVIEW_STATUS.txt').write_text(
+                  'No supported asset rendered successfully. Extracted source and failure details are still uploaded for inspection.\\n'
+              )
+              print('WARNING: no preview rendered; preserving extracted files and continuing to artifact upload.')
           PY
 
       - name: Build preview contact sheet
