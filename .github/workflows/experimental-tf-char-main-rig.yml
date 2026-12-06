@@ -604,3 +604,4 @@ jobs:
           retention-days: 14
 
 # Re-run approved diagnostic checkpoint after the character color-controller tests.
+# Trigger the front-camera color-preview validation on the development branch.
