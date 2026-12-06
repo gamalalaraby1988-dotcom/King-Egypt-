@@ -45,7 +45,10 @@ jobs:
           7z x -y "texture-source/assets/TF_char_Textures 2.7z" "-ouv-audit/textures"
           find uv-audit/textures -type f | sort
           mkdir -p uv-audit/output/original-textures
-          find uv-audit/textures -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) -exec cp -n {} uv-audit/output/original-textures/ \;
+          # Preserve every extracted texture file and its subdirectory, including TGA/TIF/WEBP formats.
+          cp -a uv-audit/textures/. uv-audit/output/original-textures/
+          echo "EXTRACTED_TEXTURE_FILES:"
+          find uv-audit/output/original-textures -type f -printf '%P (%s bytes)\\n' | sort
       - name: Audit shirt and head UV coordinates without changing source assets
         run: |
           set -euo pipefail
