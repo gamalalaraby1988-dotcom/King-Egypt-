@@ -4,15 +4,16 @@ func _initialize() -> void:
     call_deferred("_run")
 
 func _run() -> void:
-    var model_path := "res://assets/models/horus-gas-station.glb"
-    var packed := load(model_path) as PackedScene
-    if packed == null:
-        push_error("HORUS_GAS_STATION_TEST failed: GLB did not import as PackedScene")
+    var document := GLTFDocument.new()
+    var state := GLTFState.new()
+    var error := document.append_from_file("res://assets/models/horus-gas-station.glb", state)
+    if error != OK:
+        push_error("HORUS_GAS_STATION_TEST failed: GLTFDocument parse error %s" % error)
         quit(1)
         return
-    var instance := packed.instantiate()
+    var instance := document.generate_scene(state)
     if instance == null:
-        push_error("HORUS_GAS_STATION_TEST failed: could not instantiate GLB")
+        push_error("HORUS_GAS_STATION_TEST failed: GLTFDocument could not generate scene")
         quit(1)
         return
     var meshes := _count_meshes(instance)
