@@ -1,41 +1,61 @@
-name: Validate approved character GLBs in Godot
+name: Validate single approved character model in Godot
 
 on:
   push:
     branches: [feature/expanded-city-master-plan]
+    paths:
+      - assets/TF_char_main.fbx
+      - .github/workflows/validate-character-glbs-godot.yml
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  validate-character-glbs:
+  validate-single-character:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out project branch
         uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
 
-      - name: Download approved character export artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: tf-character-outfit-color-previews
-          repository: gamalalaraby1988-dotcom/King-Egypt-
-          run-id: 47503114133
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: .ci_character_glb
+      - name: Set up Blender
+        uses: ./.github/actions/setup-blender
 
-      - name: Confirm four GLB files are present
+      - name: Audit the one original character FBX
         shell: bash
         run: |
           set -euo pipefail
-          for file in 00_original.glb 01_royal_navy.glb 02_deep_burgundy.glb 03_dark_teal.glb; do
-            test -s ".ci_character_glb/$file"
-            echo "FOUND $file ($(stat -c%s ".ci_character_glb/$file") bytes)"
-          done
+          blender --background --python-exit-code 1 --python-expr '
+          import bpy, os, sys
+          src = os.path.abspath("assets/TF_char_main.fbx")
+          if not os.path.isfile(src):
+              raise RuntimeError("ORIGINAL_CHARACTER_FBX_MISSING")
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene, "fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          else:
+              bpy.ops.wm.fbx_import(filepath=src)
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          names = {o.name.casefold() for o in meshes}
+          required = {"shirt_low", "shirt_low_fishnet", "head_low", "bag_low_"}
+          missing = required - names
+          if missing:
+              raise RuntimeError("REQUIRED_CHARACTER_MESHES_MISSING: " + str(sorted(missing)))
+          if "bag_low_display" in names:
+              raise RuntimeError("REMOVED_DUPLICATE_MESH_STILL_PRESENT: bag_low_display")
+          fishnet = next(o for o in meshes if o.name.casefold() == "shirt_low_fishnet")
+          if not any(slot.material and "fishnet" in slot.material.name.casefold() for slot in fishnet.material_slots):
+              raise RuntimeError("ORIGINAL_FISHNET_MATERIAL_NOT_FOUND")
+          print("SINGLE_CHARACTER_FBX_AUDIT_PASS")
+          print("CHARACTER_SOURCE=assets/TF_char_main.fbx")
+          print("MESH_COUNT=" + str(len(meshes)))
+          print("BAG_LOW_PRESENT=true")
+          print("BAG_LOW_DISPLAY_PRESENT=false")
+          print("FISHNET_MATERIAL_PRESENT=true")
+          '
 
       - name: Install Godot 4.7.2
         shell: bash
@@ -45,107 +65,54 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
 
-      - name: Create isolated GLB loading test
-        shell: bash
-        run: |
-          cat > .ci_character_glb_test.gd <<'GDSCRIPT'
-          extends SceneTree
-
-          const FILES := [
-            "00_original.glb",
-            "01_royal_navy.glb",
-            "02_deep_burgundy.glb",
-            "03_dark_teal.glb"
-          ]
-
-          func _initialize() -> void:
-              var failed := false
-              for filename in FILES:
-                  var path := ProjectSettings.globalize_path("res://.ci_character_glb/" + filename)
-                  var document := GLTFDocument.new()
-                  var state := GLTFState.new()
-                  var error := document.append_from_file(path, state)
-                  if error != OK:
-                      push_error("GLB_PARSE_FAILED " + filename + " error=" + str(error))
-                      failed = true
-                      continue
-                  var root := document.generate_scene(state)
-                  if root == null:
-                      push_error("GLB_SCENE_FAILED " + filename)
-                      failed = true
-                      continue
-                  var mesh_count := 0
-                  var surface_count := 0
-                  var material_count := 0
-                  _inspect(root, {"meshes": 0, "surfaces": 0, "materials": 0})
-                  var counts := _count_nodes(root)
-                  mesh_count = counts.meshes
-                  surface_count = counts.surfaces
-                  material_count = counts.materials
-                  if mesh_count == 0 or surface_count == 0 or material_count == 0:
-                      push_error("GLB_CONTENT_FAILED %s meshes=%d surfaces=%d materials=%d" % [filename, mesh_count, surface_count, material_count])
-                      failed = true
-                  else:
-                      print("GODOT_GLB_PASS %s meshes=%d surfaces=%d materials=%d" % [filename, mesh_count, surface_count, material_count])
-                  root.free()
-              if not failed:
-                  var gallery_scene := load("res://scenes/character_gallery_preview.tscn") as PackedScene
-                  if gallery_scene == null:
-                      push_error("CHARACTER_GALLERY_SCENE_LOAD_FAILED")
-                      failed = true
-                  else:
-                      var gallery := gallery_scene.instantiate()
-                      root.add_child(gallery)
-                      await process_frame
-                      if gallery.get_child_count() < 6:
-                          push_error("CHARACTER_GALLERY_SCENE_INCOMPLETE children=" + str(gallery.get_child_count()))
-                          failed = true
-                      gallery.queue_free()
-                      await process_frame
-                      if not failed:
-                          print("GODOT_CHARACTER_GALLERY_SCENE_PASS")
-
-              if failed:
-                  quit(1)
-              else:
-                  print("GODOT_CHARACTER_GLB_IMPORT_RESULT files=4 status=passed")
-                  quit(0)
-
-          func _inspect(_node: Node, _unused: Dictionary) -> void:
-              pass
-
-          func _count_nodes(node: Node) -> Dictionary:
-              var result := {"meshes": 0, "surfaces": 0, "materials": 0}
-              if node is MeshInstance3D and node.mesh != null:
-                  result.meshes += 1
-                  for surface in range(node.mesh.get_surface_count()):
-                      result.surfaces += 1
-                      if node.mesh.surface_get_material(surface) != null:
-                          result.materials += 1
-              for child in node.get_children():
-                  var child_result := _count_nodes(child)
-                  result.meshes += child_result.meshes
-                  result.surfaces += child_result.surfaces
-                  result.materials += child_result.materials
-              return result
-          GDSCRIPT
-
-      - name: Run Godot editor import scan
+      - name: Import project assets in Godot
         shell: bash
         run: |
           set -euo pipefail
           /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --editor --path . --import
 
-      - name: Import all four GLBs using Godot 4.7.2
+      - name: Validate the single FBX scene in Godot
         shell: bash
         run: |
           set -euo pipefail
-          LOG=/tmp/godot-character-glb-import.log
+          cat > .ci_single_character_test.gd <<'GDSCRIPT'
+          extends SceneTree
+
+          func _initialize() -> void:
+              var resource = load("res://assets/TF_char_main.fbx")
+              if resource == null or not (resource is PackedScene):
+                  push_error("SINGLE_CHARACTER_FBX_LOAD_FAILED")
+                  quit(1)
+                  return
+              var character = resource.instantiate()
+              if character == null:
+                  push_error("SINGLE_CHARACTER_INSTANCE_FAILED")
+                  quit(1)
+                  return
+              var counts = {"meshes": 0, "surfaces": 0}
+              _inspect(character, counts)
+              if counts.meshes < 1 or counts.surfaces < 1:
+                  push_error("SINGLE_CHARACTER_HAS_NO_RENDERABLE_MESH")
+                  character.free()
+                  quit(1)
+                  return
+              print("GODOT_SINGLE_CHARACTER_PASS meshes=%d surfaces=%d" % [counts.meshes, counts.surfaces])
+              character.free()
+              quit(0)
+
+          func _inspect(node: Node, counts: Dictionary) -> void:
+              if node is MeshInstance3D and node.mesh != null:
+                  counts.meshes += 1
+                  counts.surfaces += node.mesh.get_surface_count()
+              for child in node.get_children():
+                  _inspect(child, counts)
+          GDSCRIPT
+          LOG=/tmp/godot-single-character.log
           set +e
-          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://.ci_character_glb_test.gd 2>&1 | tee "$LOG"
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script res://.ci_single_character_test.gd 2>&1 | tee "$LOG"
           STATUS=${PIPESTATUS[0]}
           set -e
-          if [ "$STATUS" -ne 0 ] || ! grep -q 'GODOT_CHARACTER_GLB_IMPORT_RESULT files=4 status=passed' "$LOG"; then
-            echo "Godot GLB import validation failed."
+          if [ "$STATUS" -ne 0 ] || ! grep -q "GODOT_SINGLE_CHARACTER_PASS" "$LOG"; then
+            echo "Single character Godot validation failed."
             exit 1
           fi
