@@ -140,7 +140,7 @@ jobs:
           scene.render.resolution_x=1000; scene.render.resolution_y=750; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           camdata=bpy.data.cameras.new('InspectionCamera'); cam=bpy.data.objects.new('InspectionCamera',camdata)
-          scene.collection.objects.link(cam); scene.camera=cam; camdata.type='ORTHO'; camdata.ortho_scale=span*1.45
+          scene.collection.objects.link(cam); scene.camera=cam; camdata.type='ORTHO'; camdata.ortho_scale=span*1.45; camdata.clip_start=max(span*0.00001,0.001); camdata.clip_end=span*20
           for name,direction in [('front',Vector((0,-3,1.1))),('side',Vector((3,-3,.8))),('rear',Vector((0,3,1))),('top',Vector((0,0,4)))]:
               cam.location=center+direction.normalized()*span*2.5
               cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
