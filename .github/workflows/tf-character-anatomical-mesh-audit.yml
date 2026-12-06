@@ -1,5 +1,10 @@
 name: TF Character Anatomical Mesh Audit
 on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-anatomical-mesh-audit.yml
+      - assets/TF_char_main.fbx
   workflow_dispatch:
 permissions:
   contents: read
