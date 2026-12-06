@@ -55,6 +55,9 @@ jobs:
           print("BAG_LOW_PRESENT=true")
           print("BAG_LOW_DISPLAY_PRESENT=false")
           print("FISHNET_MATERIAL_PRESENT=true")
+          os.makedirs(".ci", exist_ok=True)
+          bpy.ops.export_scene.gltf(filepath=os.path.abspath(".ci/TF_char_main_ci.glb"), export_format="GLB")
+          print("GODOT_TEST_GLB_EXPORTED=.ci/TF_char_main_ci.glb")
           '
 
       - name: Install Godot 4.7.2
@@ -79,9 +82,9 @@ jobs:
           extends SceneTree
 
           func _initialize() -> void:
-              var resource = load("res://assets/TF_char_main.fbx")
+              var resource = load("res://.ci/TF_char_main_ci.glb")
               if resource == null or not (resource is PackedScene):
-                  push_error("SINGLE_CHARACTER_FBX_LOAD_FAILED")
+                  push_error("SINGLE_CHARACTER_GLB_LOAD_FAILED")
                   quit(1)
                   return
               var character = resource.instantiate()
