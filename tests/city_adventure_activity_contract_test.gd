@@ -7,6 +7,7 @@ func _run_city_adventure_contract() -> void:
 	var main_source := FileAccess.get_file_as_string("res://scripts/main.gd")
 	var manager_source := FileAccess.get_file_as_string("res://scripts/mission_manager.gd")
 	var city_layout_source := FileAccess.get_file_as_string("res://scripts/approved_city_layout.gd")
+	var transport := FileAccess.get_file_as_string("res://scripts/circular_city_transport_network.gd")
 	var server_source := FileAccess.get_file_as_string("res://scripts/authoritative_game_server.gd")
 	var expected_ids := [
 		"city_adventure_rescue",
@@ -19,23 +20,19 @@ func _run_city_adventure_contract() -> void:
 			push_error("Adventure must be declared by both client manager and server: " + adventure_id)
 			quit(1)
 			return
-	if not main_source.contains("func _create_adventure_hub_interaction()") or not main_source.contains("hub.position = Vector3(-75.0, 0.0, 63.9)"):
+	if not main_source.contains("func _create_adventure_hub_interaction()") or not main_source.contains("hub.position = Vector3(-150.0, 0.0, 93.9)"):
 		push_error("Adventure entry interaction must remain at the existing adventure_center building.")
 		quit(1)
 		return
-	if not city_layout_source.contains('["adventure_center","مركز المغامرات",Vector3(-75,0,58)') or not city_layout_source.contains("half_d - wall_depth * 0.5"):
+	if not city_layout_source.contains('["adventure_center","ADVENTURE CENTER",Vector3(-150, 0, 75)') or not city_layout_source.contains("front_activity_anchor.position = Vector3(0.0, 0.0, half_d + 1.4)") or not city_layout_source.contains("front_activity_anchor.name = \"FrontActivityEntranceAnchor\""):
 		push_error("Adventure hub anchor must line up with the entrance of the existing adventure center.")
 		quit(1)
 		return
-	if not main_source.contains("for road_z in [-15.0, 15.0, 45.0]") or not main_source.contains('Vector3(0, 0.006, road_z), side_road_color'):
-		push_error("Survival race must stay on the existing east-west street at z=45.")
+	if not manager_source.contains("Vector3(-123.744, 0.15, 68.744)") or not manager_source.contains("Vector3(0.0, 0.15, 120.0)") or not manager_source.contains("Vector3(123.744, 0.15, 68.744)") or not transport.contains("const RING_RADII := [175.0, 215.0, 255.0]"):
+		push_error("Survival race checkpoints must follow the approved inner circular road.")
 		quit(1)
 		return
-	if not manager_source.contains("Vector3(-60.0, 0.15, 45.0)") or not manager_source.contains("Vector3(60.0, 0.15, 45.0)"):
-		push_error("Survival race checkpoints must remain within the existing z=45 road corridor.")
-		quit(1)
-		return
-	for existing_entrance in ['["fire_rescue","مركز الإطفاء والإنقاذ",Vector3(-75,0,15)', '["police_station","مركز الشرطة",Vector3(-75,0,-5)', '["supermarket","السوبر ماركت",Vector3(-30,0,-30)', '["cinema","السينما",Vector3(0,0,-150)']:
+	for existing_entrance in ['["fire_rescue","FIRE & RESCUE",Vector3(-132, 0, 10.0)', '["police_station","POLICE STATION",Vector3(-150, 0, -7.50)', '["supermarket","SUPERMARKET",Vector3(-55, 0, -35)', '["cinema","CINEMA",Vector3(112, 0, -145)']:
 		if not city_layout_source.contains(existing_entrance):
 			push_error("Adventure checkpoint references a building that is missing from the approved city layout.")
 			quit(1)

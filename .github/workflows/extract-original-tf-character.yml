@@ -1,0 +1,257 @@
+name: Extract Original TF Character on Actions
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/extract-original-tf-character.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+
+permissions:
+  contents: read
+
+jobs:
+  extract-original:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Check out original texture archives from inspect-free-zip
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+          path: texture-source
+
+      - name: Extract both original texture archives without changing repository assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          mkdir -p texture-source/extracted
+          test -s "texture-source/assets/TF_char_Textures.7z"
+          test -s "texture-source/assets/TF_char_Textures 2.7z"
+          sha256sum "texture-source/assets/TF_char_Textures.7z" "texture-source/assets/TF_char_Textures 2.7z" | tee texture-source/extracted/archive-sha256.txt
+          7z x "texture-source/assets/TF_char_Textures.7z" -o"texture-source/extracted/archive-1" -y
+          7z x "texture-source/assets/TF_char_Textures 2.7z" -o"texture-source/extracted/archive-2" -y
+          find texture-source/extracted -type f | sort > texture-source/extracted/extracted-file-list.txt
+          mkdir -p original-tf-character-extraction/source-textures
+          cp -a texture-source/extracted/. original-tf-character-extraction/source-textures/
+
+      - name: Verify original source file
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s assets/TF_char_main.fbx
+          sha256sum assets/TF_char_main.fbx
+          ls -lh assets/TF_char_main.fbx
+
+      - name: Set up Blender
+        uses: ./.github/actions/setup-blender
+
+      - name: Import, inspect, render and export the untouched source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p original-tf-character-extraction/previews
+          cat > /tmp/extract_original_tf_character.py <<'PY'
+          import bpy, os, json, hashlib, math
+          from mathutils import Vector
+
+          source = os.path.abspath("assets/TF_char_main.fbx")
+          out = os.path.abspath("original-tf-character-extraction")
+          previews = os.path.join(out, "previews")
+          os.makedirs(previews, exist_ok=True)
+
+          if not os.path.isfile(source) or os.path.getsize(source) == 0:
+              raise RuntimeError("ORIGINAL_FBX_MISSING_OR_EMPTY")
+
+          with open(source, "rb") as f:
+              source_sha256 = hashlib.sha256(f.read()).hexdigest()
+
+          print("BLENDER_VERSION:", bpy.app.version_string)
+          print("SOURCE_FBX:", source)
+          print("SOURCE_SHA256:", source_sha256)
+
+          # Blender 5.x FBX importer accepts filepath only; directory/files
+          # were removed from the operator properties in this version.
+          bpy.ops.import_scene.fbx(filepath=source)
+          scene = bpy.context.scene
+
+          # Resolve FBX image references against both extracted original texture archives.
+          texture_root = os.path.abspath("original-tf-character-extraction/source-textures")
+          texture_files = {}
+          for root, _, files in os.walk(texture_root):
+              for filename in files:
+                  if filename.lower().endswith((".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff", ".dds", ".webp")):
+                      texture_files.setdefault(filename.casefold(), []).append(os.path.join(root, filename))
+          relinked = []
+          unresolved = []
+          for image in bpy.data.images:
+              if image.source != "FILE":
+                  continue
+              basename = os.path.basename(bpy.path.abspath(image.filepath)).casefold()
+              candidates = texture_files.get(basename, [])
+              if len(candidates) == 1:
+                  image.filepath = candidates[0]
+                  image.reload()
+                  relinked.append({"image": image.name, "file": candidates[0]})
+              elif len(candidates) > 1:
+                  # Do not guess between duplicate filenames; report them for review.
+                  unresolved.append({"image": image.name, "reason": "duplicate filename", "candidates": candidates})
+              elif not os.path.exists(bpy.path.abspath(image.filepath)):
+                  unresolved.append({"image": image.name, "reason": "not found in extracted archives", "original_path": image.filepath})
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("FBX_IMPORT_HAS_NO_MESH_OBJECTS")
+
+          def world_points(objects):
+              return [o.matrix_world @ Vector(corner) for o in objects for corner in o.bound_box]
+
+          def bounds(points):
+              lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+              hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+              return lo, hi
+
+          points = world_points(meshes)
+          lo, hi = bounds(points)
+          center = (lo + hi) * 0.5
+          extent = max(hi.x-lo.x, hi.y-lo.y, hi.z-lo.z, 0.1)
+
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 1200
+          scene.render.resolution_y = 1200
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          scene.view_settings.view_transform = "Standard"
+          scene.view_settings.look = "Medium High Contrast"
+          if scene.world is None:
+              scene.world = bpy.data.worlds.new("OriginalCharacterWorld")
+          scene.world.use_nodes = True
+          scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.035, 0.04, 0.055, 1)
+          scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.8
+
+          camera_data = bpy.data.cameras.new("OriginalCharacterCamera")
+          camera = bpy.data.objects.new("OriginalCharacterCamera", camera_data)
+          scene.collection.objects.link(camera)
+          scene.camera = camera
+          camera_data.type = "ORTHO"
+          camera.location = center + Vector((extent*0.12, -extent*3.0, extent*0.10))
+          camera.rotation_euler = (center-camera.location).to_track_quat("-Z", "Y").to_euler()
+          camera_data.ortho_scale = extent * 1.35
+
+          def add_light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset)
+              obj.rotation_euler = (center-obj.location).to_track_quat("-Z", "Y").to_euler()
+
+          add_light("Key", (extent, -extent*1.5, extent), 1100, extent*0.8)
+          add_light("Fill", (-extent, -extent, extent*0.2), 650, extent)
+          add_light("Rim", (0, extent, extent*0.7), 800, extent*0.7)
+
+          scene.render.filepath = os.path.join(previews, "00_original_full_model.png")
+          bpy.ops.render.render(write_still=True)
+
+          report = []
+          for index, obj in enumerate(meshes, 1):
+              for other in meshes:
+                  other.hide_render = (other != obj)
+              obj.hide_render = False
+              bpy.context.view_layer.update()
+              obj_points = world_points([obj])
+              obj_lo, obj_hi = bounds(obj_points)
+              obj_center = (obj_lo + obj_hi) * 0.5
+              obj_extent = max(obj_hi.x-obj_lo.x, obj_hi.y-obj_lo.y, obj_hi.z-obj_lo.z, 0.1)
+              camera.location = obj_center + Vector((obj_extent*0.12, -obj_extent*3.0, obj_extent*0.10))
+              camera.rotation_euler = (obj_center-camera.location).to_track_quat("-Z", "Y").to_euler()
+              camera_data.ortho_scale = obj_extent * 1.7
+              safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in obj.name)
+              filename = "%02d_%s.png" % (index, safe)
+              scene.render.filepath = os.path.join(previews, filename)
+              bpy.ops.render.render(write_still=True)
+
+              materials = []
+              for slot in obj.material_slots:
+                  mat = slot.material
+                  if mat:
+                      image_names = []
+                      if mat.use_nodes and mat.node_tree:
+                          for node in mat.node_tree.nodes:
+                              if node.type == "TEX_IMAGE" and node.image:
+                                  image_names.append(node.image.name)
+                      materials.append({
+                          "name": mat.name,
+                          "base_color": list(mat.diffuse_color),
+                          "image_textures": image_names
+                      })
+              report.append({
+                  "object": obj.name,
+                  "vertices": len(obj.data.vertices),
+                  "polygons": len(obj.data.polygons),
+                  "materials": materials,
+                  "bounds_min": [round(v, 6) for v in obj_lo],
+                  "bounds_max": [round(v, 6) for v in obj_hi],
+                  "preview": "previews/" + filename
+              })
+
+          # Restore complete model visibility before exporting.
+          for obj in meshes:
+              obj.hide_render = False
+          for obj in bpy.context.selected_objects:
+              obj.select_set(False)
+          for obj in meshes:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = meshes[0]
+
+          glb_path = os.path.join(out, "TF_char_main_original_unmodified.glb")
+          bpy.ops.export_scene.gltf(
+              filepath=glb_path,
+              export_format="GLB",
+              export_apply=False,
+              export_animations=True,
+              export_skins=True,
+              export_materials="EXPORT",
+              export_image_format="AUTO"
+          )
+
+          summary = {
+              "source": "assets/TF_char_main.fbx",
+              "source_sha256": source_sha256,
+              "blender_version": bpy.app.version_string,
+              "texture_archive_root": "original-tf-character-extraction/source-textures",
+              "extracted_texture_file_count": sum(len(files) for _, _, files in os.walk(texture_root)),
+              "relinked_textures": relinked,
+              "unresolved_texture_references": unresolved,
+              "mesh_count": len(meshes),
+              "skeleton_count": sum(1 for o in scene.objects if o.type == "ARMATURE"),
+              "animation_action_count": len(bpy.data.actions),
+              "meshes": report,
+              "export": "TF_char_main_original_unmodified.glb",
+              "note": "Unmodified import/export for inspection only; no recoloring, mesh editing, rig editing or game integration."
+          }
+          with open(os.path.join(out, "original_character_report.json"), "w") as f:
+              json.dump(summary, f, indent=2)
+          print("ORIGINAL_TF_CHARACTER_EXTRACTION_PASS")
+          print(json.dumps(summary, indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/extract_original_tf_character.py
+
+      - name: Upload extraction, renders and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-tf-character-extraction
+          path: original-tf-character-extraction/
+          if-no-files-found: error
+          retention-days: 14

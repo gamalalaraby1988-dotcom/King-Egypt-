@@ -8,6 +8,9 @@ const VEHICLES := {
 	"toyota_corolla": {"name": "Toyota Corolla", "country": "اليابان", "currency": "money", "price": 0},
 	"hyundai_elantra": {"name": "Hyundai Elantra", "country": "كوريا الجنوبية", "currency": "money", "price": 0},
 	"byd_qin_plus": {"name": "BYD Qin Plus", "country": "الصين", "currency": "money", "price": 0},
+	"suzuki_carry": {"name": "Suzuki Carry", "country": "اليابان", "currency": "money", "price": -1}, # يظل مقفلًا حتى اعتماد سعره.
+	"jeep_compass_2021": {"name": "Jeep Compass 2021", "country": "الولايات المتحدة", "currency": "money", "price": -1}, # السعر غير معتمد بعد؛ تظل مقفلة.
+	"jeep_renegade_2016": {"name": "JEEP HORUS 3", "country": "الولايات المتحدة", "currency": "money", "price": -1}, # يظهر في متجر السيارات؛ يظل الشراء مقفلًا حتى اعتماد السعر.
 	"mercedes_e_class": {"name": "Mercedes-Benz E-Class", "country": "ألمانيا", "currency": "money", "price": -1},
 	"cadillac_ct5": {"name": "Cadillac CT5", "country": "الولايات المتحدة", "currency": "money", "price": -1},
 	"rolls_royce_phantom": {"name": "Rolls-Royce Phantom", "country": "بريطانيا", "currency": "gems", "price": -1},
@@ -17,6 +20,10 @@ const VEHICLES := {
 	"hongqi_guoli": {"name": "Hongqi Guoli", "country": "الصين", "currency": "gems", "price": -1},
 	"fiat_500": {"name": "Fiat 500", "country": "إيطاليا", "currency": "money", "price": -1},
 	"mini_cooper_s": {"name": "MINI Cooper S", "country": "بريطانيا", "currency": "gems", "price": -1},
+	"volkswagen_beetle_1963_ivory": {"name": "Volkswagen Beetle 1963 - Classic Ivory", "country": "ألمانيا", "currency": "money", "price": -1},
+	"volkswagen_beetle_1963_blue": {"name": "Volkswagen Beetle 1963 - Pastel Blue", "country": "ألمانيا", "currency": "money", "price": -1},
+	"volkswagen_beetle_1963_red": {"name": "Volkswagen Beetle 1963 - Cherry Red", "country": "ألمانيا", "currency": "money", "price": -1},
+	"volkswagen_beetle_1963_mint": {"name": "Volkswagen Beetle 1963 - Mint Green", "country": "ألمانيا", "currency": "money", "price": -1},
 	"horus_2030": {"name": "Horus 2030", "country": "مصر", "currency": "gems", "price": 500}
 }
 const HORUS_COLORS := {
@@ -120,4 +127,22 @@ func select_horus_color(color_id: String) -> bool:
 	if err != OK:
 		return false
 	config.set_value("profile", "selected_horus_color", color_id)
+	return WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips"))
+
+
+func get_selected_suzuki_carry_color() -> String:
+	var config := ConfigFile.new()
+	if config.load(_save_path()) != OK:
+		return "white"
+	var selected := str(config.get_value("profile", "selected_suzuki_carry_color", "white"))
+	return selected if selected in ["white", "burgundy"] else "white"
+
+
+func select_suzuki_carry_color(color_id: String) -> bool:
+	if not ["white", "burgundy"].has(color_id) or not has_vehicle("suzuki_carry"):
+		return false
+	var config := ConfigFile.new()
+	if config.load(_save_path()) != OK:
+		return false
+	config.set_value("profile", "selected_suzuki_carry_color", color_id)
 	return WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips"))

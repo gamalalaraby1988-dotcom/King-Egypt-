@@ -1,0 +1,781 @@
+name: Experimental TF Char Main Rig and Walk Test
+# Re-run with the pinned Blender version after the single-bag preview correction.
+# Validation checkpoint: run isolated deformation and pose previews before any player integration.
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/experimental-tf-char-main-rig.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  experimental-rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender and inspection dependencies
+        uses: ./.github/actions/setup-blender
+      - name: Reuse installed Blender when its FBX exporter is compatible
+        run: |
+          set -euo pipefail
+          VERIFY='import bpy; bpy.ops.preferences.addon_enable(module="io_scene_fbx"); p={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}; print("VERIFIED_FBX_EXPORT_PROPERTIES:", sorted(p)); assert {"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}.issubset(p), "FBX exporter is missing required properties"'
+          if command -v blender >/dev/null 2>&1 && blender -b --python-exit-code 1 --python-expr "$VERIFY"; then
+            echo "Using the already-installed Blender; no second Blender archive download is needed."
+            blender --version
+          else
+            echo "Installed Blender is missing a compatible FBX exporter; downloading the pinned fallback."
+            BASE="https://mirror.blender.org/release/Blender4.2"
+            ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
+            mkdir -p "$RUNNER_TEMP/blender-pinned"
+            cd "$RUNNER_TEMP/blender-pinned"
+            curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$ARCHIVE"
+            curl -fL --retry 3 --retry-delay 2 "$BASE/blender-4.2.23.sha256" -o "$ARCHIVE.sha256"
+            grep -F "  $ARCHIVE" "$ARCHIVE.sha256" | sha256sum -c -
+            tar -xJf "$ARCHIVE"
+            BLENDER_BIN="$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64/blender"
+            test -x "$BLENDER_BIN"
+            echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
+            "$BLENDER_BIN" --version
+            "$BLENDER_BIN" -b --python-exit-code 1 --python-expr "$VERIFY"
+          fi
+      - name: Check out the original character texture archive branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+          path: texture-source
+      - name: Extract character texture archives for isolated inspection
+        run: |
+          set -euo pipefail
+          if ! command -v 7z >/dev/null 2>&1 && ! command -v 7zz >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y 7zip
+          fi
+          SEVENZIP="$(command -v 7z || command -v 7zz)"
+          echo "Using archive tool: $SEVENZIP"
+          ARCHIVE_ONE="texture-source/assets/TF_char_Textures.7z"
+          ARCHIVE_TWO="texture-source/assets/TF_char_Textures 2.7z"
+          test -s "$ARCHIVE_ONE"
+          test -s "$ARCHIVE_TWO"
+          mkdir -p tf-char-rig-test/textures/TF_char_Textures tf-char-rig-test/textures/TF_char_Textures_2
+          "$SEVENZIP" l "$ARCHIVE_ONE"
+          "$SEVENZIP" l "$ARCHIVE_TWO"
+          "$SEVENZIP" x -y "$ARCHIVE_ONE" "-otf-char-rig-test/textures/TF_char_Textures"
+          "$SEVENZIP" x -y "$ARCHIVE_TWO" "-otf-char-rig-test/textures/TF_char_Textures_2"
+      - name: Build isolated experimental rig and run deformation checks
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-rig-test
+          cat > tf-char-rig-test/run_rig_test.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          import_error=None
+          try:
+            # Blender 4.2 ships the legacy FBX add-on; enable it before
+            # checking operators. Newer Blender builds may expose wm.fbx_import.
+            bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+            if hasattr(bpy.ops.import_scene, "fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+            elif hasattr(bpy.ops.wm, "fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+            else:
+              raise RuntimeError("No FBX import operator is available after enabling io_scene_fbx")
+          except Exception as e:
+            # Some FBX files contain stale Windows texture paths. Blender may report
+            # those image failures after it has already imported the mesh objects.
+            import_error=str(e)
+            print("FBX_IMPORT_WARNING:",repr(e))
+          imported_mesh_count=sum(1 for o in bpy.context.scene.objects if o.type=="MESH")
+          print("IMPORTED_MESH_COUNT:",imported_mesh_count)
+          if imported_mesh_count==0:
+            raise RuntimeError("FBX import produced no mesh objects; "+str(import_error))
+          # Resolve FBX image references against the two supplied texture archives.
+          texture_roots=[os.path.abspath("tf-char-rig-test/textures/TF_char_Textures"),
+                         os.path.abspath("tf-char-rig-test/textures/TF_char_Textures_2")]
+          texture_by_name={}
+          for root in texture_roots:
+            for walk_root, _, files in os.walk(root):
+              for filename in files:
+                if filename.lower().endswith((".png",".jpg",".jpeg",".tga",".bmp",".tif",".tiff",".webp")):
+                  texture_by_name.setdefault(filename.casefold(),os.path.join(walk_root,filename))
+          relinked=[]; unresolved=[]
+          # The FBX references an obsolete body-normal filename; the supplied
+          # texture archive contains body_normal_.png, which is the matching body normal map.
+          texture_aliases={"body_normal_fix_finger.png":"body_normal_.png"}
+          for image in bpy.data.images:
+            if image.source not in {"FILE","TILED"}: continue
+            basename=os.path.basename(bpy.path.abspath(image.filepath)).casefold()
+            candidate=texture_by_name.get(basename)
+            if candidate is None and basename in texture_aliases:
+              candidate=texture_by_name.get(texture_aliases[basename].casefold())
+            if candidate:
+              image.filepath=candidate
+              try: image.reload(); relinked.append(os.path.basename(candidate))
+              except Exception: unresolved.append(os.path.basename(candidate))
+            elif basename and basename not in {".",""}:
+              unresolved.append(basename)
+          all_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          # Record exact source object/material/image-node assignments before any tinting.
+          material_audit=[]
+          for ob in all_meshes:
+            if ob.name.casefold()=="cube": continue
+            slots=[]
+            for slot in ob.material_slots:
+              mat=slot.material
+              if not mat: continue
+              images=[]
+              if mat.use_nodes:
+                for node in mat.node_tree.nodes:
+                  if node.type=="TEX_IMAGE" and node.image:
+                    images.append(os.path.basename(bpy.path.abspath(node.image.filepath)))
+              slots.append({"material":mat.name,"images":images})
+            index_counts={}
+            for poly in ob.data.polygons:
+              idx=str(poly.material_index)
+              index_counts[idx]=index_counts.get(idx,0)+1
+            uv_layers=[{"name":uv.name,"active":uv.active} for uv in ob.data.uv_layers]
+            material_audit.append({"object":ob.name,"materials":slots,
+                                   "material_slot_names":[s.material.name if s.material else None for s in ob.material_slots],
+                                   "polygon_material_index_counts":index_counts,
+                                   "uv_layers":uv_layers,
+                                   "active_uv":ob.data.uv_layers.active.name if ob.data.uv_layers.active else None,
+                                   "vertex_count":len(ob.data.vertices),"polygon_count":len(ob.data.polygons)})
+          with open("tf-char-rig-test/source-material-audit.json","w") as audit_file:
+            json.dump(material_audit,audit_file,indent=2)
+          print("SOURCE_MATERIAL_AUDIT:",json.dumps(material_audit))
+          excluded_meshes=[o.name for o in all_meshes if o.name.casefold()=="cube"]
+          # Preview checkpoint: retain every original character mesh, including both bag_low*
+          # helper meshes, so the waist bag/back graphic cannot silently disappear.
+          # Only the known non-character helper Cube is excluded. Source FBX objects remain untouched.
+          included_bag_meshes=[o.name for o in all_meshes if o.name.casefold().startswith("bag_low")]
+          meshes=[o for o in all_meshes if o.name.casefold()!="cube"]
+          if not meshes: raise RuntimeError("No character meshes found after excluding known helper Cube")
+          print("INCLUDED_BAG_MESHES_IN_PREVIEW:", included_bag_meshes)
+          if not included_bag_meshes:
+            raise RuntimeError("Expected bag_low* source mesh was not found; refuse to render an incomplete character preview")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)*0.5; height=hi.z-lo.z
+          if height<=0: raise RuntimeError("Invalid character height")
+          # Explicit trouser assignment/UV diagnostic before joining source duplicates.
+          pant_sources=[o for o in meshes if "pant_low" in o.name.casefold()]
+          if not pant_sources:
+            print("PANT_SOURCE_OBJECT_DIAGNOSTIC: no object name contains pant_low")
+          for ob in pant_sources:
+            print("PANT_SOURCE_OBJECT_DIAGNOSTIC:",json.dumps({
+              "object":ob.name,
+              "slots":[s.material.name if s.material else None for s in ob.material_slots],
+              "polygon_material_index_counts":{str(i):sum(1 for p in ob.data.polygons if p.material_index==i) for i in sorted(set(p.material_index for p in ob.data.polygons))},
+              "uv_layers":[u.name for u in ob.data.uv_layers],
+              "active_uv":ob.data.uv_layers.active.name if ob.data.uv_layers.active else None,
+              "materials":[s.material.name if s.material else None for s in ob.material_slots]
+            }))
+                    # Duplicate all source meshes into an isolated test collection.
+          testcol=bpy.data.collections.new("EXPERIMENTAL_RIG_ONLY")
+          bpy.context.scene.collection.children.link(testcol)
+          dupes=[]
+          for srcob in meshes:
+            ob=srcob.copy(); ob.data=srcob.data.copy(); testcol.objects.link(ob)
+            ob.matrix_world=srcob.matrix_world.copy(); ob.name="RIGTEST_"+srcob.name
+            # Normalize UV layer naming on EXPERIMENTAL DUPLICATES only.
+            # The FBX mixes "uvMap" (hair) and "UVMap" (body/clothes).
+            # Blender join preserves both names but one becomes inactive, causing
+            # joined materials to sample the wrong UV layer and appear untextured.
+            uvs=ob.data.uv_layers
+            lower=uvs.get("uvMap")
+            upper=uvs.get("UVMap")
+            if lower and not upper:
+              lower.name="UVMap"
+            canonical=uvs.get("UVMap")
+            if canonical:
+              uvs.active=canonical
+              for layer in uvs:
+                layer.active_render=(layer==canonical)
+            print("PRE_JOIN_UV_NORMALIZATION:",ob.name,
+                  {"layers":[u.name for u in uvs],
+                   "active":uvs.active.name if uvs.active else None,
+                   "active_render":[u.name for u in uvs if u.active_render]})
+            dupes.append(ob)
+          # Keep original imported objects untouched; combine only duplicates for a single skin mesh.
+          bpy.ops.object.select_all(action="DESELECT")
+          for ob in dupes: ob.select_set(True)
+          # Normalize every duplicate into world-space vertex coordinates BEFORE joining.
+          # This prevents Blender join from expressing all parts in the first boot mesh's local space.
+          for ob in dupes:
+            bpy.ops.object.select_all(action="DESELECT")
+            ob.select_set(True)
+            bpy.context.view_layer.objects.active=ob
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+          bpy.ops.object.select_all(action="DESELECT")
+          for ob in dupes: ob.select_set(True)
+          bpy.context.view_layer.objects.active=dupes[0]
+          if len(dupes)>1: bpy.ops.object.join()
+          body=bpy.context.view_layer.objects.active
+          body.name="TF_char_main_RIG_TEST_MESH"
+          # Force the canonical UV layer active after join and verify no lowercase
+          # duplicate remains. This check applies only to the experimental joined mesh.
+          joined_uvs=body.data.uv_layers
+          canonical=joined_uvs.get("UVMap")
+          if canonical is None:
+            raise RuntimeError("Joined experimental mesh has no canonical UVMap")
+          joined_uvs.active=canonical
+          for layer in joined_uvs:
+            layer.active_render=(layer==canonical)
+          if joined_uvs.get("uvMap") is not None:
+            raise RuntimeError("Joined experimental mesh still contains conflicting lowercase uvMap")
+          print("POST_JOIN_UV_AUDIT:",json.dumps({
+            "layers":[u.name for u in joined_uvs],
+            "active":joined_uvs.active.name if joined_uvs.active else None,
+            "active_render":[u.name for u in joined_uvs if u.active_render],
+            "polygons":len(body.data.polygons)}))
+          # Mesh vertices and armature bones now share the same world-coordinate frame.
+          # Conservative humanoid skeleton proportions inferred from bounding box.
+          x=center.x; y=center.y; z0=lo.z; z1=hi.z
+          def zf(f): return z0+height*f
+          armdata=bpy.data.armatures.new("TF_char_main_ExperimentalSkeleton")
+          arm=bpy.data.objects.new("TF_char_main_ExperimentalRig",armdata)
+          testcol.objects.link(arm); bpy.context.view_layer.objects.active=arm
+          arm.select_set(True); body.select_set(False)
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=[
+            ("root",(x,y,zf(.03)),(x,y,zf(.12)),None),
+            ("pelvis",(x,y,zf(.48)),(x,y,zf(.56)),"root"),
+            ("spine",(x,y,zf(.54)),(x,y,zf(.70)),"pelvis"),
+            ("chest",(x,y,zf(.68)),(x,y,zf(.78)),"spine"),
+            ("neck",(x,y,zf(.77)),(x,y,zf(.84)),"chest"),
+            ("head",(x,y,zf(.83)),(x,y,zf(.98)),"neck"),
+          ]
+          # Arms and legs use mirrored lateral positions based on character width.
+          width=max(hi.x-lo.x,height*.2); side=width*.22
+          bones += [
+            ("upper_arm.L",(x+side,y,zf(.76)),(x+side*1.8,y,zf(.61)),"chest"),
+            ("forearm.L",(x+side*1.8,y,zf(.61)),(x+side*2.2,y,zf(.49)),"upper_arm.L"),
+            ("upper_arm.R",(x-side,y,zf(.76)),(x-side*1.8,y,zf(.61)),"chest"),
+            ("forearm.R",(x-side*1.8,y,zf(.61)),(x-side*2.2,y,zf(.49)),"upper_arm.R"),
+            ("thigh.L",(x+side*.48,y,zf(.49)),(x+side*.48,y,zf(.27)),"pelvis"),
+            ("shin.L",(x+side*.48,y,zf(.27)),(x+side*.48,y,zf(.06)),"thigh.L"),
+            ("thigh.R",(x-side*.48,y,zf(.49)),(x-side*.48,y,zf(.27)),"pelvis"),
+            ("shin.R",(x-side*.48,y,zf(.27)),(x-side*.48,y,zf(.06)),"thigh.R")
+          ]
+          created={}
+          for name,head,tail,parent in bones:
+            b=armdata.edit_bones.new(name); b.head=head; b.tail=tail
+            if parent: b.parent=created[parent]
+            created[name]=b
+          bpy.ops.object.mode_set(mode="OBJECT")
+          # Create deterministic proximity weights on the duplicate mesh only.
+          result={"source":"assets/TF_char_main.fbx","source_modified":False,"fbx_import_warning":import_error,
+                  "texture_files_found":len(texture_by_name),
+                  "textures_relinked":len(relinked),
+                  "unresolved_texture_names":unresolved,
+                  "excluded_helper_meshes":excluded_meshes,
+                  "included_source_meshes":[o.name for o in meshes],
+                  "test_mesh":body.name,"bones":[b[0] for b in bones],
+                  "automatic_weights":"replaced_by_manual_proximity_weights","deformation_test":"not run",
+                  "warnings":["Experimental weights are geometric estimates; visual review is required."]}
+          def segment_distance(p,a,b):
+            ab=b-a
+            denom=ab.length_squared
+            if denom<1e-12: return (p-a).length
+            t=max(0.0,min(1.0,(p-a).dot(ab)/denom))
+            return (p-(a+ab*t)).length
+          groups={}
+          bone_segments={}
+          for name,head,tail,parent in bones:
+            groups[name]=body.vertex_groups.new(name=name)
+            bone_segments[name]=(Vector(head),Vector(tail))
+          radius=max(height*0.14,0.001)
+          assigned_counts={name:0 for name,_,_,_ in bones}
+          for vertex in body.data.vertices:
+            p=vertex.co
+            ranked=sorted((segment_distance(p,a,b),name) for name,(a,b) in bone_segments.items())
+            # Blend the two nearest segments, with a bounded influence radius.
+            chosen=[item for item in ranked if item[0] <= ranked[0][0]+radius][:2]
+            raw=[math.exp(-((dist/radius)**2)*2.0) for dist,name in chosen]
+            total=sum(raw) or 1.0
+            for (dist,name),weight in zip(chosen,raw):
+              w=weight/total
+              if w>1e-5:
+                groups[name].add([vertex.index],w,"REPLACE")
+                assigned_counts[name]+=1
+          # Add armature modifier explicitly; keep all source FBX objects untouched.
+          mod=body.modifiers.new("ExperimentalArmatureDeform","ARMATURE")
+          mod.object=arm
+          result["manual_weighted_vertices"]=assigned_counts
+          result["upper_arm_L_weighted_vertices"]=assigned_counts.get("upper_arm.L",0)
+          result["automatic_weights"]="manual_proximity_weights_completed"
+          # Evaluate a clean baseline, then test rotations around both local transverse axes.
+          bpy.context.view_layer.update()
+          deps=bpy.context.evaluated_depsgraph_get()
+          eval_body=body.evaluated_get(deps); eval_mesh=eval_body.to_mesh()
+          before=[v.co.copy() for v in eval_mesh.vertices]; eval_body.to_mesh_clear()
+          pb=arm.pose.bones.get("upper_arm.L")
+          best_displacement=0.0; best_axis=None
+          if pb:
+            pb.rotation_mode="XYZ"
+            for axis in (0,2):
+              pb.rotation_euler=(0.0,0.0,0.0)
+              angles=[0.0,0.0,0.0]; angles[axis]=math.radians(35)
+              pb.rotation_euler=angles
+              bpy.context.view_layer.update()
+              deps=bpy.context.evaluated_depsgraph_get()
+              eval_body=body.evaluated_get(deps); eval_mesh=eval_body.to_mesh()
+              after=[v.co.copy() for v in eval_mesh.vertices]; eval_body.to_mesh_clear()
+              displacement=max(((a-b).length for a,b in zip(after,before)),default=0.0)
+              if displacement>best_displacement:
+                best_displacement=displacement; best_axis=axis
+            pb.rotation_euler=(0.0,0.0,0.0); bpy.context.view_layer.update()
+            result["max_evaluated_vertex_displacement"]=best_displacement
+            result["best_pose_test_axis"]="XYZ"[best_axis] if best_axis is not None else None
+            result["deformation_test"]="passed" if best_displacement>1e-5 and assigned_counts.get("upper_arm.L",0)>0 else "failed"
+          else:
+            result["deformation_test"]="failed: upper_arm.L missing"
+          if result["deformation_test"]!="passed":
+            result["warnings"].append("Manual proximity weights did not produce measurable arm deformation; do not integrate.")
+          # Export a separate experimental FBX containing the complete isolated character
+          # mesh (including bag helper meshes) and its armature. Never overwrite source assets.
+          export_path=os.path.abspath("tf-char-rig-test/TF_char_main_COMPLETE_CHARACTER_EXPERIMENTAL.fbx")
+          bpy.ops.object.select_all(action="DESELECT")
+          body.select_set(True); arm.select_set(True)
+          bpy.context.view_layer.objects.active=arm
+          # The pinned Blender 4.2.23 build ships the standard FBX add-on.
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          export_op=bpy.ops.export_scene.fbx
+          export_props={p.identifier for p in export_op.get_rna_type().properties}
+          required={"filepath","use_selection","object_types","add_leaf_bones","bake_anim"}
+          print("FBX_EXPORT_OPERATOR_PROPERTIES:", sorted(export_props))
+          if not required.issubset(export_props):
+            raise RuntimeError("Pinned FBX exporter is missing required properties: "+str(sorted(required-export_props)))
+          export_op(filepath=export_path,use_selection=True,object_types={"ARMATURE","MESH"},
+                    add_leaf_bones=False,bake_anim=False)
+          result["experimental_fbx_export"]="created"
+          result["experimental_fbx_path"]="TF_char_main_COMPLETE_CHARACTER_EXPERIMENTAL.fbx"
+          result["included_bag_meshes"]=included_bag_meshes
+          result["source_modified"]=False
+          with open("tf-char-rig-test/experimental-rig-report.json","w") as f: json.dump(result,f,indent=2)
+          with open("tf-char-rig-test/experimental-rig-report.txt","w") as f:
+            f.write("EXPERIMENTAL RIG — NOT APPROVED FOR GAME INTEGRATION\n")
+            f.write("Original FBX/OBJ files were not modified.\n")
+            f.write("Bones created: "+str(len(bones))+"\n")
+            f.write("Automatic weights: "+result["automatic_weights"]+"\n")
+            f.write("Deformation test: "+result["deformation_test"]+"\n")
+            f.write("\n".join(result["warnings"])+"\n")
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend"))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/run_rig_test.py
+      - name: Render visual pose previews from the isolated rig
+        run: |
+          set -euo pipefail
+          cat > tf-char-rig-test/render_previews.py <<'PY'
+          import bpy, os, math
+          from mathutils import Vector
+          blend=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend")
+          bpy.ops.wm.open_mainfile(filepath=blend)
+          scene=bpy.context.scene
+          scene.render.engine="CYCLES"
+          scene.cycles.samples=24
+          scene.cycles.use_denoising=True
+          scene.render.resolution_x=900
+          scene.render.resolution_y=1100
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          # Set an actual dark world shader background (world.color alone is viewport-only).
+          if scene.world is None: scene.world=bpy.data.worlds.new("PreviewWorld")
+          scene.world.use_nodes=True
+          bg=scene.world.node_tree.nodes.get("Background")
+          bg.inputs["Color"].default_value=(0.018,0.022,0.032,1)
+          bg.inputs["Strength"].default_value=0.8
+          meshes=[o for o in scene.objects if o.type=="MESH" and o.name=="TF_char_main_RIG_TEST_MESH"]
+          if not meshes: raise RuntimeError("Rig test mesh not found")
+          body=meshes[0]
+          # Hide every imported source mesh (including the excluded helper Cube) from the preview.
+          # The isolated rig-test mesh is the only mesh that should be visible in renders.
+          hidden_source_meshes=[]
+          for ob in scene.objects:
+            if ob.type=="MESH" and ob != body:
+              ob.hide_render=True
+              hidden_source_meshes.append(ob.name)
+          body.hide_render=False
+          print("HIDDEN_SOURCE_MESHES_FROM_PREVIEW:", hidden_source_meshes)
+          # Diagnostic comparison from untouched source FBX meshes.
+          # Frame the waist-to-knees region closely so the waist bag and dangling
+          # between-legs object can be distinguished; render one omission per image.
+          source_meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          bag_meshes=[o for o in source_meshes if o.name.casefold().startswith("bag_low")]
+          if len(bag_meshes)<1:
+            raise RuntimeError("Expected the retained bag_low_ source mesh for waist inspection")
+          print("RETAINED_BAG_LOW_SOURCE_MESHES:", [o.name for o in bag_meshes])
+          bpy.context.view_layer.update()
+          src_pts=[o.matrix_world @ Vector(c) for o in source_meshes for c in o.bound_box]
+          src_lo=Vector(tuple(min(p[i] for p in src_pts) for i in range(3)))
+          src_hi=Vector(tuple(max(p[i] for p in src_pts) for i in range(3)))
+          src_height=max(src_hi.z-src_lo.z,1e-4)
+          src_center=(src_lo+src_hi)*0.5
+          waist_target=Vector((src_center.x,src_center.y,src_lo.z+src_height*0.405))
+          diag_data=bpy.data.cameras.new("BagDiagnosticCamera")
+          diag_cam=bpy.data.objects.new("BagDiagnosticCamera",diag_data)
+          scene.collection.objects.link(diag_cam)
+          scene.camera=diag_cam
+          diag_data.type="ORTHO"
+          diag_data.ortho_scale=src_height*0.43
+          diag_cam.location=waist_target+Vector((0,-src_height*2.5,0))
+          diag_cam.rotation_euler=(waist_target-diag_cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=1200
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          # Add close-range soft lighting for the diagnostic source meshes.
+          for light_name,offset,power,size in [
+            ("BagDiagKey",(src_height*.7,-src_height*1.2,src_height*.8),850,src_height*.65),
+            ("BagDiagFill",(-src_height*.8,-src_height*.8,src_height*.25),450,src_height*.8),
+            ("BagDiagRim",(0,src_height*.8,src_height*.7),500,src_height*.7)]:
+            ld=bpy.data.lights.new(light_name,"AREA"); ld.energy=power
+            ld.shape="DISK"; ld.size=size
+            lo=bpy.data.objects.new(light_name,ld); scene.collection.objects.link(lo)
+            lo.location=waist_target+Vector(offset)
+            lo.rotation_euler=(waist_target-lo.location).to_track_quat("-Z","Y").to_euler()
+          body.hide_render=True
+          for ob in source_meshes:
+            ob.hide_render=False
+          for omitted in bag_meshes:
+            omitted.hide_render=True
+            scene.render.filepath=os.path.abspath(
+              "tf-char-rig-test/previews/waist_closeup_without_"+omitted.name.replace("/","_")+".png")
+            bpy.ops.render.render(write_still=True)
+            omitted.hide_render=False
+          for ob in source_meshes:
+            ob.hide_render=True
+          body.hide_render=False
+          print("BAG_MESH_DIAGNOSTIC_RENDERS:", [o.name for o in bag_meshes])
+          arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
+          if arm is None: raise RuntimeError("Experimental armature not found")
+          bpy.context.view_layer.update()
+          # Use evaluated vertex coordinates, not the object's possibly stale local bound_box.
+          deps=bpy.context.evaluated_depsgraph_get()
+          evaluated=body.evaluated_get(deps)
+          eval_mesh=evaluated.to_mesh()
+          points=[evaluated.matrix_world @ v.co for v in eval_mesh.vertices]
+          evaluated.to_mesh_clear()
+          if not points: raise RuntimeError("Evaluated character mesh has no vertices")
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center=(lo+hi)*0.5
+          height=max(hi.z-lo.z,1e-4)
+          width=max(hi.x-lo.x,1e-4)
+          depth=max(hi.y-lo.y,1e-4)
+          cam_data=bpy.data.cameras.new("PreviewCamera")
+          cam=bpy.data.objects.new("PreviewCamera",cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          cam_data.type="ORTHO"
+          aspect=scene.render.resolution_x/scene.render.resolution_y
+          def aim_and_fit(direction):
+            direction=Vector(direction).normalized()
+            distance=max(height,width,depth)*3.0
+            cam.location=center+direction*distance
+            cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+            bpy.context.view_layer.update()
+            inv=cam.matrix_world.inverted()
+            projected=[inv @ p for p in points]
+            half_x=max(abs(p.x) for p in projected)
+            half_y=max(abs(p.y) for p in projected)
+            cam_data.ortho_scale=max(2*half_y,2*half_x/aspect)*1.24
+          def area(name,offset,power,size):
+            data=bpy.data.lights.new(name,"AREA")
+            data.energy=power
+            data.shape="DISK"
+            data.size=max(size,0.1)
+            obj=bpy.data.objects.new(name,data)
+            scene.collection.objects.link(obj)
+            obj.location=center+Vector(offset)
+            obj.rotation_euler=(center-obj.location).to_track_quat("-Z","Y").to_euler()
+          scale=max(height,width,depth,0.1)
+          area("KeySoftbox",(scale*1.2,-scale*1.8,scale*1.4),650,scale*1.1)
+          area("FillSoftbox",(-scale*1.4,-scale*1.0,scale*.6),300,scale*1.3)
+          area("RimSoftbox",(0,scale*1.2,scale*1.3),450,scale*.9)
+          scene.view_settings.view_transform="Standard"
+          scene.view_settings.look="Medium High Contrast"
+          scene.view_settings.exposure=-0.7
+          scene.view_settings.gamma=1
+          os.makedirs("tf-char-rig-test/previews",exist_ok=True)
+          pb=arm.pose.bones.get("upper_arm.L")
+          if pb: pb.rotation_mode="XYZ"
+          aim_and_fit((0,-1,0))
+          if pb: pb.rotation_euler=(0,0,0)
+          bpy.context.view_layer.update()
+          scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/01-neutral.png")
+          bpy.ops.render.render(write_still=True)
+          if pb:
+            # Render both signs on each local Euler axis. The prior X/-55 pose
+            # was visually wrong, so no single direction is assumed approved.
+            for axis in range(3):
+              for sign in (-1,1):
+                angles=[0.0,0.0,0.0]
+                angles[axis]=math.radians(55*sign)
+                pb.rotation_euler=angles
+                bpy.context.view_layer.update()
+                suffix=("minus" if sign<0 else "plus")
+                scene.render.filepath=os.path.abspath(
+                  "tf-char-rig-test/previews/arm_axis_"+str(axis)+"_"+suffix+".png")
+                bpy.ops.render.render(write_still=True)
+            pb.rotation_euler=(0,0,0)
+            bpy.context.view_layer.update()
+            # Keep the legacy filename as a neutral reference, not a claimed raised-arm pose.
+            scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/02-left-arm-raised.png")
+            bpy.ops.render.render(write_still=True)
+          bpy.context.view_layer.update()
+          aim_and_fit((1,0,0))
+          scene.render.filepath=os.path.abspath("tf-char-rig-test/previews/03-side-view.png")
+          bpy.ops.render.render(write_still=True)
+          print("VISUAL_PREVIEWS_CREATED: 3; EVALUATED_BOUNDS:",tuple(lo),tuple(hi))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/render_previews.py
+
+      - name: Render original plus independent trouser and fishnet color choices
+        run: |
+          set -euo pipefail
+          PY_PACKAGES="$RUNNER_TEMP/blender-python-packages"
+          mkdir -p "$PY_PACKAGES"
+          blender -b --python-expr "import ensurepip; ensurepip.bootstrap()"
+          blender -b --python-expr "import subprocess,sys; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--quiet', '--target', '$PY_PACKAGES', 'pillow', 'numpy']); sys.path.insert(0, '$PY_PACKAGES'); import PIL,numpy; print('BLENDER_PIL_NUMPY_READY:', PIL.__version__, numpy.__version__)"
+          export PYTHONPATH="$PY_PACKAGES:${PYTHONPATH:-}"
+          cat > tf-char-rig-test/render_color_variants.py <<'PY'
+          import os, shutil
+          import numpy as np
+          from PIL import Image
+          import bpy
+
+          root="tf-char-rig-test/textures"
+          out="tf-char-rig-test/color-variants"
+          if os.path.isdir(out): shutil.rmtree(out)
+          os.makedirs(out,exist_ok=True)
+          def find_texture(name):
+            for base, _, files in os.walk(root):
+              if name in files: return os.path.join(base,name)
+            raise RuntimeError("Missing source texture: "+name)
+
+          def recolor(src,dst,hue=None,saturation=0.0,value_scale=1.0):
+            im=Image.open(src).convert("RGBA")
+            a=np.asarray(im).copy()
+            rgb=a[:,:,:3].astype(np.float32)/255.0
+            mx=rgb.max(axis=2); mn=rgb.min(axis=2); diff=mx-mn
+            v=np.clip(mx*value_scale,0,1)
+            s=np.divide(diff,mx,out=np.zeros_like(diff),where=mx>1e-6)
+            r,g,b=rgb[:,:,0],rgb[:,:,1],rgb[:,:,2]
+            h=np.zeros_like(mx); mask=diff>1e-6
+            mr=mask & (mx==r); mg=mask & (mx==g); mb=mask & (mx==b)
+            h[mr]=((g[mr]-b[mr])/diff[mr])%6
+            h[mg]=(b[mg]-r[mg])/diff[mg]+2
+            h[mb]=(r[mb]-g[mb])/diff[mb]+4
+            h/=6.0
+            if hue is not None: h[:]=hue
+            s[:]=saturation
+            hh=h*6.0; c=v*s; x=c*(1-np.abs((hh%2)-1)); m=v-c
+            z=np.zeros_like(v)
+            rr=np.select([hh<1,hh<2,hh<3,hh<4,hh<5],[c,x,z,z,x],default=c)
+            gg=np.select([hh<1,hh<2,hh<3,hh<4,hh<5],[x,c,c,x,z],default=z)
+            bb=np.select([hh<1,hh<2,hh<3,hh<4,hh<5],[z,z,x,c,c],default=x)
+            a[:,:,:3]=np.clip(np.stack([rr+m,gg+m,bb+m],axis=2)*255,0,255).astype(np.uint8)
+            Image.fromarray(a,"RGBA").save(dst)
+
+          pants_src=find_texture("lowerbody_color.png")
+          pants={
+            "black":(None,0.12,0.48),
+            "camel":(0.095,0.58,1.0),
+            "burgundy":(0.975,0.78,0.62),
+          }
+          for name,(h,s,v) in pants.items():
+            recolor(pants_src,os.path.join(out,"pants_"+name+".png"),h,s,v)
+
+          # Keep the fishnet texture exactly as supplied; only trousers are recolored.
+          # Reuse the exact isolated character, camera, and lighting from the pose previews.
+          exec(compile(open("tf-char-rig-test/render_previews.py").read(),
+                       "render_previews.py","exec"))
+          scene=bpy.context.scene
+          body=bpy.data.objects.get("TF_char_main_RIG_TEST_MESH")
+          if body is None: raise RuntimeError("Character mesh missing")
+          # The supplied texture archives do not contain hair_alpha. The FBX
+          # points that image at a stale directory, producing a 0x0 image.
+          # In this isolated preview only, disconnect that invalid alpha image
+          # and use opaque alpha rather than pretending a missing texture exists.
+          hair_alpha_fallbacks=[]
+          for material in bpy.data.materials:
+            if not material.use_nodes or not material.node_tree: continue
+            principled=[n for n in material.node_tree.nodes if n.type=="BSDF_PRINCIPLED"]
+            for node in [n for n in material.node_tree.nodes if n.type=="TEX_IMAGE"]:
+              image=node.image
+              if image is None: continue
+              if image.size[0] > 0 and image.size[1] > 0: continue
+              for shader in principled:
+                for link in list(material.node_tree.links):
+                  if link.from_node==node and link.to_node==shader and link.to_socket==shader.inputs["Alpha"]:
+                    material.node_tree.links.remove(link)
+                    shader.inputs["Alpha"].default_value=1.0
+                    hair_alpha_fallbacks.append({"material":material.name,"node":node.name,"fallback":"opaque_alpha_preview_only"})
+          # The previous studio lights overexposed skin and cloth. Reduce their
+          # power in the experimental render only to make source colors readable.
+          for light_name in ("KeySoftbox","FillSoftbox","RimSoftbox"):
+            light_obj=bpy.data.objects.get(light_name)
+            if light_obj and light_obj.type=="LIGHT":
+              light_obj.data.energy *= 0.25
+          scene.view_settings.exposure=-1.5
+          print("MISSING_ALPHA_PREVIEW_FALLBACKS:",hair_alpha_fallbacks)
+          with open(os.path.join(out,"preview-material-fallbacks.json"),"w") as report_file:
+            import json
+            json.dump({"missing_hair_alpha_source":True,"preview_only_opaque_alpha_fallbacks":hair_alpha_fallbacks,"lighting_power_scale":0.25,"exposure":-1.5},report_file,indent=2)
+          # render_previews.py ends on the side camera; reset to a full front view
+          # before comparing trouser colors so the pants are actually visible.
+          arm=bpy.data.objects.get("TF_char_main_ExperimentalRig")
+          if arm and arm.pose.bones.get("upper_arm.L"):
+            arm.pose.bones["upper_arm.L"].rotation_mode="XYZ"
+            arm.pose.bones["upper_arm.L"].rotation_euler=(0.0,0.0,0.0)
+          aim_and_fit((0,-1,0))
+          bpy.context.view_layer.update()
+          def color_node(material_name, expected_image):
+            mat=bpy.data.materials.get(material_name)
+            if mat is None or not mat.use_nodes:
+              raise RuntimeError("Expected material missing or has no nodes: "+material_name)
+            found=[]
+            for node in mat.node_tree.nodes:
+              if node.type=="TEX_IMAGE" and node.image:
+                base=os.path.basename(bpy.path.abspath(node.image.filepath))
+                if base==expected_image: found.append(node)
+            if len(found)!=1:
+              raise RuntimeError("Expected exactly one "+expected_image+" node on "+material_name+"; found "+str(len(found)))
+            return found[0]
+          pant_node=color_node("pant","lowerbody_color.png")
+          fishnet_node=color_node("Fishnet","shirt_fn_color.png")
+          # FBX-imported PBR values can make the cloth render as mirror-like silver.
+          # For this isolated visual test only, force the trouser albedo image into
+          # Principled Base Color and use non-metal cloth shading. Source FBX/materials
+          # remain untouched; this operates only on the experimental preview scene.
+          pant_material=bpy.data.materials["pant"]
+          principled=next((n for n in pant_material.node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
+          if principled is None:
+            raise RuntimeError("Trouser material has no Principled BSDF")
+          links=pant_material.node_tree.links
+          for link in list(links):
+            if link.to_node==principled and link.to_socket==principled.inputs["Base Color"]:
+              links.remove(link)
+          links.new(pant_node.outputs["Color"],principled.inputs["Base Color"])
+          principled.inputs["Metallic"].default_value=0.0
+          principled.inputs["Roughness"].default_value=0.72
+          scene.view_settings.view_transform="Standard"
+          scene.view_settings.look="Medium High Contrast"
+          boot=bpy.data.materials.get("boot")
+          skirt=bpy.data.materials.get("Skirt")
+          if boot is None or skirt is None:
+            raise RuntimeError("Could not verify original boot and shirt materials")
+          original_pant=pant_node.image
+          original_mesh=fishnet_node.image
+          original_boot=[n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]
+          original_skirt=[n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]
+          scene.render.filepath=os.path.abspath(os.path.join(out,"00_original_character.png"))
+          bpy.ops.render.render(write_still=True)
+          renders=0
+          for p_name in pants:
+            pant_image=bpy.data.images.load(os.path.abspath(os.path.join(out,"pants_"+p_name+".png")),check_existing=False)
+            pant_node.image=pant_image
+            fishnet_node.image=original_mesh
+            assert fishnet_node.image==original_mesh, "Fishnet texture must remain original"
+            assert [n.image for n in boot.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_boot
+            assert [n.image for n in skirt.node_tree.nodes if n.type=="TEX_IMAGE" and n.image]==original_skirt
+            scene.render.filepath=os.path.abspath(os.path.join(out,"pants_"+p_name+"__mesh_original.png"))
+            bpy.ops.render.render(write_still=True)
+            renders+=1
+          pant_node.image=original_pant
+          fishnet_node.image=original_mesh
+          print("TROUSER_ONLY_VARIANTS_RENDERED:",renders)
+          print("FISHNET_TEXTURE_PRESERVED:",True)
+          print("PRESERVED_MATERIALS:",{"fishnet":"original","shoes":"boot","outer_shirt":"Skirt","original_character":"00_original_character.png"})
+          PY
+          blender -b -t 2 --python-exit-code 1 --python-expr "import sys; sys.path.insert(0, '$PY_PACKAGES')" --python tf-char-rig-test/render_color_variants.py
+      - name: Audit material nodes and assignments before and after mesh join
+        run: |
+          set -euo pipefail
+          cat > tf-char-rig-test/audit_material_pipeline.py <<'PY'
+          import bpy, os, json
+          from collections import Counter
+          blend=os.path.abspath("tf-char-rig-test/TF_char_main_EXPERIMENTAL_RIG.blend")
+          bpy.ops.wm.open_mainfile(filepath=blend)
+          def audit_object(ob):
+            slots=[]
+            for i,slot in enumerate(ob.material_slots):
+              mat=slot.material
+              if not mat:
+                slots.append({"slot":i,"material":None})
+                continue
+              nodes=[]
+              if mat.use_nodes and mat.node_tree:
+                for n in mat.node_tree.nodes:
+                  item={"name":n.name,"type":n.type}
+                  if n.type=="TEX_IMAGE":
+                    img=n.image
+                    item.update({"image":img.name if img else None,
+                      "filepath":bpy.path.abspath(img.filepath) if img else None,
+                      "size":list(img.size) if img else None,
+                      "colorspace":img.colorspace_settings.name if img else None,
+                      "alpha_mode":img.alpha_mode if img else None})
+                  if n.type=="BSDF_PRINCIPLED":
+                    item["metallic"]=n.inputs["Metallic"].default_value
+                    item["roughness"]=n.inputs["Roughness"].default_value
+                  nodes.append(item)
+                links=[{"from_node":l.from_node.name,"from_socket":l.from_socket.name,
+                        "to_node":l.to_node.name,"to_socket":l.to_socket.name}
+                       for l in mat.node_tree.links]
+              else: links=[]
+              slots.append({"slot":i,"material":mat.name,"nodes":nodes,"links":links})
+            uv=[{"name":u.name,"active":u.active} for u in ob.data.uv_layers] if ob.type=="MESH" else []
+            counts=Counter(p.material_index for p in ob.data.polygons) if ob.type=="MESH" else {}
+            return {"object":ob.name,"type":ob.type,"slots":slots,
+                    "polygon_material_index_counts":dict(counts),"uv_layers":uv,
+                    "vertex_count":len(ob.data.vertices) if ob.type=="MESH" else 0,
+                    "polygon_count":len(ob.data.polygons) if ob.type=="MESH" else 0}
+          targets=[o for o in bpy.context.scene.objects if o.type=="MESH" and
+                   (o.name=="TF_char_main_RIG_TEST_MESH" or
+                    o.name.startswith("RIGTEST_") or
+                    any(k in o.name.casefold() for k in ("pant","shirt","fishnet","bag")))]
+          report={"objects":[audit_object(o) for o in targets],"images":[]}
+          for img in bpy.data.images:
+            if img.source!="FILE": continue
+            try:
+              w,h=img.size
+              sample=list(img.pixels[:min(w*h*4,4000)])
+              report["images"].append({"name":img.name,"filepath":bpy.path.abspath(img.filepath),
+                "size":[w,h],"colorspace":img.colorspace_settings.name,
+                "alpha_mode":img.alpha_mode,"sample_rgba_min":[min(sample[i::4]) for i in range(4)],
+                "sample_rgba_max":[max(sample[i::4]) for i in range(4)] if sample else []})
+            except Exception as e:
+              report["images"].append({"name":img.name,"error":str(e)})
+          out="tf-char-rig-test/material-pipeline-audit.json"
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print("MATERIAL_PIPELINE_AUDIT:",json.dumps(report))
+          for ob in targets:
+            for slot in ob.material_slots:
+              mat=slot.material
+              if not mat or not mat.use_nodes: continue
+              principled=[n for n in mat.node_tree.nodes if n.type=="BSDF_PRINCIPLED"]
+              for p in principled:
+                base_links=[l for l in mat.node_tree.links if l.to_node==p and l.to_socket==p.inputs["Base Color"]]
+                print("BASE_COLOR_CONNECTION_CHECK:",ob.name,mat.name,
+                      [{"from":l.from_node.name,"socket":l.from_socket.name} for l in base_links])
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-rig-test/audit_material_pipeline.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-main-experimental-rig-test
+          path: tf-char-rig-test/
+          if-no-files-found: error
+          retention-days: 14
+
+# Re-run approved diagnostic checkpoint after the character color-controller tests.
+# Trigger the front-camera color-preview validation on the development branch.
