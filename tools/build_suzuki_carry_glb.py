@@ -91,7 +91,8 @@ if not out.is_file() or out.stat().st_size < 100_000:
 Path("/tmp/suzuki/integration_manifest.json").write_text(json.dumps({
     "asset": str(out), "size_bytes": out.stat().st_size,
     "mesh_objects": len(meshes), "lamp_material_changes": changes,
-    "geometry_source": "Original Suzuki Carry.FBX",\n    "body_paint": "Original S Boya preserved as white default; burgundy remains an in-game color option on the same model.",
+    "geometry_source": "Original Suzuki Carry.FBX",
+    "body_paint": "Original S Boya preserved as white default; burgundy remains an in-game color option on the same model.",
     "source_modified": False
 }, indent=2))
 print("Exported", out, out.stat().st_size, changes)
