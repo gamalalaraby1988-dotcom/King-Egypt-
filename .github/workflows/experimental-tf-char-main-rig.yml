@@ -354,8 +354,9 @@ jobs:
           # between-legs object can be distinguished; render one omission per image.
           source_meshes=[o for o in scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
           bag_meshes=[o for o in source_meshes if o.name.casefold().startswith("bag_low")]
-          if len(bag_meshes)<2:
-            raise RuntimeError("Expected both bag_low source meshes for side-by-side identification")
+          if len(bag_meshes)<1:
+            raise RuntimeError("Expected the retained bag_low_ source mesh for waist inspection")
+          print("RETAINED_BAG_LOW_SOURCE_MESHES:", [o.name for o in bag_meshes])
           bpy.context.view_layer.update()
           src_pts=[o.matrix_world @ Vector(c) for o in source_meshes for c in o.bound_box]
           src_lo=Vector(tuple(min(p[i] for p in src_pts) for i in range(3)))
