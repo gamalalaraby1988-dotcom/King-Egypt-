@@ -2,57 +2,29 @@ import bpy, json
 from pathlib import Path
 
 root = Path("/tmp/suzuki")
-usd_source = root / "nested" / "Suzuki+Carry2_usd" / "Suzuki Carry2.usd"
-fbx_source = root / "nested" / "Files" / "Suzuki Carry.FBX"
+source = root / "nested" / "Files" / "Suzuki Carry.FBX"
 out = Path("assets/models/suzuki-carry.glb")
-if not usd_source.is_file():
-    raise SystemExit(f"Missing approved Carry2 USD source: {usd_source}")
-if not fbx_source.is_file():
-    raise SystemExit(f"Missing original material reference FBX: {fbx_source}")
+if not source.is_file():
+    raise SystemExit(f"Missing source FBX: {source}")
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+
+# Blender 5 ships these import/export operators as extensions; register them explicitly.
 for module in ("io_scene_fbx", "io_scene_gltf2"):
     try:
         bpy.ops.preferences.addon_enable(module=module)
     except Exception as exc:
         print(f"Addon enable notice for {module}: {exc}")
-if not hasattr(bpy.ops.wm, "usd_import"):
-    raise SystemExit("Blender USD importer is unavailable")
-if not hasattr(bpy.ops.import_scene, "fbx") or not hasattr(bpy.ops.export_scene, "gltf"):
-    raise SystemExit("Blender FBX/glTF operators are unavailable")
 
-# APPROVED DESIGN: Suzuki Carry2.usd is the game geometry source. The FBX is imported only as
-# a material library so the original paint, glass, rubber and trim appearance
-# is retained instead of accepting USD's gray headless preview materials.
-result = bpy.ops.wm.usd_import(filepath=str(usd_source))
-if "FINISHED" not in result:
-    raise SystemExit(f"Carry2 USD import failed: {result}")
-carry2_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-if len(carry2_meshes) < 20:
-    raise SystemExit(f"Carry2 USD geometry incomplete: only {len(carry2_meshes)} meshes")
+if not hasattr(bpy.ops.import_scene, "fbx"):
+    raise SystemExit("Blender FBX importer is unavailable")
+if not hasattr(bpy.ops.export_scene, "gltf"):
+    raise SystemExit("Blender glTF exporter is unavailable")
 
-bpy.ops.import_scene.fbx(filepath=str(fbx_source))
-fbx_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in carry2_meshes]
-material_library = {}
-for obj in fbx_meshes:
-    for slot in obj.material_slots:
-        if slot.material:
-            material_library.setdefault(slot.material.name, slot.material)
-# Preserve the original FBX materials; USD uses underscore variants for some names.
-aliases = {"S_Boya": "S Boya", "Rims_Gray": "Rims Gray"}
-for obj in fbx_meshes:
-    bpy.data.objects.remove(obj, do_unlink=True)
-
-for obj in carry2_meshes:
-    for slot in obj.material_slots:
-        raw_name = slot.material.name if slot.material else None
-        base_name = raw_name.rsplit(".", 1)[0] if raw_name and raw_name.rsplit(".", 1)[-1].isdigit() else raw_name
-        src_name = aliases.get(base_name, base_name) if base_name else None
-        src = material_library.get(src_name) if src_name else None
-        if src:
-            restored = src.copy()
-            restored.name = slot.material.name
-            slot.material = restored
+bpy.ops.import_scene.fbx(filepath=str(source))
+meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+if not meshes:
+    raise SystemExit("Suzuki FBX imported without mesh objects")
 
 def make_lamp(name, color, emission, strength, metallic=0.05, roughness=0.15):
     m = bpy.data.materials.new(name)
@@ -66,6 +38,8 @@ def make_lamp(name, color, emission, strength, metallic=0.05, roughness=0.15):
         bs.inputs["Coat Weight"].default_value = 0.72
     if "Coat Roughness" in bs.inputs:
         bs.inputs["Coat Roughness"].default_value = 0.08
+    if "IOR" in bs.inputs:
+        bs.inputs["IOR"].default_value = 1.48
     emission_key = "Emission Color" if "Emission Color" in bs.inputs else "Emission"
     if emission_key in bs.inputs:
         bs.inputs[emission_key].default_value = (*emission, 1.0)
@@ -78,7 +52,7 @@ amber = make_lamp("SuzukiCarry_Realistic_Amber_Signal", (1.0, 0.34, 0.035), (1.0
 red = make_lamp("SuzukiCarry_Realistic_Red_TailLamp", (0.72, 0.012, 0.025), (0.42, 0.003, 0.008), 0.16, 0.06, 0.14)
 
 changes = []
-for obj in carry2_meshes:
+for obj in meshes:
     for i, slot in enumerate(obj.material_slots):
         mat = slot.material
         if not mat:
@@ -93,17 +67,17 @@ for obj in carry2_meshes:
             obj.material_slots[i].material = red
             changes.append("Stops/Stop -> realistic red")
 
-for expected in ("realistic white", "realistic amber", "realistic red"):
-    if not any(expected in change for change in changes):
-        raise SystemExit("Expected Carry2 lamp region was not found: " + expected)
-if not any(slot.material and slot.material.name.split(".")[0] in ("S_Boya", "S Boya") for obj in carry2_meshes for slot in obj.material_slots):
-    raise SystemExit("Carry2 original body-paint material S_Boya was not found")
+for item in ("realistic white", "realistic amber", "realistic red"):
+    if not any(item in change for change in changes):
+        raise SystemExit("Expected lamp region was not found: " + item)
 
-# Keep the USD model's authored object transforms and geometry; do not rescale it.
+if not any(slot.material and slot.material.name == "S Boya" for obj in meshes for slot in obj.material_slots):
+    raise SystemExit("Original S Boya body-paint material was not found")
+
 bpy.ops.object.select_all(action="DESELECT")
-for obj in carry2_meshes:
+for obj in meshes:
     obj.select_set(True)
-bpy.context.view_layer.objects.active = carry2_meshes[0]
+bpy.context.view_layer.objects.active = meshes[0]
 out.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.export_scene.gltf(
     filepath=str(out), export_format="GLB", use_selection=True,
@@ -113,12 +87,11 @@ bpy.ops.export_scene.gltf(
     export_lights=False
 )
 if not out.is_file() or out.stat().st_size < 100_000:
-    raise SystemExit("Carry2 GLB export missing or unexpectedly small")
+    raise SystemExit("GLB export missing or unexpectedly small")
 Path("/tmp/suzuki/integration_manifest.json").write_text(json.dumps({
     "asset": str(out), "size_bytes": out.stat().st_size,
-    "source_geometry": "Suzuki Carry2.usd", "mesh_objects": len(carry2_meshes),
-    "lamp_material_changes": changes,
-    "body_paint": "Original S Boya material restored from FBX reference; white default retained.",
+    "mesh_objects": len(meshes), "lamp_material_changes": changes,
+    "geometry_source": "Original Suzuki Carry.FBX",\n    "body_paint": "Original S Boya preserved as white default; burgundy remains an in-game color option on the same model.",
     "source_modified": False
 }, indent=2))
-print("Exported Carry2", out, out.stat().st_size, "meshes", len(carry2_meshes), changes)
+print("Exported", out, out.stat().st_size, changes)
