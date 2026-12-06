@@ -150,6 +150,8 @@ jobs:
           scene.render.engine='BLENDER_EEVEE_NEXT'
           scene.render.resolution_x=1400; scene.render.resolution_y=1400; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
+          if scene.world is None:
+            scene.world=bpy.data.worlds.new("World")
           scene.world.color=(0.12,0.12,0.12)
           scene.render.filepath=os.path.abspath('uv-audit/output/original-character-front.png')
           bpy.ops.render.render(write_still=True)
