@@ -568,6 +568,23 @@ jobs:
             return found[0]
           pant_node=color_node("pant","lowerbody_color.png")
           fishnet_node=color_node("Fishnet","shirt_fn_color.png")
+          # FBX-imported PBR values can make the cloth render as mirror-like silver.
+          # For this isolated visual test only, force the trouser albedo image into
+          # Principled Base Color and use non-metal cloth shading. Source FBX/materials
+          # remain untouched; this operates only on the experimental preview scene.
+          pant_material=bpy.data.materials["pant"]
+          principled=next((n for n in pant_material.node_tree.nodes if n.type=="BSDF_PRINCIPLED"),None)
+          if principled is None:
+            raise RuntimeError("Trouser material has no Principled BSDF")
+          links=pant_material.node_tree.links
+          for link in list(links):
+            if link.to_node==principled and link.to_socket==principled.inputs["Base Color"]:
+              links.remove(link)
+          links.new(pant_node.outputs["Color"],principled.inputs["Base Color"])
+          principled.inputs["Metallic"].default_value=0.0
+          principled.inputs["Roughness"].default_value=0.72
+          scene.view_settings.view_transform="Standard"
+          scene.view_settings.look="Medium High Contrast"
           boot=bpy.data.materials.get("boot")
           skirt=bpy.data.materials.get("Skirt")
           if boot is None or skirt is None:
