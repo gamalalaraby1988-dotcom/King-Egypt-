@@ -135,7 +135,17 @@ jobs:
                   if node.type=="TEX_IMAGE" and node.image:
                     images.append(os.path.basename(bpy.path.abspath(node.image.filepath)))
               slots.append({"material":mat.name,"images":images})
-            material_audit.append({"object":ob.name,"materials":slots})
+            index_counts={}
+            for poly in ob.data.polygons:
+              idx=str(poly.material_index)
+              index_counts[idx]=index_counts.get(idx,0)+1
+            uv_layers=[{"name":uv.name,"active":uv.active} for uv in ob.data.uv_layers]
+            material_audit.append({"object":ob.name,"materials":slots,
+                                   "material_slot_names":[s.material.name if s.material else None for s in ob.material_slots],
+                                   "polygon_material_index_counts":index_counts,
+                                   "uv_layers":uv_layers,
+                                   "active_uv":ob.data.uv_layers.active.name if ob.data.uv_layers.active else None,
+                                   "vertex_count":len(ob.data.vertices),"polygon_count":len(ob.data.polygons)})
           with open("tf-char-rig-test/source-material-audit.json","w") as audit_file:
             json.dump(material_audit,audit_file,indent=2)
           print("SOURCE_MATERIAL_AUDIT:",json.dumps(material_audit))
@@ -155,7 +165,20 @@ jobs:
           hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
           center=(lo+hi)*0.5; height=hi.z-lo.z
           if height<=0: raise RuntimeError("Invalid character height")
-          # Duplicate all source meshes into an isolated test collection.
+          # Explicit trouser assignment/UV diagnostic before joining source duplicates.
+          pant_sources=[o for o in meshes if "pant_low" in o.name.casefold()]
+          if not pant_sources:
+            print("PANT_SOURCE_OBJECT_DIAGNOSTIC: no object name contains pant_low")
+          for ob in pant_sources:
+            print("PANT_SOURCE_OBJECT_DIAGNOSTIC:",json.dumps({
+              "object":ob.name,
+              "slots":[s.material.name if s.material else None for s in ob.material_slots],
+              "polygon_material_index_counts":{str(i):sum(1 for p in ob.data.polygons if p.material_index==i) for i in sorted(set(p.material_index for p in ob.data.polygons))},
+              "uv_layers":[u.name for u in ob.data.uv_layers],
+              "active_uv":ob.data.uv_layers.active.name if ob.data.uv_layers.active else None,
+              "materials":[s.material.name if s.material else None for s in ob.material_slots]
+            }))
+                    # Duplicate all source meshes into an isolated test collection.
           testcol=bpy.data.collections.new("EXPERIMENTAL_RIG_ONLY")
           bpy.context.scene.collection.children.link(testcol)
           dupes=[]
