@@ -31,7 +31,8 @@ jobs:
           objsrc=os.path.abspath("assets/TF_char_main.obj")
           if not os.path.isfile(src): raise RuntimeError("FBX source missing: "+src)
           bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
-          bpy.ops.wm.fbx_import(filepath=src)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+bpy.ops.import_scene.fbx(filepath=src)
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise RuntimeError("FBX imported but contains no mesh objects")
           bpy.context.view_layer.update()
