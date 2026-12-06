@@ -64,6 +64,18 @@ jobs:
             bpy.ops.wm.fbx_import(filepath=src)
           else:
             raise RuntimeError("No FBX import operator available")
+          # Diagnostic inventory of every imported mesh and its material slots.
+          inventory=[]
+          for ob in bpy.context.scene.objects:
+            if ob.type != "MESH": continue
+            mats=[slot.material.name if slot.material else None for slot in ob.material_slots]
+            inventory.append({"object":ob.name,"vertices":len(ob.data.vertices),
+              "polygons":len(ob.data.polygons),"materials":mats,
+              "name_matches_headwear":any(k in ob.name.casefold() for k in ("head","hat","cap","hood","helmet","cover","turban"))})
+          os.makedirs("uv-audit/output",exist_ok=True)
+          with open("uv-audit/output/all-mesh-material-inventory.json","w") as f:
+            json.dump(inventory,f,indent=2)
+          print("ALL_MESH_MATERIAL_INVENTORY:",json.dumps(inventory))
           targets={"shirt_low","shirt_low_fishnet","head_low"}
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold() in targets]
           found={o.name.casefold() for o in meshes}
