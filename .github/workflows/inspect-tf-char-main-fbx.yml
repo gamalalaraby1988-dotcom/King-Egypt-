@@ -31,7 +31,7 @@ jobs:
           out = os.path.abspath("tf-char-fbx-inspection")
           os.makedirs(out, exist_ok=True)
           bpy.ops.preferences.addon_enable(module="io_scene_fbx")
-bpy.ops.import_scene.fbx(filepath=os.path.abspath("assets/TF_char_main.fbx"))
+          bpy.ops.import_scene.fbx(filepath=os.path.abspath("assets/TF_char_main.fbx"))
           objects = list(bpy.context.scene.objects)
           meshes = [o for o in objects if o.type == "MESH"]
           arms = [o for o in objects if o.type == "ARMATURE"]
