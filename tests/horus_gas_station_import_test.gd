@@ -16,7 +16,7 @@ func _run() -> void:
         push_error("HORUS_GAS_STATION_TEST failed: GLTFDocument could not generate scene")
         quit(1)
         return
-    var meshes := _count_meshes(instance)
+    var meshes: int = _count_meshes(instance)
     if meshes < 1:
         push_error("HORUS_GAS_STATION_TEST failed: no MeshInstance3D nodes found")
         instance.free()
