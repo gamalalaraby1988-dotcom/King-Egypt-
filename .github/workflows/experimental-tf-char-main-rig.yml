@@ -1,4 +1,5 @@
 name: Experimental TF Char Main Rig and Walk Test
+# Re-run with the pinned Blender version after the single-bag preview correction.
 # Validation checkpoint: run isolated deformation and pose previews before any player integration.
 on:
   push:
