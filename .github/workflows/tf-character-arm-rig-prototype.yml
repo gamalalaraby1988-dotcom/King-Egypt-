@@ -66,7 +66,8 @@ jobs:
               except: pass
           source=[o for o in source if o.name.casefold()!="cube"]
           if not source: raise RuntimeError("No character meshes after excluding helper Cube")
-          # Work only on duplicates; the imported source objects remain unchanged.
+          # Work only on duplicates; hide every imported source object from rendering.
+          # In particular, the original helper Cube is known to obscure the character.
           col=bpy.data.collections.new("ANATOMICAL_ARM_RIG_EXPERIMENT")
           bpy.context.scene.collection.children.link(col)
           dup={}
@@ -74,6 +75,13 @@ jobs:
             o=s.copy(); o.data=s.data.copy(); col.objects.link(o)
             o.matrix_world=s.matrix_world.copy(); o.name="EXP_"+s.name
             dup[s.name]=o
+          for s in source:
+            s.hide_render=True
+            s.hide_set(True)
+          for s in bpy.context.scene.objects:
+            if s.type=="MESH" and s.name.casefold()=="cube":
+              s.hide_render=True
+              s.hide_set(True)
           # Landmark positions measured from original body_low and shirt geometry.
           # Positive X is the character's left side in this imported front view.
           shoulder_z=0.755; elbow_z=0.585; wrist_z=0.355
