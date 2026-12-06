@@ -1,0 +1,61 @@
+name: Extract Horus Gas Station Archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract-and-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
+      - name: Verify and extract archive in temporary workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Horus gas station.7z"
+          OUT="$RUNNER_TEMP/horus_gas_station_extracted"
+          REPORT="$RUNNER_TEMP/horus_gas_station_report.txt"
+
+          test -f "$ARCHIVE"
+          echo "Archive: $ARCHIVE" > "$REPORT"
+          stat --printf='Archive size: %s bytes\n' "$ARCHIVE" >> "$REPORT"
+
+          echo "=== Integrity test ===" | tee -a "$REPORT"
+          7z t "$ARCHIVE" | tee -a "$REPORT"
+
+          mkdir -p "$OUT"
+          echo "=== Extracting to temporary runner directory ===" | tee -a "$REPORT"
+          7z x "$ARCHIVE" "-o$OUT" -y | tee -a "$REPORT"
+
+          echo "=== Extracted file inventory ===" | tee -a "$REPORT"
+          find "$OUT" -type f -printf '%P\t%s bytes\n' | sort | tee -a "$REPORT"
+
+          echo "=== Summary ===" | tee -a "$REPORT"
+          printf 'Files: ' | tee -a "$REPORT"
+          find "$OUT" -type f | wc -l | tee -a "$REPORT"
+          printf 'Directories: ' | tee -a "$REPORT"
+          find "$OUT" -type d | wc -l | tee -a "$REPORT"
+          du -sh "$OUT" | tee -a "$REPORT"
+
+      - name: Upload extracted files and inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-gas-station-extracted-inspection
+          path: |
+            ${{ runner.temp }}/horus_gas_station_extracted/
+            ${{ runner.temp }}/horus_gas_station_report.txt
+          if-no-files-found: error
+          retention-days: 7
