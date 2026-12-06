@@ -185,6 +185,24 @@ jobs:
           for srcob in meshes:
             ob=srcob.copy(); ob.data=srcob.data.copy(); testcol.objects.link(ob)
             ob.matrix_world=srcob.matrix_world.copy(); ob.name="RIGTEST_"+srcob.name
+            # Normalize UV layer naming on EXPERIMENTAL DUPLICATES only.
+            # The FBX mixes "uvMap" (hair) and "UVMap" (body/clothes).
+            # Blender join preserves both names but one becomes inactive, causing
+            # joined materials to sample the wrong UV layer and appear untextured.
+            uvs=ob.data.uv_layers
+            lower=uvs.get("uvMap")
+            upper=uvs.get("UVMap")
+            if lower and not upper:
+              lower.name="UVMap"
+            canonical=uvs.get("UVMap")
+            if canonical:
+              uvs.active=canonical
+              for layer in uvs:
+                layer.active_render=(layer==canonical)
+            print("PRE_JOIN_UV_NORMALIZATION:",ob.name,
+                  {"layers":[u.name for u in uvs],
+                   "active":uvs.active.name if uvs.active else None,
+                   "active_render":[u.name for u in uvs if u.active_render]})
             dupes.append(ob)
           # Keep original imported objects untouched; combine only duplicates for a single skin mesh.
           bpy.ops.object.select_all(action="DESELECT")
@@ -202,6 +220,22 @@ jobs:
           if len(dupes)>1: bpy.ops.object.join()
           body=bpy.context.view_layer.objects.active
           body.name="TF_char_main_RIG_TEST_MESH"
+          # Force the canonical UV layer active after join and verify no lowercase
+          # duplicate remains. This check applies only to the experimental joined mesh.
+          joined_uvs=body.data.uv_layers
+          canonical=joined_uvs.get("UVMap")
+          if canonical is None:
+            raise RuntimeError("Joined experimental mesh has no canonical UVMap")
+          joined_uvs.active=canonical
+          for layer in joined_uvs:
+            layer.active_render=(layer==canonical)
+          if joined_uvs.get("uvMap") is not None:
+            raise RuntimeError("Joined experimental mesh still contains conflicting lowercase uvMap")
+          print("POST_JOIN_UV_AUDIT:",json.dumps({
+            "layers":[u.name for u in joined_uvs],
+            "active":joined_uvs.active.name if joined_uvs.active else None,
+            "active_render":[u.name for u in joined_uvs if u.active_render],
+            "polygons":len(body.data.polygons)}))
           # Mesh vertices and armature bones now share the same world-coordinate frame.
           # Conservative humanoid skeleton proportions inferred from bounding box.
           x=center.x; y=center.y; z0=lo.z; z1=hi.z
