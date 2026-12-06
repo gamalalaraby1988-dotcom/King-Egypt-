@@ -236,7 +236,9 @@ jobs:
             echo "Runtime station model is already current."
           else
             git commit -m "Add normalized Horus gas station runtime model"
-            git push
+            git fetch origin feature/expanded-city-master-plan
+            git rebase origin/feature/expanded-city-master-plan
+            git push origin HEAD:feature/expanded-city-master-plan
           fi
 
       - name: Build preview contact sheet
