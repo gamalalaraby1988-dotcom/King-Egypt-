@@ -27,9 +27,9 @@ func _capture() -> void:
 
 	var camera := Camera3D.new()
 	camera.name = "HorusInCityCaptureCamera"
-	camera.fov = 48.0
+	camera.fov = 42.0
 	city.add_child(camera)
-	camera.global_position = Vector3(-119.0, 20.0, 91.0)
+	camera.global_position = Vector3(-148.0, 12.0, 23.0)
 	camera.look_at(Vector3(-148.0, 3.5, 57.0), Vector3.UP)
 	camera.make_current()
 	for _i in range(16):
