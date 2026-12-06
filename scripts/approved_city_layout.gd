@@ -839,17 +839,21 @@ func _build_open_fuel_station() -> void:
 
 	# Replace the temporary canopy/pumps with the supplied Horus station model.
 	# Keep the approved forecourt, driveway, walkable collision and access road intact.
-	var horus_scene := load("res://assets/models/horus-gas-station.glb") as PackedScene
-	if horus_scene != null:
-		var horus_model := horus_scene.instantiate() as Node3D
+	var horus_document := GLTFDocument.new()
+	var horus_state := GLTFState.new()
+	var horus_error := horus_document.append_from_file("res://assets/models/horus-gas-station.glb", horus_state)
+	if horus_error == OK:
+		var horus_model := horus_document.generate_scene(horus_state) as Node3D
 		if horus_model != null:
 			horus_model.name = "HorusGasStationGLB"
 			horus_model.position = Vector3(0.0, 1.5, 0.0)
 			horus_model.add_to_group("city_world_geometry")
 			horus_model.set_meta("approved_asset_path", "res://assets/models/horus-gas-station.glb")
 			station.add_child(horus_model)
+		else:
+			push_warning("Horus Gas Station GLB parsed but its scene could not be generated.")
 	else:
-		push_warning("Horus Gas Station GLB is not available; retaining the open forecourt.")
+		push_warning("Horus Gas Station GLB could not be parsed (error %s); retaining the open forecourt." % horus_error)
 
 	var sign := Label3D.new()
 	sign.name = "FuelStationSign"
