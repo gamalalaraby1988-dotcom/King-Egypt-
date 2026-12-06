@@ -28,7 +28,7 @@ jobs:
           BLENDER="/tmp/blender-4.5.17-linux-x64/blender"
           "$BLENDER" --version
           "$BLENDER" --background --python-expr "import bpy; assert bpy.app.version[:2] == (4, 5); print('Pinned Blender LTS verified:', bpy.app.version_string)"
-      - name: Extract approved Carry2 USD geometry and original FBX materials
+      - name: Extract original Suzuki Carry FBX source
         run: |
           set -euo pipefail
           mkdir -p /tmp/suzuki/source /tmp/suzuki/nested
@@ -43,14 +43,11 @@ jobs:
               with ZipFile(archive) as z:
                   z.extractall(target)
           model=root/"nested"/"Files"/"Suzuki Carry.FBX"
-          usd=root/"nested"/"Suzuki+Carry2_usd"/"Suzuki Carry2.usd"
           if not model.is_file():
               raise SystemExit(f"Missing material reference FBX: {model}")
-          if not usd.is_file():
-              raise SystemExit(f"Missing Carry2 geometry source: {usd}")
-          print("Carry2 USD source ready:", usd.stat().st_size, "bytes")
+          print("Original Suzuki Carry FBX source ready:", model.stat().st_size, "bytes")
           PY
-      - name: Export Godot-ready GLB with approved realistic lamps
+      - name: Export original FBX geometry with approved realistic lamps
         run: |
           set -euo pipefail
           /tmp/blender-4.5.17-linux-x64/blender -b -t 2 --python-exit-code 1 --python-expr "import bpy; assert hasattr(bpy.ops.wm, 'usd_import'), 'USD importer unavailable'"
