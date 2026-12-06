@@ -1,4 +1,5 @@
 name: Restore Horus Gas Station Embedded Textures
+# Retry with Blender 5 compatible FBX importer
 on:
   push:
     branches:
