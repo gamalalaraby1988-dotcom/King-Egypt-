@@ -24,6 +24,7 @@ jobs:
           mkdir -p /opt/blender42
           tar -xJf /tmp/blender.tar.xz -C /opt/blender42 --strip-components=1
           /opt/blender42/blender --version
+          echo "/opt/blender42" >> "$GITHUB_PATH"
           /opt/blender42/blender -b --python-expr "import bpy; assert hasattr(bpy.ops.wm, 'usd_import'), 'USD importer unavailable'"
       - name: Extract only the approved source archive
         shell: bash
