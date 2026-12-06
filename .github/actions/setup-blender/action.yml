@@ -1,14 +1,30 @@
-name: Setup Blender from Ubuntu packages
-description: Install Blender and required Python runtime packages from Ubuntu repositories
+name: Setup pinned Blender 4.2.23
+description: Install a verified Blender build and Python inspection dependencies
 runs:
   using: composite
   steps:
-    - name: Install Blender
+    - name: Install Blender runtime dependencies
       shell: bash
       run: |
         set -euo pipefail
         sudo apt-get update
-        sudo apt-get install -y blender python3-numpy python3-pil libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+        sudo apt-get install -y curl ca-certificates xz-utils python3-numpy python3-pil libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
         echo "PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-}" >> "$GITHUB_ENV"
-        PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender --version
-        PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender -b --python-expr "import bpy, numpy, PIL; print('BLENDER_READY:', bpy.app.version_string, 'NUMPY_READY:', numpy.__version__, 'PIL_READY:', PIL.__version__)"
+    - name: Download and verify pinned Blender 4.2.23
+      shell: bash
+      run: |
+        set -euo pipefail
+        BASE="https://mirror.blender.org/release/Blender4.2"
+        ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
+        DEST="$RUNNER_TEMP/blender-pinned"
+        mkdir -p "$DEST"
+        cd "$DEST"
+        curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$ARCHIVE"
+        curl -fL --retry 3 --retry-delay 2 "$BASE/blender-4.2.23.sha256" -o "$ARCHIVE.sha256"
+        grep -F "  $ARCHIVE" "$ARCHIVE.sha256" | sha256sum -c -
+        tar -xJf "$ARCHIVE"
+        BLENDER_BIN="$DEST/blender-4.2.23-linux-x64/blender"
+        test -x "$BLENDER_BIN"
+        echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
+        "$BLENDER_BIN" --version
+        "$BLENDER_BIN" -b --python-expr "import bpy; print('PINNED_BLENDER_READY:', bpy.app.version_string); assert bpy.app.version[:2] == (4,2)"
