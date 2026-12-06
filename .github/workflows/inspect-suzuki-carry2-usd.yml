@@ -88,16 +88,16 @@ jobs:
           area('Key',(1.5,-1.8,2.2),1800); area('Fill',(-1.8,-0.4,1.0),1200); area('Rim',(0.4,1.8,1.8),1500)
           cd=bpy.data.cameras.new('Carry2PreviewCamera'); cam=bpy.data.objects.new('Carry2PreviewCamera',cd)
           bpy.context.collection.objects.link(cam); bpy.context.scene.camera=cam
-          cd.type='ORTHO'; cd.ortho_scale=max(size.x,size.y)*1.8; cd.clip_start=0.01; cd.clip_end=span*20.0
+          cd.type='ORTHO'; cd.ortho_scale=span*2.2; cd.clip_start=0.01; cd.clip_end=span*20.0
           scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
           scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
           scene.display.shading.background_type='WORLD'; scene.display.shading.show_shadows=True
           scene.display.shading.show_cavity=True; scene.display.shading.cavity_type='BOTH'
           scene.render.resolution_x=1400; scene.render.resolution_y=900; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'
-          for name,direction in {'front':(0,-1,0.25),'rear':(0,1,0.25),'three_quarter':(1,-1,0.65),'side':(1,0,0.35)}.items():
+          for name,direction in {'front':(-1,0,0.2),'rear':(1,0,0.2),'three_quarter':(-1,-1,0.45),'side':(0,-1,0.2)}.items():
               d=Vector(direction).normalized(); cam.location=center+d*span*3.2
-              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Z').to_euler()
+              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
               scene.render.filepath=str(out/f'carry2-usd-{name}.png')
               bpy.ops.render.render(write_still=True)
           PY
