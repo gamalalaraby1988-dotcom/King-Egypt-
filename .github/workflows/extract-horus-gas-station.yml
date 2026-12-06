@@ -134,8 +134,8 @@ jobs:
           hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
           center=(lo+hi)*.5; span=max((hi-lo).length,1.0)
           scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
-          scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
-          scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
+          scene.display.shading.light='STUDIO'; scene.display.shading.color_type='SINGLE'; scene.display.shading.single_color=(0.72,0.76,0.82)
+          scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True\nscene.display.shading.background_type='WORLD'; scene.world.color=(0.08,0.09,0.11)
           scene.render.resolution_x=1000; scene.render.resolution_y=750; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           camdata=bpy.data.cameras.new('InspectionCamera'); cam=bpy.data.objects.new('InspectionCamera',camdata)
@@ -157,7 +157,7 @@ jobs:
                   env=os.environ.copy()
                   env['PYTHONPATH']='/usr/lib/python3/dist-packages'+(os.pathsep+env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
                   subprocess.run(cmd,check=True,timeout=240,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=env)
-                  (target/'source-file.txt').write_text(str(p.relative_to(root)))
+                  (target/'source-file.txt').write_text(str(p))
               except Exception as e:
                   (target/'RENDER_FAILED.txt').write_text(str(e)+'\\n'+(getattr(e,'stdout','') or ''))
           if not any(preview.glob('asset_*/front.png')):
