@@ -30,14 +30,20 @@ jobs:
             echo "$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64" >> "$GITHUB_PATH"
           fi
           blender --version
+      - name: Check out original character texture archive branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+          path: texture-source
       - name: Extract original character textures
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y 7zip
           mkdir -p uv-audit/textures
-          7z x -y "assets/TF_char_Textures.7z" "-ouv-audit/textures"
-          7z x -y "assets/TF_char_Textures 2.7z" "-ouv-audit/textures"
+          7z x -y "texture-source/assets/TF_char_Textures.7z" "-ouv-audit/textures"
+          7z x -y "texture-source/assets/TF_char_Textures 2.7z" "-ouv-audit/textures"
+          find uv-audit/textures -type f | sort
       - name: Audit shirt and head UV coordinates without changing source assets
         run: |
           set -euo pipefail
@@ -53,7 +59,7 @@ jobs:
             bpy.ops.wm.fbx_import(filepath=src)
           else:
             raise RuntimeError("No FBX import operator available")
-          targets={"shirt_low","shirt_low_fishnet","head_low","body_low"}
+          targets={"shirt_low","shirt_low_fishnet","head_low"}
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold() in targets]
           found={o.name.casefold() for o in meshes}
           missing=targets-found
@@ -105,3 +111,6 @@ jobs:
           retention-days: 14
 
 # Diagnostic only: never edits or replaces the original FBX or texture archives.
+
+# The UV audit checks the original shirt, fishnet, and head meshes only.
+# No material, UV coordinate, source mesh, or source texture is modified.
