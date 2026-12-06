@@ -186,6 +186,13 @@ jobs:
               if obj.name in hidden_preview:
                   bpy.data.objects.remove(obj, do_unlink=True)
           bpy.context.view_layer.update()
+          # Normalize invalid FBX material values before glTF export.
+          for material in bpy.data.materials:
+              if material.use_nodes and material.node_tree:
+                  for node in material.node_tree.nodes:
+                      if node.type=='BSDF_PRINCIPLED':
+                          node.inputs['Roughness'].default_value=max(0.0,min(1.0,float(node.inputs['Roughness'].default_value)))
+                          node.inputs['Metallic'].default_value=max(0.0,min(1.0,float(node.inputs['Metallic'].default_value)))
           game_scale=0.00042
           offset=Matrix.Translation(-center)
           scale_matrix=Matrix.Scale(game_scale,4)
