@@ -837,20 +837,19 @@ func _build_open_fuel_station() -> void:
 	_box(station, "FuelStationDrivewayConnector", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0), Color(0.34, 0.35, 0.34))
 	_add_static_box_collision(station, "FuelStationDrivewayWalkable", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0))
 
-	# Canopy supported by slim columns; all sides stay completely open.
-	_box(station, "FuelCanopyRoof", Vector3(12.0, 0.42, 8.0), Vector3(-0.5, 5.0, -0.5), IVORY)
-	_box(station, "FuelCanopyGoldTrim", Vector3(12.2, 0.16, 8.2), Vector3(-0.5, 4.76, -0.5), GOLD)
-	for x in [-5.6, 4.6]:
-		for z in [-3.6, 2.6]:
-			_box(station, "FuelCanopyColumn", Vector3(0.28, 4.7, 0.28), Vector3(x, 2.35, z), GOLD)
-
-	# Three low-profile pump islands with visible dispensers and hoses.
-	for pump_index in range(3):
-		var pump_x := -4.0 + float(pump_index) * 3.5
-		_box(station, "FuelPumpIsland", Vector3(2.2, 0.16, 1.6), Vector3(pump_x, 0.08, -0.4), SAND)
-		_box(station, "FuelPumpBase", Vector3(0.9, 1.15, 0.72), Vector3(pump_x, 0.72, -0.4), DARK)
-		_box(station, "FuelPumpDisplay", Vector3(0.68, 0.36, 0.06), Vector3(pump_x, 1.05, -0.03), IVORY)
-		_box(station, "FuelPumpHose", Vector3(0.08, 0.72, 0.08), Vector3(pump_x + 0.52, 0.62, -0.72), DARK)
+	# Replace the temporary canopy/pumps with the supplied Horus station model.
+	# Keep the approved forecourt, driveway, walkable collision and access road intact.
+	var horus_scene := load("res://assets/models/horus-gas-station.glb") as PackedScene
+	if horus_scene != null:
+		var horus_model := horus_scene.instantiate() as Node3D
+		if horus_model != null:
+			horus_model.name = "HorusGasStationGLB"
+			horus_model.position = Vector3(0.0, 1.5, 0.0)
+			horus_model.add_to_group("city_world_geometry")
+			horus_model.set_meta("approved_asset_path", "res://assets/models/horus-gas-station.glb")
+			station.add_child(horus_model)
+	else:
+		push_warning("Horus Gas Station GLB is not available; retaining the open forecourt.")
 
 	var sign := Label3D.new()
 	sign.name = "FuelStationSign"
