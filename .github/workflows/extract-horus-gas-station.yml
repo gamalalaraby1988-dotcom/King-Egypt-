@@ -135,7 +135,8 @@ jobs:
           center=(lo+hi)*.5; span=max((hi-lo).length,1.0)
           scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
           scene.display.shading.light='STUDIO'; scene.display.shading.color_type='SINGLE'; scene.display.shading.single_color=(0.72,0.76,0.82)
-          scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True\nscene.display.shading.background_type='WORLD'; scene.world.color=(0.08,0.09,0.11)
+          scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
+          scene.display.shading.background_type='WORLD'; scene.world.color=(0.08,0.09,0.11)
           scene.render.resolution_x=1000; scene.render.resolution_y=750; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           camdata=bpy.data.cameras.new('InspectionCamera'); cam=bpy.data.objects.new('InspectionCamera',camdata)
