@@ -1,6 +1,4 @@
-name: Horus Safe Texture Relink Candidate
-# Re-run candidate generation when this workflow definition is updated.
-
+name: Horus Texture Mapping Diagnostics
 on:
   push:
     branches:
@@ -10,18 +8,16 @@ on:
       - "assets/Horus Maps.rar"
       - "assets/Horus gas station.7z"
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  build-candidate:
+  diagnose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Install extraction and Blender tools
+      - name: Install archive and Blender tools
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -29,66 +25,71 @@ jobs:
           mkdir -p "$RUNNER_TEMP/blender"
           curl -fL "https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz" -o "$RUNNER_TEMP/blender.tar.xz"
           tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
-      - name: Extract, relink only the verified duplicate, and export candidate
+      - name: Extract source maps and inspect original FBX without modifying it
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/horus-src" horus-safe-candidate
+          mkdir -p "$RUNNER_TEMP/horus-src" horus-texture-diagnostics/maps horus-texture-diagnostics/previews
           7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus-src" -y
           7z x "assets/Horus Maps.rar" "-o$RUNNER_TEMP/horus-src/Horus gas station" -y
-          cat > "$RUNNER_TEMP/build_candidate.py" <<'PY'
+          find "$RUNNER_TEMP/horus-src" -type f | sort > horus-texture-diagnostics/archive-files.txt
+          cp "$RUNNER_TEMP"/horus-src/Horus\ gas\ station/Maps/* horus-texture-diagnostics/maps/ 2>/dev/null || true
+          cat > "$RUNNER_TEMP/inspect.py" <<'PY'
           import bpy, pathlib, json, os
           root=pathlib.Path(os.environ["RUNNER_TEMP"])
           src=root/"horus-src"/"Horus gas station"/"4002336.FBX"
-          out=pathlib.Path("horus-safe-candidate")
+          out=pathlib.Path("horus-texture-diagnostics")
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.fbx(filepath=str(src))
-          base=bpy.data.images.get("Map #34")
-          duplicate=bpy.data.images.get("Map #34.001")
-          if base is None or not base.has_data:
-              raise RuntimeError("Verified source image Map #34 is unavailable; refusing to relink")
-          if duplicate is None:
-              raise RuntimeError("Expected duplicate image datablock Map #34.001 is absent")
-          # The FBX explicitly names the missing datablock Map #34.001 and its
-          # filepath is Map #34. Reuse the exact loaded Map #34 image datablock.
-          relinked_nodes=0
+          objects=[]
+          for obj in bpy.data.objects:
+              if obj.type=="MESH":
+                  objects.append({"object":obj.name,"materials":[m.name if m else None for m in obj.data.materials],"uv_layers":[u.name for u in obj.data.uv_layers]})
+          images=[]
+          for im in bpy.data.images:
+              images.append({"name":im.name,"filepath":im.filepath,"source":im.source,"has_data":bool(im.has_data),"size":list(im.size),"users":im.users,"packed":bool(im.packed_file)})
+          materials=[]
           for mat in bpy.data.materials:
-              if not mat.use_nodes:
-                  continue
-              for node in mat.node_tree.nodes:
-                  if node.type=="TEX_IMAGE" and node.image == duplicate:
-                      node.image=base
-                      relinked_nodes += 1
-          if relinked_nodes == 0:
-              raise RuntimeError("No material nodes referenced Map #34.001; refusing an empty candidate")
-          unresolved=[]
-          for image in bpy.data.images:
-              if image.users > 0 and not image.has_data:
-                  unresolved.append({"name":image.name,"filepath":image.filepath,"users":image.users})
-          # Pack every loaded image so the GLB does not depend on runner paths.
-          for image in bpy.data.images:
-              if image.has_data:
-                  try: image.pack()
-                  except Exception as exc: print("PACK_WARNING",image.name,str(exc))
-          glb=out/"horus-gas-station-safe-relink-candidate.glb"
-          bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", export_image_format="AUTO")
-          report={
-            "source":src.name,
-            "relinked_image_datablock":"Map #34.001 -> Map #34",
-            "relinked_material_nodes":relinked_nodes,
-            "unresolved_used_images":unresolved,
-            "material_count":len(bpy.data.materials),
-            "mesh_object_count":sum(1 for o in bpy.data.objects if o.type=="MESH"),
-            "candidate_glb_bytes":glb.stat().st_size,
-            "runtime_asset_replaced":False,
-            "other_missing_images_left_untouched":True
-          }
-          (out/"safe-relink-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
-          print(json.dumps(report,indent=2))
+              item={"name":mat.name,"use_nodes":mat.use_nodes,"assigned_meshes":[o.name for o in bpy.data.objects if o.type=="MESH" and mat.name in [m.name for m in o.data.materials if m]],"nodes":[]}
+              if mat.use_nodes:
+                  for n in mat.node_tree.nodes:
+                      node={"name":n.name,"type":n.type}
+                      if n.type=="TEX_IMAGE":
+                          node.update({"image":n.image.name if n.image else None,"image_filepath":n.image.filepath if n.image else None,"image_has_data":bool(n.image and n.image.has_data),"image_size":list(n.image.size) if n.image else None})
+                      if n.type=="UVMAP":
+                          node["uv_map"]=n.uv_map
+                      item["nodes"].append(node)
+              materials.append(item)
+          report={"source_fbx":str(src),"source_exists":src.exists(),"image_count":len(images),"material_count":len(materials),"mesh_object_count":len(objects),"images":images,"materials":materials,"mesh_objects":objects,"changes_made":False,"candidate_exported":False,"runtime_asset_modified":False}
+          (out/"texture-mapping-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print(json.dumps({"image_count":len(images),"material_count":len(materials),"mesh_object_count":len(objects),"report":"horus-texture-diagnostics/texture-mapping-report.json","changes_made":False},indent=2))
           PY
-          "$RUNNER_TEMP/blender/blender" -b --python "$RUNNER_TEMP/build_candidate.py"
+          "$RUNNER_TEMP/blender/blender" -b --python "$RUNNER_TEMP/inspect.py"
+      - name: Create source map contact sheet
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageOps, ImageDraw
+          from pathlib import Path
+          files=[]
+          for p in sorted(Path("horus-texture-diagnostics/maps").glob("*")):
+              try:
+                  im=Image.open(p).convert("RGB")
+                  im.thumbnail((240,180))
+                  files.append((p.name,im.copy()))
+              except Exception:
+                  pass
+          if files:
+              w,h=280,225
+              sheet=Image.new("RGB",(w*3,h*((len(files)+2)//3)), "white")
+              d=ImageDraw.Draw(sheet)
+              for i,(name,im) in enumerate(files):
+                  x=(i%3)*w+20; y=(i//3)*h+8
+                  sheet.paste(im,(x,y))
+                  d.text((x,y+185),name,fill="black")
+              sheet.save("horus-texture-diagnostics/source-maps-contact-sheet.jpg",quality=90)
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: horus-safe-texture-relink-candidate
-          path: horus-safe-candidate/*
+          name: horus-texture-mapping-diagnostics
+          path: horus-texture-diagnostics/
           if-no-files-found: error
           retention-days: 14
