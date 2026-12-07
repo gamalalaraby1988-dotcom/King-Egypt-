@@ -1,0 +1,63 @@
+name: Inspect Horus FBX Texture References
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-horus-fbx-textures.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-fbx-textures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: sudo apt-get update && sudo apt-get install -y blender p7zip-full
+      - name: Extract original FBX and inspect texture/material links
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/horus_source" "$RUNNER_TEMP/horus_report"
+          7z t "assets/Horus gas station.7z"
+          7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus_source" -y
+          cat > "$RUNNER_TEMP/inspect_horus.py" <<'PY'
+          import bpy, pathlib
+          fbx = next(pathlib.Path('$RUNNER_TEMP/horus_source').rglob('*.FBX'), None)
+          out = pathlib.Path('$RUNNER_TEMP/horus_report/horus-fbx-texture-report.md')
+          if fbx is None: raise RuntimeError('Original FBX not found after extraction')
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath=str(fbx), use_image_search=False, use_custom_normals=True)
+          lines = ['# Horus FBX texture and material reference report', '', f'- Source FBX: {fbx.name}', f'- Objects imported: {len(bpy.data.objects)}', f'- Mesh objects: {sum(1 for o in bpy.data.objects if o.type == "MESH")}', f'- Materials: {len(bpy.data.materials)}', f'- Image datablocks: {len(bpy.data.images)}', '', '## Image datablocks']
+          for im in sorted(bpy.data.images, key=lambda x:x.name.lower()):
+              users=[]
+              for mat in bpy.data.materials:
+                  if mat.use_nodes and mat.node_tree:
+                      users += [mat.name for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image == im]
+              lines += [f'### {im.name}', f'- Source path: {im.filepath_raw or im.filepath or "(empty)"}', f'- Packed in Blender: {"yes" if im.packed_file else "no"}', f'- Size: {im.size[0]} x {im.size[1]}', f'- Users: {", ".join(sorted(set(users))) if users else "none"}']
+          lines += ['', '## Material image nodes']
+          for mat in sorted(bpy.data.materials, key=lambda x:x.name.lower()):
+              if not mat.use_nodes or not mat.node_tree: continue
+              for n in mat.node_tree.nodes:
+                  if n.type == 'TEX_IMAGE':
+                      im=n.image
+                      lines.append(f'- {mat.name} / {n.name}: image={im.name if im else "MISSING"}; path={(im.filepath_raw or im.filepath) if im else "(none)"}; packed={"yes" if im and im.packed_file else "no"}')
+          lines += ['', '## Mesh-to-material assignments']
+          for obj in sorted((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda x:x.name.lower()):
+              mats=[m.name if m else '(empty slot)' for m in obj.data.materials]
+              if mats: lines.append(f'- {obj.name}: {", ".join(mats)}')
+          out.write_text('\n'.join(lines)+'\n', encoding='utf-8')
+          print('\n'.join(lines[:12]))
+          print(f'Report written: {out}')
+          PY
+          blender --background --factory-startup --python "$RUNNER_TEMP/inspect_horus.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-fbx-texture-report
+          path: ${{ runner.temp }}/horus_report/horus-fbx-texture-report.md
+          retention-days: 14
