@@ -185,7 +185,7 @@ jobs:
           bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("rig-prototype/output/TF_char_anatomical_arm_rig.blend"))
           scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE_NEXT"
-          scene.render.resolution_x=1000; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
+          scene.render.resolution_x=700; scene.render.resolution_y=700; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
           scene.view_settings.view_transform="Standard"; scene.view_settings.look="None"
           scene.view_settings.exposure=0; scene.view_settings.gamma=1
@@ -216,12 +216,16 @@ jobs:
             for angle in angles:
               pose_tests.append(("forearm."+side,2,angle,
                                  "elbow_"+side.lower()+"_Z_"+str(abs(angle))))
+          # Render one shared neutral reference instead of repeating it for every pose.
+          for pb in arm.pose.bones:
+            pb.rotation_mode="XYZ"; pb.rotation_euler=(0,0,0)
+          bpy.context.view_layer.update()
+          scene.render.filepath=os.path.abspath("rig-prototype/output/poses/00_neutral.png")
+          bpy.ops.render.render(write_still=True)
           for bn,axis,angle,label in pose_tests:
             for pb in arm.pose.bones:
               pb.rotation_mode="XYZ"; pb.rotation_euler=(0,0,0)
             bpy.context.view_layer.update()
-            scene.render.filepath=os.path.abspath("rig-prototype/output/poses/00_"+label+"_neutral.png")
-            bpy.ops.render.render(write_still=True)
             pb=arm.pose.bones[bn]; e=[0.0,0.0,0.0]; e[axis]=math.radians(angle); pb.rotation_euler=e
             bpy.context.view_layer.update()
             scene.render.filepath=os.path.abspath("rig-prototype/output/poses/01_"+label+".png")
