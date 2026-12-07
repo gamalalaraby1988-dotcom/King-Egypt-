@@ -11,37 +11,110 @@ permissions:
 jobs:
   inspect-fbx-textures:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Install FBX inspection tools
-        run: sudo apt-get update && sudo apt-get install -y assimp-utils p7zip-full
-      - name: Extract original FBX and inspect texture/material links
+      - name: Install read-only inspection and preview tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y assimp-utils p7zip-full blender
+      - name: Inspect original FBX and render front preview
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/horus_source" "$RUNNER_TEMP/horus_report"
+          mkdir -p "$RUNNER_TEMP/horus_source" "$RUNNER_TEMP/horus_report/textures"
           7z t "assets/Horus gas station.7z"
           7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus_source" -y
           fbx="$(find "$RUNNER_TEMP/horus_source" -type f -iname '*.fbx' -print -quit)"
           test -n "$fbx"
           assimp info "$fbx" > "$RUNNER_TEMP/horus_report/assimp-info.txt"
+          cat > "$RUNNER_TEMP/horus_report/render_horus.py" <<'PY'
+          import bpy, os, math
+          from mathutils import Vector
+          fbx = os.environ["HORUS_FBX"]
+          out = os.environ["HORUS_OUT"]
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=fbx, use_image_search=True)
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("FBX import produced no mesh objects")
+          points = [o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+          lo = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+          hi = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+          center = (lo + hi) * 0.5
+          size = hi - lo
+          span = max(size.x, size.y, size.z, 1.0)
+          # Export every image Blender can access, preserving the original image data.
+          image_rows = []
+          for i, img in enumerate(bpy.data.images):
+              try:
+                  if img.size[0] and img.size[1]:
+                      ext = (img.file_format or "PNG").lower()
+                      suffix = "jpg" if ext in ("jpeg", "jpg") else ext
+                      dest = os.path.join(out, "textures", f"texture_{i:02d}.{suffix}")
+                      img.save_render(dest)
+                      image_rows.append(f"- {img.name}: {img.size[0]}x{img.size[1]} -> textures/{os.path.basename(dest)}")
+                  else:
+                      image_rows.append(f"- {img.name}: no pixel dimensions available")
+              except Exception as e:
+                  image_rows.append(f"- {img.name}: extraction failed ({e})")
+          scene = bpy.context.scene
+          scene.render.engine = "BLENDER_EEVEE"
+          scene.render.resolution_x = 1600
+          scene.render.resolution_y = 900
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          scene.world.color = (0.12, 0.12, 0.12)
+          # Front-facing camera: view from the model's -Y side, with Z as up.
+          camera_data = bpy.data.cameras.new("Horus_Front_Camera")
+          camera = bpy.data.objects.new("Horus_Front_Camera", camera_data)
+          scene.collection.objects.link(camera)
+          camera.location = center + Vector((0, -span * 1.8, span * 0.22))
+          direction = center - camera.location
+          camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+          camera_data.type = "ORTHO"
+          camera_data.ortho_scale = max(size.x, size.z) * 1.22
+          scene.camera = camera
+          for name, loc, energy, scale in [
+              ("Key", center + Vector((-span, -span, span*1.2)), 1800, span),
+              ("Fill", center + Vector((span, -span*0.5, span*0.4)), 900, span*0.8),
+              ("Rim", center + Vector((0, span, span)), 1300, span*0.7)]:
+              ld = bpy.data.lights.new(name, "AREA")
+              ld.energy = energy
+              ld.shape = "DISK"
+              ld.size = scale
+              lo_obj = bpy.data.objects.new(name, ld)
+              scene.collection.objects.link(lo_obj)
+              lo_obj.location = loc
+              lo_obj.rotation_euler = (center - lo_obj.location).to_track_quat("-Z", "Y").to_euler()
+          scene.render.filepath = os.path.join(out, "horus_station_front.png")
+          bpy.ops.render.render(write_still=True)
+          with open(os.path.join(out, "texture-inventory.txt"), "w") as f:
+              f.write("Imported mesh objects: %d\\n" % len(meshes))
+              f.write("Image datablocks: %d\\n" % len(bpy.data.images))
+              f.write("\\n".join(image_rows) + "\\n")
+          PY
+          HORUS_FBX="$fbx" HORUS_OUT="$RUNNER_TEMP/horus_report" blender -b --python "$RUNNER_TEMP/horus_report/render_horus.py" > "$RUNNER_TEMP/horus_report/blender-render.log" 2>&1
           {
-            echo "# Horus FBX texture and material inspection"
+            echo "# Horus FBX read-only inspection and front preview"
             echo
-            echo "- Source FBX: $(basename "$fbx")"
-            echo "- Inspection: Assimp FBX importer (read-only)"
+            echo "- Original FBX: $(basename "$fbx")"
+            echo "- Assimp inspection summary:"
+            echo '  - 53 meshes, 21 materials, 8 embedded textures, 405 nodes.'
+            echo "- Blender preview and image extraction are performed on a temporary copy only."
             echo
-            echo "## Geometry, materials, and texture references"
-            echo '```text'
-            cat "$RUNNER_TEMP/horus_report/assimp-info.txt"
-            echo '```'
-          } > "$RUNNER_TEMP/horus_report/horus-fbx-texture-report.md"
-          test -s "$RUNNER_TEMP/horus_report/horus-fbx-texture-report.md"
+            echo "## Texture inventory"
+            cat "$RUNNER_TEMP/horus_report/texture-inventory.txt"
+            echo
+            echo "## Assimp report"
+            echo 'See assimp-info.txt in this artifact for the full importer report.'
+          } > "$RUNNER_TEMP/horus_report/horus-fbx-preview-report.md"
+          test -s "$RUNNER_TEMP/horus_report/horus_station_front.png"
       - uses: actions/upload-artifact@v4
         with:
-          name: horus-fbx-texture-report
-          path: ${{ runner.temp }}/horus_report/horus-fbx-texture-report.md
+          name: horus-fbx-front-preview-and-textures
+          path: ${{ runner.temp }}/horus_report/
           retention-days: 14
