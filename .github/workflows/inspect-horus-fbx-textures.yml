@@ -26,9 +26,10 @@ jobs:
           7z t "assets/Horus gas station.7z"
           7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus_source" -y
           cat > "$RUNNER_TEMP/inspect_horus.py" <<'PY'
-          import bpy, pathlib
-          fbx = next(pathlib.Path('$RUNNER_TEMP/horus_source').rglob('*.FBX'), None)
-          out = pathlib.Path('$RUNNER_TEMP/horus_report/horus-fbx-texture-report.md')
+          import bpy, pathlib, os
+          temp = pathlib.Path(os.environ['RUNNER_TEMP'])
+          fbx = next((temp/'horus_source').rglob('*.FBX'), None)
+          out = temp/'horus_report/horus-fbx-texture-report.md'
           if fbx is None: raise RuntimeError('Original FBX not found after extraction')
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
