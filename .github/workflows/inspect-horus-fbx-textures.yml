@@ -16,8 +16,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Install Blender and archive tools
-        run: sudo apt-get update && sudo apt-get install -y blender p7zip-full python3-numpy
+      - name: Install FBX inspection tools
+        run: sudo apt-get update && sudo apt-get install -y assimp-utils p7zip-full
       - name: Extract original FBX and inspect texture/material links
         shell: bash
         run: |
@@ -25,38 +25,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/horus_source" "$RUNNER_TEMP/horus_report"
           7z t "assets/Horus gas station.7z"
           7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus_source" -y
-          cat > "$RUNNER_TEMP/inspect_horus.py" <<'PY'
-          import bpy, pathlib, os
-          temp = pathlib.Path(os.environ['RUNNER_TEMP'])
-          fbx = next((temp/'horus_source').rglob('*.FBX'), None)
-          out = temp/'horus_report/horus-fbx-texture-report.md'
-          if fbx is None: raise RuntimeError('Original FBX not found after extraction')
-          bpy.ops.object.select_all(action='SELECT')
-          bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=str(fbx), directory=str(fbx.parent), files=[{'name': fbx.name}])
-          lines = ['# Horus FBX texture and material reference report', '', f'- Source FBX: {fbx.name}', f'- Objects imported: {len(bpy.data.objects)}', f'- Mesh objects: {sum(1 for o in bpy.data.objects if o.type == "MESH")}', f'- Materials: {len(bpy.data.materials)}', f'- Image datablocks: {len(bpy.data.images)}', '', '## Image datablocks']
-          for im in sorted(bpy.data.images, key=lambda x:x.name.lower()):
-              users=[]
-              for mat in bpy.data.materials:
-                  if mat.use_nodes and mat.node_tree:
-                      users += [mat.name for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image == im]
-              lines += [f'### {im.name}', f'- Source path: {im.filepath_raw or im.filepath or "(empty)"}', f'- Packed in Blender: {"yes" if im.packed_file else "no"}', f'- Size: {im.size[0]} x {im.size[1]}', f'- Users: {", ".join(sorted(set(users))) if users else "none"}']
-          lines += ['', '## Material image nodes']
-          for mat in sorted(bpy.data.materials, key=lambda x:x.name.lower()):
-              if not mat.use_nodes or not mat.node_tree: continue
-              for n in mat.node_tree.nodes:
-                  if n.type == 'TEX_IMAGE':
-                      im=n.image
-                      lines.append(f'- {mat.name} / {n.name}: image={im.name if im else "MISSING"}; path={(im.filepath_raw or im.filepath) if im else "(none)"}; packed={"yes" if im and im.packed_file else "no"}')
-          lines += ['', '## Mesh-to-material assignments']
-          for obj in sorted((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda x:x.name.lower()):
-              mats=[m.name if m else '(empty slot)' for m in obj.data.materials]
-              if mats: lines.append(f'- {obj.name}: {", ".join(mats)}')
-          out.write_text('\n'.join(lines)+'\n', encoding='utf-8')
-          print('\n'.join(lines[:12]))
-          print(f'Report written: {out}')
-          PY
-          PYTHONPATH=/usr/lib/python3/dist-packages blender --background --factory-startup --python "$RUNNER_TEMP/inspect_horus.py"
+          fbx="$(find "$RUNNER_TEMP/horus_source" -type f -iname '*.fbx' -print -quit)"
+          test -n "$fbx"
+          assimp info "$fbx" > "$RUNNER_TEMP/horus_report/assimp-info.txt"
+          {
+            echo "# Horus FBX texture and material inspection"
+            echo
+            echo "- Source FBX: $(basename "$fbx")"
+            echo "- Inspection: Assimp FBX importer (read-only)"
+            echo
+            echo "## Geometry, materials, and texture references"
+            echo '```text'
+            cat "$RUNNER_TEMP/horus_report/assimp-info.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/horus_report/horus-fbx-texture-report.md"
           test -s "$RUNNER_TEMP/horus_report/horus-fbx-texture-report.md"
       - uses: actions/upload-artifact@v4
         with:
