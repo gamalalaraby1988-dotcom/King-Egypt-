@@ -1,0 +1,93 @@
+name: Horus Safe Texture Relink Candidate
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - ".github/workflows/horus-safe-texture-relink.yml"
+      - "assets/Horus Maps.rar"
+      - "assets/Horus gas station.7z"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install extraction and Blender tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          mkdir -p "$RUNNER_TEMP/blender"
+          curl -fL "https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz" -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+      - name: Extract, relink only the verified duplicate, and export candidate
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/horus-src" horus-safe-candidate
+          7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus-src" -y
+          7z x "assets/Horus Maps.rar" "-o$RUNNER_TEMP/horus-src/Horus gas station" -y
+          cat > "$RUNNER_TEMP/build_candidate.py" <<'PY'
+          import bpy, pathlib, json, os
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          src=root/"horus-src"/"Horus gas station"/"4002336.FBX"
+          out=pathlib.Path("horus-safe-candidate")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
+          base=bpy.data.images.get("Map #34")
+          duplicate=bpy.data.images.get("Map #34.001")
+          if base is None or not base.has_data:
+              raise RuntimeError("Verified source image Map #34 is unavailable; refusing to relink")
+          if duplicate is None:
+              raise RuntimeError("Expected duplicate image datablock Map #34.001 is absent")
+          # The FBX explicitly names the missing datablock Map #34.001 and its
+          # filepath is Map #34. Reuse the exact loaded Map #34 image datablock.
+          relinked_nodes=0
+          for mat in bpy.data.materials:
+              if not mat.use_nodes:
+                  continue
+              for node in mat.node_tree.nodes:
+                  if node.type=="TEX_IMAGE" and node.image == duplicate:
+                      node.image=base
+                      relinked_nodes += 1
+          if relinked_nodes == 0:
+              raise RuntimeError("No material nodes referenced Map #34.001; refusing an empty candidate")
+          unresolved=[]
+          for image in bpy.data.images:
+              if image.users > 0 and not image.has_data:
+                  unresolved.append({"name":image.name,"filepath":image.filepath,"users":image.users})
+          # Pack every loaded image so the GLB does not depend on runner paths.
+          for image in bpy.data.images:
+              if image.has_data:
+                  try: image.pack()
+                  except Exception as exc: print("PACK_WARNING",image.name,str(exc))
+          glb=out/"horus-gas-station-safe-relink-candidate.glb"
+          bpy.ops.export_scene.gltf(filepath=str(glb), export_format="GLB", export_image_format="AUTO")
+          report={
+            "source":src.name,
+            "relinked_image_datablock":"Map #34.001 -> Map #34",
+            "relinked_material_nodes":relinked_nodes,
+            "unresolved_used_images":unresolved,
+            "material_count":len(bpy.data.materials),
+            "mesh_object_count":sum(1 for o in bpy.data.objects if o.type=="MESH"),
+            "candidate_glb_bytes":glb.stat().st_size,
+            "runtime_asset_replaced":False,
+            "other_missing_images_left_untouched":True
+          }
+          (out/"safe-relink-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print(json.dumps(report,indent=2))
+          PY
+          "$RUNNER_TEMP/blender/blender" -b --python "$RUNNER_TEMP/build_candidate.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-safe-texture-relink-candidate
+          path: horus-safe-candidate/*
+          if-no-files-found: error
+          retention-days: 14
