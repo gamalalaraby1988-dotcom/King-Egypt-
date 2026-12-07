@@ -33,7 +33,7 @@ jobs:
           if fbx is None: raise RuntimeError('Original FBX not found after extraction')
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=str(fbx), use_custom_normals=True)
+          bpy.ops.import_scene.fbx(filepath=str(fbx))
           lines = ['# Horus FBX texture and material reference report', '', f'- Source FBX: {fbx.name}', f'- Objects imported: {len(bpy.data.objects)}', f'- Mesh objects: {sum(1 for o in bpy.data.objects if o.type == "MESH")}', f'- Materials: {len(bpy.data.materials)}', f'- Image datablocks: {len(bpy.data.images)}', '', '## Image datablocks']
           for im in sorted(bpy.data.images, key=lambda x:x.name.lower()):
               users=[]
