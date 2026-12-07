@@ -210,12 +210,12 @@ jobs:
           pose_tests=[
             ("upper_arm.L",1,55,"left_arm_raise"),
             ("upper_arm.R",1,-55,"right_arm_raise")]
-          # Diagnostic elbow-axis sweep: the imported bone roll may not align with
-          # the assumed Y axis, so render X/Y/Z separately before choosing a bend axis.
-          for side,angle in (("L",-65),("R",65)):
-            for axis in (0,1,2):
-              pose_tests.append(("forearm."+side,axis,angle,
-                                 "elbow_"+side.lower()+"_axis_"+"XYZ"[axis]))
+          # Axis Z was the clearest elbow-flex candidate in the previous
+          # visual sweep. Test progressive bends on both arms to check deformation.
+          for side,angles in (("L",(-25,-50,-75)),("R",(25,50,75))):
+            for angle in angles:
+              pose_tests.append(("forearm."+side,2,angle,
+                                 "elbow_"+side.lower()+"_Z_"+str(abs(angle))))
           for bn,axis,angle,label in pose_tests:
             for pb in arm.pose.bones:
               pb.rotation_mode="XYZ"; pb.rotation_euler=(0,0,0)
