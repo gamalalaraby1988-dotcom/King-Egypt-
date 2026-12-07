@@ -9,48 +9,72 @@ on:
 permissions:
   contents: read
 jobs:
-  inspect-source:
+  compare-source-and-maps:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Install inspection tools
-        run: sudo apt-get update && sudo apt-get install -y p7zip-full assimp-utils
-      - name: Extract archive and inspect source
+      - name: Install archive and image inspection tools
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - name: Extract both archives and compare their contents
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/horus_src"
+          mkdir -p "$RUNNER_TEMP/horus_station" "$RUNNER_TEMP/horus_maps"
           7z t "assets/Horus gas station.7z"
-          7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus_src" -y
-          python3 - "$RUNNER_TEMP/horus_src" "$RUNNER_TEMP/horus-source-material-report.md" <<'PY'
-          import pathlib,sys,re,subprocess
-          root=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2])
-          files=sorted(p for p in root.rglob('*') if p.is_file())
-          lines=['# Horus Gas Station source material inspection','','## Archive inventory']
-          for p in files: lines.append(f'- {p.relative_to(root)} ({p.stat().st_size} bytes)')
-          lines += ['', '## FBX references']
-          fbxs=[p for p in files if p.suffix.lower()=='.fbx']
-          if not fbxs: lines.append('- No FBX file found.')
-          for f in fbxs:
-              raw=f.read_bytes(); txt=raw.decode('utf-8',errors='replace')
-              lines += ['', f'### {f.relative_to(root)}']
-              for pat in [r'(?im)^.*Material::.*$',r'(?im)^.*Texture::.*$',r'(?im)^.*Video::.*$',r'(?im)^.*RelativeFilename\s*:.*$',r'(?im)^.*FileName\s*:.*$']:
-                  found=re.findall(pat,txt)
-                  if found: lines += ['- '+x.strip()[:500] for x in found[:100]]
-              try:
-                  res=subprocess.run(['assimp','info',str(f)],capture_output=True,text=True,timeout=120)
-                  lines += ['', 'Assimp summary:', '```', (res.stdout+res.stderr)[:12000], '```']
-              except Exception as e: lines.append('- Assimp error: '+str(e))
-          lines += ['', '## Image files']
-          imgs=[p for p in files if p.suffix.lower() in {'.png','.jpg','.jpeg','.tga','.bmp','.tif','.tiff','.dds','.webp'}]
-          lines += [f'- {p.relative_to(root)} ({p.stat().st_size} bytes)' for p in imgs] or ['- No separate image files found.']
+          7z t "assets/Horus Maps.rar"
+          7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus_station" -y
+          7z x "assets/Horus Maps.rar" "-o$RUNNER_TEMP/horus_maps" -y
+          python3 - "$RUNNER_TEMP/horus_station" "$RUNNER_TEMP/horus_maps" "$RUNNER_TEMP/horus-source-map-comparison.md" <<'PY'
+          import pathlib,sys,hashlib,collections
+          station,maps,out=map(pathlib.Path,sys.argv[1:])
+          exts={'.png','.jpg','.jpeg','.tga','.bmp','.tif','.tiff','.dds','.webp'}
+          def inventory(root):
+              return sorted(p for p in root.rglob('*') if p.is_file())
+          sf,mf=inventory(station),inventory(maps)
+          def image_rows(files,root):
+              rows=[]
+              for p in files:
+                  if p.suffix.lower() in exts:
+                      b=p.read_bytes()
+                      rows.append((p.relative_to(root).as_posix(),p.name.lower(),len(b),hashlib.sha256(b).hexdigest()))
+              return rows
+          si,mi=image_rows(sf,station),image_rows(mf,maps)
+          lines=['# Horus source archive comparison','',
+                 '## Archive validation','- Station archive extracted successfully.',
+                 '- Horus Maps archive extracted successfully.','',
+                 '## Station archive inventory']
+          lines += [f'- {p.relative_to(station)} ({p.stat().st_size} bytes)' for p in sf] or ['- Empty']
+          lines += ['', '## Maps archive inventory']
+          lines += [f'- {p.relative_to(maps)} ({p.stat().st_size} bytes)' for p in mf] or ['- Empty']
+          lines += ['', '## Image comparison',
+                    f'- Station archive images: {len(si)}',
+                    f'- Maps archive images: {len(mi)}']
+          byhash=collections.defaultdict(list)
+          for rel,name,size,h in mi: byhash[h].append(rel)
+          exact=[]
+          for rel,name,size,h in si:
+              if h in byhash: exact.append((rel,byhash[h][0],size))
+          lines += ['', '### Exact byte-identical image matches']
+          lines += [f'- Station: {a} | Maps archive: {b} | {n} bytes' for a,b,n in exact] or ['- No byte-identical image files found.']
+          map_names=collections.defaultdict(list)
+          for rel,name,size,h in mi: map_names[name].append(rel)
+          lines += ['', '### Same-basename candidates (not proof of matching content)']
+          for rel,name,size,h in si:
+              if name in map_names:
+                  lines.append(f'- Station: {rel} | Maps: {", ".join(map_names[name])}')
+          if not any(name in map_names for _,name,_,_ in si): lines.append('- No matching image basenames.')
+          lines += ['', '## Conclusion',
+                    '- Exact SHA-256 matches prove byte-identical files.',
+                    '- Similar filenames alone do not prove that an image belongs to a material.',
+                    '- If the station archive has no external images, inspect FBX embedded texture payloads and original material references before relinking.']
           out.write_text('\n'.join(lines)+'\n',encoding='utf-8')
+          print('\n'.join(lines[-12:]))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: horus-source-material-report
-          path: ${{ runner.temp }}/horus-source-material-report.md
+          name: horus-source-map-comparison
+          path: ${{ runner.temp }}/horus-source-map-comparison.md
           retention-days: 14
