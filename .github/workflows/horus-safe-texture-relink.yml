@@ -1,4 +1,5 @@
 name: Horus Safe Texture Relink Candidate
+# Re-run candidate generation when this workflow definition is updated.
 
 on:
   push:
