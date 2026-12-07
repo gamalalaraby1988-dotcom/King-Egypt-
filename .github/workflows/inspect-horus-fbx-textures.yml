@@ -36,7 +36,7 @@ jobs:
           fbx = os.environ["HORUS_FBX"]
           out = os.environ["HORUS_OUT"]
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=fbx, use_image_search=True)
+          bpy.ops.import_scene.fbx(filepath=fbx)
           meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not meshes:
               raise RuntimeError("FBX import produced no mesh objects")
