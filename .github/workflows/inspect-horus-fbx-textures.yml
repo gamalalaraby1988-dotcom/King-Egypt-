@@ -61,7 +61,7 @@ jobs:
               except Exception as e:
                   image_rows.append(f"- {img.name}: extraction failed ({e})")
           scene = bpy.context.scene
-          scene.render.engine = "BLENDER_EEVEE"
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
           scene.render.resolution_x = 1600
           scene.render.resolution_y = 900
           scene.render.resolution_percentage = 100
@@ -97,7 +97,11 @@ jobs:
               f.write("Image datablocks: %d\\n" % len(bpy.data.images))
               f.write("\\n".join(image_rows) + "\\n")
           PY
-          HORUS_FBX="$fbx" HORUS_OUT="$RUNNER_TEMP/horus_report" blender -b --python "$RUNNER_TEMP/horus_report/render_horus.py" > "$RUNNER_TEMP/horus_report/blender-render.log" 2>&1
+          if ! HORUS_FBX="$fbx" HORUS_OUT="$RUNNER_TEMP/horus_report" blender -b --python-exit-code 1 --python "$RUNNER_TEMP/horus_report/render_horus.py" > "$RUNNER_TEMP/horus_report/blender-render.log" 2>&1; then
+            echo "Blender inspection/render failed; diagnostic log follows:"
+            tail -n 160 "$RUNNER_TEMP/horus_report/blender-render.log"
+            exit 1
+          fi
           {
             echo "# Horus FBX read-only inspection and front preview"
             echo
