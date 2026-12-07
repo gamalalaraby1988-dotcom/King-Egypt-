@@ -51,6 +51,18 @@ jobs:
           mats=[]
           for m in bpy.data.materials:
               mats.append({"name":m.name,"use_nodes":m.use_nodes,"nodes":[{"type":n.type,"name":n.name,"image":getattr(getattr(n,"image",None),"name",None)} for n in m.node_tree.nodes] if m.use_nodes else []})
+          image_users={}
+          for m in bpy.data.materials:
+              if not m.use_nodes: continue
+              for n in m.node_tree.nodes:
+                  if n.type=="TEX_IMAGE" and n.image:
+                      image_users.setdefault(n.image.name,[]).append({"material":m.name,"node":n.name})
+          map_files=[str(p.relative_to(root/"horus-src")) for p in sorted((root/"horus-src").rglob("*")) if p.is_file() and p.suffix.lower() in (".jpg",".jpeg",".png",".tif",".tiff",".tga",".bmp")]
+          unresolved=[]
+          for im in bpy.data.images:
+              if not (im.has_data and im.size[0] and im.size[1]):
+                  unresolved.append({"name":im.name,"filepath":im.filepath,"users":image_users.get(im.name,[])})
+          (root/"horus-restored"/"texture-diagnostics.json").write_text(json.dumps({"map_files":map_files,"unresolved_images":unresolved},indent=2),encoding="utf-8")
           meshes=[o.name for o in bpy.data.objects if o.type=="MESH"]
           bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_image_format="AUTO", export_texcoords=True, export_normals=True, export_materials="EXPORT", export_cameras=False, export_lights=False)
           data={"source":str(src.name),"objects":len(bpy.data.objects),"meshes":len(meshes),"materials":mats,"images":images,"image_count":len(images),"packed_image_count":sum(1 for x in images if x["packed"]),"output":out.name,"output_bytes":out.stat().st_size if out.exists() else 0}
