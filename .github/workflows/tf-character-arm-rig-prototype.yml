@@ -119,37 +119,48 @@ jobs:
           for key in skinned_names:
             ob=dup.get(key)
             if ob is None: raise RuntimeError("Required source mesh missing: "+key)
-            groups={n:ob.vertex_groups.new(name=n) for n in
-                    ("chest","shoulder.L","upper_arm.L","forearm.L","hand.L",
-                     "shoulder.R","upper_arm.R","forearm.R","hand.R")}
+            names=("chest","shoulder.L","upper_arm.L","forearm.L","hand.L",
+                   "shoulder.R","upper_arm.R","forearm.R","hand.R")
+            groups={n:ob.vertex_groups.new(name=n) for n in names}
             counts={n:0 for n in groups}
+            # Soft distance-based weights across all four arm segments. This avoids
+            # the abrupt sleeve crease caused by a binary upper/forearm split.
+            sigma=.082
             for v in ob.data.vertices:
               p=ob.matrix_world @ v.co
               z=p.z; ax=abs(p.x); side="L" if p.x>=0 else "R"
-              # Measured torso envelope; outside it the vertex belongs to the arm.
               trunk=.158 + .035*max(0,min(1,(z-.35)/.42))
-              arm_region=(.29 <= z <= .86 and ax > trunk+.012)
+              arm_region=(.27 <= z <= .88 and ax > trunk-.005)
               if not arm_region:
-                groups["chest"].add([v.index],1.0,"REPLACE"); counts["chest"]+=1
+                groups["chest"].add([v.index],1.0,"REPLACE")
+                counts["chest"]+=1
                 continue
               sgn=1 if side=="L" else -1
+              shoulder_root=Vector((sgn*.105,center_y,.765))
               shoulder=Vector((sgn*shoulder_x,center_y,shoulder_z))
               elbow=Vector((sgn*elbow_x,center_y,elbow_z))
               wrist=Vector((sgn*wrist_x,center_y,wrist_z))
-              d1=segdist(p,shoulder,elbow); d2=segdist(p,elbow,wrist)
-              # Smooth elbow transition; retain shoulder influence near the armpit.
-              blend=max(0,min(1,(d1-d2+0.055)/0.11))
-              upper=max(0,min(1,1-blend)); fore=max(0,min(1,blend))
-              # A small chest/shoulder blend prevents a hard seam at the armpit.
-              chestw=max(0,min(.28,(trunk+.075-ax)/.075))
-              remaining=1-chestw
+              hand_tip=Vector((sgn*.535,center_y,.30))
+              segments=[
+                ("shoulder."+side,shoulder_root,shoulder),
+                ("upper_arm."+side,shoulder,elbow),
+                ("forearm."+side,elbow,wrist),
+                ("hand."+side,wrist,hand_tip)]
+              scores=[]
+              for group_name,a,b in segments:
+                d=segdist(p,a,b)
+                scores.append((group_name,math.exp(-.5*(d/sigma)**2)))
+              total=sum(w for _,w in scores) or 1.0
+              # Fade into the chest near the armpit, while retaining normalized
+              # segment weights so the full vertex influence always sums to one.
+              chestw=max(0,min(.55,(trunk+.055-ax)/.065))
               groups["chest"].add([v.index],chestw,"REPLACE") if chestw>1e-5 else None
-              groups["shoulder."+side].add([v.index],remaining*.12,"REPLACE")
-              groups["upper_arm."+side].add([v.index],remaining*upper*.88,"REPLACE")
-              groups["forearm."+side].add([v.index],remaining*fore*.88,"REPLACE")
-              counts["shoulder."+side]+=1
-              counts["upper_arm."+side]+=1 if upper>0 else 0
-              counts["forearm."+side]+=1 if fore>0 else 0
+              for group_name,score in scores:
+                weight=(1.0-chestw)*score/total
+                if weight>1e-5:
+                  groups[group_name].add([v.index],weight,"REPLACE")
+                  counts[group_name]+=1
+              if chestw>1e-5: counts["chest"]+=1
             mod=ob.modifiers.new("AnatomicalArmature","ARMATURE"); mod.object=arm
             ob.parent=arm
             weights_report[key]=counts
