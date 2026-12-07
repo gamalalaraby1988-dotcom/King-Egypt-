@@ -245,3 +245,5 @@ jobs:
           path: rig-prototype/output/
           if-no-files-found: error
           retention-days: 14
+
+# Re-run progressive elbow-flex visual validation after axis selection.
