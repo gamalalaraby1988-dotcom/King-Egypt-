@@ -19,7 +19,7 @@ jobs:
       - name: Install read-only inspection and preview tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y assimp-utils p7zip-full blender
+          sudo apt-get install -y assimp-utils p7zip-full blender python3-numpy
       - name: Inspect original FBX and render front preview
         shell: bash
         run: |
@@ -97,7 +97,7 @@ jobs:
               f.write("Image datablocks: %d\\n" % len(bpy.data.images))
               f.write("\\n".join(image_rows) + "\\n")
           PY
-          if ! HORUS_FBX="$fbx" HORUS_OUT="$RUNNER_TEMP/horus_report" blender -b --python-exit-code 1 --python "$RUNNER_TEMP/horus_report/render_horus.py" > "$RUNNER_TEMP/horus_report/blender-render.log" 2>&1; then
+          if ! PYTHONPATH="/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}" HORUS_FBX="$fbx" HORUS_OUT="$RUNNER_TEMP/horus_report" blender -b --python-exit-code 1 --python "$RUNNER_TEMP/horus_report/render_horus.py" > "$RUNNER_TEMP/horus_report/blender-render.log" 2>&1; then
             echo "Blender inspection/render failed; diagnostic log follows:"
             tail -n 160 "$RUNNER_TEMP/horus_report/blender-render.log"
             exit 1
