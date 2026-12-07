@@ -206,10 +206,16 @@ jobs:
           light("Key",(1.6,-2.6,2.0),500,2.2); light("Fill",(-1.7,-2.0,.5),250,2.5); light("Rim",(0,1.8,1.5),350,1.8)
           os.makedirs("rig-prototype/output/poses",exist_ok=True)
           poses=[]
-          # Neutral, each shoulder independently raised, then elbow flex tests.
-          pose_tests=[
-            ("upper_arm.L",1,55,"left_arm_raise"),
-            ("upper_arm.R",1,-55,"right_arm_raise")]
+          # Sweep each upper-arm local axis in both directions. The prior Y-axis
+          # test moved the arm downward, so do not assume a local axis is anatomical.
+          pose_tests=[]
+          for side in ("L","R"):
+            for axis in range(3):
+              for sign in (-1,1):
+                angle=55*sign
+                label="upper_"+side.lower()+"_"+ "XYZ"[axis] + ("_minus" if sign<0 else "_plus")
+                pose_tests.append(("upper_arm."+side,axis,angle,label))
+          # Progressive elbow-flex tests remain on the previously selected Z axis.
           # Axis Z was the clearest elbow-flex candidate in the previous
           # visual sweep. Test progressive bends on both arms to check deformation.
           for side,angles in (("L",(-25,-50,-75)),("R",(25,50,75))):
