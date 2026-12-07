@@ -160,7 +160,16 @@ jobs:
           for key,bn in parent_map.items():
             ob=dup.get(key)
             if ob:
-              ob.parent=arm; ob.parent_type="BONE"; ob.parent_bone=bn
+              # Preserve the imported FBX world transform when assigning a bone parent.
+              # Without this, Blender evaluates the bone transform as a new offset and
+              # can pull trousers/shoes away from the torso in the rendered preview.
+              world_before=ob.matrix_world.copy()
+              ob.parent=arm
+              ob.parent_type="BONE"
+              ob.parent_bone=bn
+              bpy.context.view_layer.update()
+              ob.matrix_world=world_before
+              bpy.context.view_layer.update()
           # Save an editable experimental blend before pose renders.
           bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("rig-prototype/output/TF_char_anatomical_arm_rig.blend"))
           scene=bpy.context.scene
