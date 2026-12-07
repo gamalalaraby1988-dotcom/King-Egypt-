@@ -1,0 +1,92 @@
+name: Horus Texture Link Diagnostics
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - ".github/workflows/horus-texture-link-diagnostics.yml"
+      - "assets/Horus Maps.rar"
+      - "assets/Horus gas station.7z"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          mkdir -p "$RUNNER_TEMP/blender"
+          curl -fL "https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz" -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+      - name: Extract source and inspect every image/material link
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/horus-src" "$RUNNER_TEMP/horus-diagnostics"
+          7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus-src" -y
+          7z x "assets/Horus Maps.rar" "-o$RUNNER_TEMP/horus-src/Horus gas station" -y
+          cat > "$RUNNER_TEMP/diagnose.py" <<'PY'
+          import bpy, pathlib, json, os
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          src=root/"horus-src"/"Horus gas station"/"4002336.FBX"
+          out=root/"horus-diagnostics"
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
+          image_users={}
+          materials=[]
+          for m in bpy.data.materials:
+              entry={"name":m.name,"nodes":[]}
+              if m.use_nodes:
+                  for n in m.node_tree.nodes:
+                      item={"node":n.name,"type":n.type}
+                      if n.type=="TEX_IMAGE":
+                          im=n.image
+                          item["image"] = None if im is None else {
+                              "name":im.name,"filepath":im.filepath,
+                              "source":im.source,"size":list(im.size),
+                              "has_data":bool(im.has_data),
+                              "packed":bool(im.packed_file)
+                          }
+                          if im:
+                              image_users.setdefault(im.name,[]).append(m.name)
+                      entry["nodes"].append(item)
+              materials.append(entry)
+          objects=[]
+          for o in bpy.data.objects:
+              if o.type=="MESH":
+                  objects.append({
+                    "object":o.name,
+                    "materials":[s.material.name if s.material else None for s in o.material_slots],
+                    "vertices":len(o.data.vertices),"polygons":len(o.data.polygons),
+                    "dimensions":list(o.dimensions)
+                  })
+          images=[]
+          for im in bpy.data.images:
+              images.append({
+                "name":im.name,"filepath":im.filepath,"source":im.source,
+                "size":list(im.size),"has_data":bool(im.has_data),
+                "packed":bool(im.packed_file),
+                "users":image_users.get(im.name,[])
+              })
+          maps=[]
+          for p in sorted((root/"horus-src").rglob("*")):
+              if p.is_file() and p.suffix.lower() in (".jpg",".jpeg",".png",".tif",".tiff",".tga",".bmp"):
+                  maps.append({"path":str(p.relative_to(root/"horus-src")),"bytes":p.stat().st_size})
+          report={"source":src.name,"images":images,"materials":materials,"mesh_objects":objects,"map_files":maps}
+          (out/"horus-link-diagnostics.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print(json.dumps({"image_count":len(images),"materials":len(materials),"mesh_objects":len(objects),"unresolved":[i for i in images if not i["has_data"]]},indent=2))
+          PY
+          "$RUNNER_TEMP/blender/blender" -b --python "$RUNNER_TEMP/diagnose.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-texture-link-diagnostics
+          path: "$RUNNER_TEMP/horus-diagnostics/horus-link-diagnostics.json"
+          retention-days: 14
