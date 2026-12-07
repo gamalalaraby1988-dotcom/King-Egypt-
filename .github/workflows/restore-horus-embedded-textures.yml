@@ -63,3 +63,5 @@ jobs:
           name: horus-gas-station-textures-restored-candidate
           path: ${{ runner.temp }}/horus-restored/
           retention-days: 14
+
+# Trigger verification with the pinned Blender 4.5.0 binary
