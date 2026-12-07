@@ -71,6 +71,9 @@ jobs:
           PY
           "$RUNNER_TEMP/blender/blender" --background --factory-startup --python "$RUNNER_TEMP/restore.py"
           test -s "$RUNNER_TEMP/horus-restored/horus-gas-station-textures-restored.glb"
+          mkdir -p "$RUNNER_TEMP/horus-restored/source-maps"
+          cp -a "$RUNNER_TEMP/horus-src/Horus gas station/Maps/." "$RUNNER_TEMP/horus-restored/source-maps/"
+          find "$RUNNER_TEMP/horus-restored/source-maps" -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
       - uses: actions/upload-artifact@v4
         with:
           name: horus-gas-station-textures-restored-candidate
