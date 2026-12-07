@@ -207,12 +207,18 @@ jobs:
           os.makedirs("rig-prototype/output/poses",exist_ok=True)
           poses=[]
           # Neutral, each shoulder independently raised, then elbow flex tests.
-          for bn,axis,angle,label in [
+          pose_tests=[
             ("upper_arm.L",1,55,"left_arm_raise"),
-            ("upper_arm.R",1,-55,"right_arm_raise"),
-            ("forearm.L",1,-65,"left_elbow_bend"),
-            ("forearm.R",1,65,"right_elbow_bend")]:
-            for pb in arm.pose.bones: pb.rotation_mode="XYZ"; pb.rotation_euler=(0,0,0)
+            ("upper_arm.R",1,-55,"right_arm_raise")]
+          # Diagnostic elbow-axis sweep: the imported bone roll may not align with
+          # the assumed Y axis, so render X/Y/Z separately before choosing a bend axis.
+          for side,angle in (("L",-65),("R",65)):
+            for axis in (0,1,2):
+              pose_tests.append(("forearm."+side,axis,angle,
+                                 "elbow_"+side.lower()+"_axis_"+"XYZ"[axis]))
+          for bn,axis,angle,label in pose_tests:
+            for pb in arm.pose.bones:
+              pb.rotation_mode="XYZ"; pb.rotation_euler=(0,0,0)
             bpy.context.view_layer.update()
             scene.render.filepath=os.path.abspath("rig-prototype/output/poses/00_"+label+"_neutral.png")
             bpy.ops.render.render(write_still=True)
