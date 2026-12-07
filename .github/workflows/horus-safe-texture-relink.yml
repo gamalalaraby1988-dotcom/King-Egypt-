@@ -47,6 +47,27 @@ jobs:
           images=[]
           for im in bpy.data.images:
               images.append({"name":im.name,"filepath":im.filepath,"source":im.source,"has_data":bool(im.has_data),"size":list(im.size),"users":im.users,"packed":bool(im.packed_file)})
+          links=[]
+          for mat in bpy.data.materials:
+              if not mat.use_nodes:
+                  continue
+              for link in mat.node_tree.links:
+                  def socket_desc(sock):
+                      node=sock.node
+                      d={"node":node.name,"type":node.type,"socket":sock.name}
+                      if node.type=="TEX_IMAGE":
+                          im=node.image
+                          d["image"]=im.name if im else None
+                          d["image_filepath"]=im.filepath if im else None
+                          d["image_has_data"]=bool(im and im.has_data)
+                      return d
+                  links.append({"material":mat.name,"from":socket_desc(link.from_socket),"to":socket_desc(link.to_socket)})
+          mesh_material_usage=[]
+          for obj in bpy.data.objects:
+              if obj.type=="MESH":
+                  for slot_index,mat in enumerate(obj.data.materials):
+                      if mat:
+                          mesh_material_usage.append({"object":obj.name,"slot":slot_index,"material":mat.name,"vertices":len(obj.data.vertices),"polygons":len(obj.data.polygons),"dimensions":[float(v) for v in obj.dimensions]})
           materials=[]
           for mat in bpy.data.materials:
               item={"name":mat.name,"use_nodes":mat.use_nodes,"assigned_meshes":[o.name for o in bpy.data.objects if o.type=="MESH" and mat.name in [m.name for m in o.data.materials if m]],"nodes":[]}
@@ -59,7 +80,7 @@ jobs:
                           node["uv_map"]=n.uv_map
                       item["nodes"].append(node)
               materials.append(item)
-          report={"source_fbx":str(src),"source_exists":src.exists(),"image_count":len(images),"material_count":len(materials),"mesh_object_count":len(objects),"images":images,"materials":materials,"mesh_objects":objects,"changes_made":False,"candidate_exported":False,"runtime_asset_modified":False}
+          report={"source_fbx":str(src),"source_exists":src.exists(),"image_count":len(images),"material_count":len(materials),"mesh_object_count":len(objects),"images":images,"materials":materials,"mesh_objects":objects,"node_links":links,"mesh_material_usage":mesh_material_usage,"changes_made":False,"candidate_exported":False,"runtime_asset_modified":False}
           (out/"texture-mapping-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
           print(json.dumps({"image_count":len(images),"material_count":len(materials),"mesh_object_count":len(objects),"report":"horus-texture-diagnostics/texture-mapping-report.json","changes_made":False},indent=2))
           PY
