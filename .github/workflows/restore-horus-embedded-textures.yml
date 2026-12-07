@@ -30,6 +30,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/horus-restored"
           7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus-src" -y
+          7z x "assets/Horus Maps.rar" "-o$RUNNER_TEMP/horus-src/Horus gas station" -y
           cat > "$RUNNER_TEMP/restore.py" <<'PY'
           import bpy, pathlib, json, os
           root=pathlib.Path(os.environ["RUNNER_TEMP"])
