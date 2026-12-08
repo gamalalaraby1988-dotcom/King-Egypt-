@@ -1,0 +1,34 @@
+name: Validate Modern Road Scene
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - "scenes/roads/modern_four_lane_road.tscn"
+      - "scripts/roads/modern_four_lane_road.gd"
+      - "assets/textures/road_asphalt032/**"
+      - ".github/workflows/validate-modern-road-scene.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-road-scene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+      - name: Install Godot 4.7.2
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          sudo ln -sf /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+      - name: Load isolated road scene
+        run: godot --headless --path . --quit --scene res://scenes/roads/modern_four_lane_road.tscn
