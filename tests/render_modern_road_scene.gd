@@ -66,3 +66,5 @@ func _capture() -> void:
 		return
 	print("ROAD_SCENE_PREVIEW status=passed source=scenes/roads/modern_four_lane_road.tscn")
 	quit(0)
+
+# Trigger dedicated preview workflow after its workflow definition is present.
