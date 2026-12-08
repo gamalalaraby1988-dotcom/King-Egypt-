@@ -884,9 +884,14 @@ func _fit_horus_model_to_forecourt(model: Node3D, footprint: Vector2, max_height
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		var relative_transform := model.global_transform.affine_inverse() * mesh_instance.global_transform
-		var mesh_bounds := mesh_instance.get_aabb().transformed(relative_transform)
-		bounds = mesh_bounds if not has_bounds else bounds.merge(mesh_bounds)
-		has_bounds = true
+		var mesh_bounds: AABB = mesh_instance.get_aabb()
+		for ix in range(2):
+			for iy in range(2):
+				for iz in range(2):
+					var corner := mesh_bounds.position + Vector3(mesh_bounds.size.x * ix, mesh_bounds.size.y * iy, mesh_bounds.size.z * iz)
+					var point := relative_transform * corner
+					bounds = AABB(point, Vector3.ZERO) if not has_bounds else bounds.expand(point)
+					has_bounds = true
 	if not has_bounds or bounds.size.x <= 0.001 or bounds.size.y <= 0.001 or bounds.size.z <= 0.001:
 		push_warning("Horus station mesh bounds are empty; keeping its imported scale.")
 		return
