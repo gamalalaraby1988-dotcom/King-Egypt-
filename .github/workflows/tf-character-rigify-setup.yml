@@ -18,11 +18,10 @@ jobs:
           ref: experiment/tf-char-anatomical-mesh-audit
       - name: Setup Blender
         uses: ./.github/actions/setup-blender
-      - name: Install and verify official Rigify extension
+      - name: Enable and verify bundled Rigify add-on
         run: |
           set -euo pipefail
-          blender --online-mode --command extension install --sync --enable blender_org:rigify
-          blender -b --python-expr "import bpy; import rigify; print('RIGIFY_READY', rigify.__file__)"
+          blender -b --python-exit-code 1 --python-expr "import bpy; bpy.ops.preferences.addon_enable(module='rigify'); import rigify; print('RIGIFY_READY', rigify.__file__); assert hasattr(bpy.ops.object, 'armature_human_metarig_add')"
       - name: Build fitted Human Meta-Rig review file
         run: |
           set -euo pipefail
