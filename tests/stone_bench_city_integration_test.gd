@@ -21,9 +21,10 @@ func _run_test() -> void:
 			continue
 		var model := bench.find_child("objBench", true, false)
 		var unwanted_cube := bench.find_child("Cube", true, false)
-		var collision := bench.get_node_or_null("StoneBenchCollision/CollisionShape3D")
-		print("STONE_BENCH_DEBUG index=", index, " children=", bench.get_children().map(func(child): return child.name), " model=", model != null, " cube=", unwanted_cube != null, " collision=", collision is CollisionShape3D)
-		if model != null and unwanted_cube == null and collision is CollisionShape3D:
+		var body := bench.get_node_or_null("StoneBenchCollision") as StaticBody3D
+		var has_collision := body != null and body.get_child_count() > 0 and body.get_child(0) is CollisionShape3D
+		print("STONE_BENCH_DEBUG index=", index, " children=", bench.get_children().map(func(child): return child.name), " model=", model != null, " cube=", unwanted_cube != null, " collision=", has_collision)
+		if model != null and unwanted_cube == null and has_collision:
 			valid += 1
 	if valid != 7:
 		push_error("Stone bench integration failed: %d/7 models passed." % valid)
