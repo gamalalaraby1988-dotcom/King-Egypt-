@@ -837,23 +837,30 @@ func _build_open_fuel_station() -> void:
 	_box(station, "FuelStationDrivewayConnector", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0), Color(0.34, 0.35, 0.34))
 	_add_static_box_collision(station, "FuelStationDrivewayWalkable", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0))
 
-	# Replace the temporary canopy/pumps with the supplied Horus station model.
-	# Keep the approved forecourt, driveway, walkable collision and access road intact.
+	# Use the inspected original Horus GLB from Git LFS. The earlier lightweight
+	# model remains untouched as a safe fallback if the source asset cannot load.
+	var source_path := "res://assets/models/horus_gas_station/GLBGasStation.glb"
 	var horus_document := GLTFDocument.new()
 	var horus_state := GLTFState.new()
-	var horus_error := horus_document.append_from_file("res://assets/models/horus-gas-station.glb", horus_state)
+	var horus_error := horus_document.append_from_file(source_path, horus_state)
+	var horus_model: Node3D = null
 	if horus_error == OK:
-		var horus_model := horus_document.generate_scene(horus_state) as Node3D
-		if horus_model != null:
-			horus_model.name = "HorusGasStationGLB"
-			horus_model.position = Vector3(0.0, 1.5, 0.0)
-			horus_model.add_to_group("city_world_geometry")
-			horus_model.set_meta("approved_asset_path", "res://assets/models/horus-gas-station.glb")
-			station.add_child(horus_model)
-		else:
-			push_warning("Horus Gas Station GLB parsed but its scene could not be generated.")
+		horus_model = horus_document.generate_scene(horus_state) as Node3D
+	if horus_model == null:
+		push_warning("Original Horus GLB could not be loaded (error %s); trying the preserved lightweight model." % horus_error)
+		source_path = "res://assets/models/horus-gas-station.glb"
+		var fallback_document := GLTFDocument.new()
+		var fallback_state := GLTFState.new()
+		if fallback_document.append_from_file(source_path, fallback_state) == OK:
+			horus_model = fallback_document.generate_scene(fallback_state) as Node3D
+	if horus_model != null:
+		horus_model.name = "HorusGasStationGLB"
+		horus_model.add_to_group("city_world_geometry")
+		horus_model.set_meta("approved_asset_path", source_path)
+		station.add_child(horus_model)
+		_fit_horus_model_to_forecourt(horus_model, Vector2(14.0, 19.0), 7.0)
 	else:
-		push_warning("Horus Gas Station GLB could not be parsed (error %s); retaining the open forecourt." % horus_error)
+		push_warning("Both Horus station GLB assets failed to load; retaining the open forecourt.")
 
 	var sign := Label3D.new()
 	sign.name = "FuelStationSign"
@@ -865,6 +872,35 @@ func _build_open_fuel_station() -> void:
 	sign.outline_size = 8
 	station.add_child(sign)
 
+
+
+func _fit_horus_model_to_forecourt(model: Node3D, footprint: Vector2, max_height: float) -> void:
+	# Measure the actual imported mesh bounds, then uniformly fit and center the
+	# model on the existing forecourt without editing the source GLB.
+	var bounds := AABB()
+	var has_bounds := false
+	for item in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var relative_transform := model.global_transform.affine_inverse() * mesh_instance.global_transform
+		var mesh_bounds := mesh_instance.get_aabb().transformed(relative_transform)
+		bounds = mesh_bounds if not has_bounds else bounds.merge(mesh_bounds)
+		has_bounds = true
+	if not has_bounds or bounds.size.x <= 0.001 or bounds.size.y <= 0.001 or bounds.size.z <= 0.001:
+		push_warning("Horus station mesh bounds are empty; keeping its imported scale.")
+		return
+	var scale_x := footprint.x / bounds.size.x
+	var scale_z := footprint.y / bounds.size.z
+	var scale_y := max_height / bounds.size.y
+	var fit_scale := minf(scale_x, minf(scale_z, scale_y))
+	model.scale = Vector3.ONE * fit_scale
+	model.position = Vector3(
+		-(bounds.position.x + bounds.size.x * 0.5) * fit_scale,
+		-bounds.position.y * fit_scale,
+		-(bounds.position.z + bounds.size.z * 0.5) * fit_scale
+	)
+	model.set_meta("forecourt_fit_scale", fit_scale)
 
 func _build_nile_waterfront() -> void:
 	# The former enclosed marina basin is replaced by open sea. main.gd removes
