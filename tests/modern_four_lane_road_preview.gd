@@ -46,7 +46,7 @@ func _build_preview() -> void:
 	var sidewalk := _material(Color("#C8B99F"), 0.92)
 	var curb := _material(Color("#E1D5C1"), 0.88)
 	var marking := _material(Color("#F4F1E9"), 0.86)
-	var center_yellow := _material(Color("#F2C230"), 0.78)
+	var center_yellow := _material(Color("#FFD400"), 0.72)
 	var ground := _material(Color("#A9A397"), 1.0)
 	_box(world, "PreviewGround", Vector3(120.0, 0.16, 112.0), Vector3(0.0, -0.25, 0.0), ground)
 	_box(world, "AsphaltFourLaneCarriageway", Vector3(18.0, 0.18, 76.0), Vector3(0, 0.0, 0), asphalt)
@@ -54,8 +54,8 @@ func _build_preview() -> void:
 	_box(world, "RightSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(10.5, 0.02, 0), sidewalk)
 	_box(world, "LeftCurb", Vector3(0.22, 0.32, 76.0), Vector3(-9.0, 0.08, 0), curb)
 	_box(world, "RightCurb", Vector3(0.22, 0.32, 76.0), Vector3(9.0, 0.08, 0), curb)
-	_box(world, "DoubleYellowCenterLineLeft", Vector3(0.13, 0.028, 76.0), Vector3(-0.12, 0.11, 0), center_yellow)
-	_box(world, "DoubleYellowCenterLineRight", Vector3(0.13, 0.028, 76.0), Vector3(0.12, 0.11, 0), center_yellow)
+	_box(world, "DoubleYellowCenterLineLeft", Vector3(0.20, 0.035, 76.0), Vector3(-0.17, 0.115, 0), center_yellow)
+	_box(world, "DoubleYellowCenterLineRight", Vector3(0.20, 0.035, 76.0), Vector3(0.17, 0.115, 0), center_yellow)
 
 	for lane_x in [-4.8, 4.8]:
 		for dash_index in range(15):
