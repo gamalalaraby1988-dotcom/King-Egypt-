@@ -52,8 +52,9 @@ jobs:
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
           mkdir -p artifacts
           xvfb-run -a "$GODOT" --audio-driver Dummy --path . --rendering-method gl_compatibility --script res://tests/capture_horus_station_in_city.gd 2>&1 | tee /tmp/horus-city-capture.log
-          grep -q 'HORUS_IN_CITY_SCREENSHOT status=passed' /tmp/horus-city-capture.log
-          test -s artifacts/horus_gas_station_inside_city.png
+          grep -q 'HORUS_IN_CITY_SCREENSHOT status=passed views=front_three_quarter,top' /tmp/horus-city-capture.log
+          test -s artifacts/horus_gas_station_front_three_quarter.png
+          test -s artifacts/horus_gas_station_top_view.png
 
       - name: Upload actual in-city screenshot
         uses: actions/upload-artifact@v4
