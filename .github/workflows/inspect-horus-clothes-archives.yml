@@ -1,0 +1,123 @@
+name: Inspect Horus Clothes Archives
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - ".github/workflows/inspect-horus-clothes-archives.yml"
+      - "assets/Horus Clothes.zip"
+      - "assets/Horus Clothes 2.7z"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full unzip
+
+      - name: Verify and extract both complementary archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inspection/source_zip inspection/source_7z inspection/report
+          test -f "assets/Horus Clothes.zip"
+          test -f "assets/Horus Clothes 2.7z"
+          unzip -t "assets/Horus Clothes.zip" | tee inspection/report/zip-integrity.txt
+          7z t "assets/Horus Clothes 2.7z" | tee inspection/report/7z-integrity.txt
+          unzip -q "assets/Horus Clothes.zip" -d inspection/source_zip
+          7z x -y "assets/Horus Clothes 2.7z" -oinspection/source_7z >/dev/null
+          echo "ZIP archive: assets/Horus Clothes.zip" > inspection/report/source-archives.txt
+          sha256sum "assets/Horus Clothes.zip" >> inspection/report/source-archives.txt
+          echo "7Z archive: assets/Horus Clothes 2.7z" >> inspection/report/source-archives.txt
+          sha256sum "assets/Horus Clothes 2.7z" >> inspection/report/source-archives.txt
+
+      - name: Build inventory and cross-archive duplicate report
+        run: |
+          python3 - <<'PY'
+          import csv, hashlib, os
+          from collections import defaultdict
+          roots = [("ZIP", "inspection/source_zip"), ("7Z", "inspection/source_7z")]
+          rows = []
+          by_hash = defaultdict(list)
+          by_name = defaultdict(list)
+          for source, root in roots:
+              for base, dirs, files in os.walk(root):
+                  dirs.sort()
+                  for name in sorted(files):
+                      path = os.path.join(base, name)
+                      rel = os.path.relpath(path, root).replace(os.sep, "/")
+                      h = hashlib.sha256()
+                      size = 0
+                      with open(path, "rb") as f:
+                          for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                              size += len(chunk)
+                              h.update(chunk)
+                      digest = h.hexdigest()
+                      rows.append((source, rel, size, os.path.splitext(name)[1].lower(), digest))
+                      by_hash[digest].append((source, rel))
+                      by_name[name.lower()].append((source, rel, digest))
+          with open("inspection/report/file-inventory.csv", "w", newline="", encoding="utf-8") as f:
+              w = csv.writer(f)
+              w.writerow(["archive", "relative_path", "bytes", "extension", "sha256"])
+              w.writerows(rows)
+          with open("inspection/report/cross-archive-comparison.txt", "w", encoding="utf-8") as f:
+              f.write(f"Total extracted files: {len(rows)}\n")
+              f.write(f"ZIP files: {sum(r[0]=='ZIP' for r in rows)}\n")
+              f.write(f"7Z files: {sum(r[0]=='7Z' for r in rows)}\n\n")
+              f.write("IDENTICAL CONTENT (same SHA-256 across archives):\n")
+              found = False
+              for digest, items in sorted(by_hash.items()):
+                  sources = {x[0] for x in items}
+                  if len(sources) > 1:
+                      found = True
+                      f.write(f"{digest}\n")
+                      for source, path in items:
+                          f.write(f"  [{source}] {path}\n")
+              if not found:
+                  f.write("None found.\n")
+              f.write("\nSAME FILENAME, DIFFERENT CONTENT OR LOCATION:\n")
+              found = False
+              for name, items in sorted(by_name.items()):
+                  sources = {x[0] for x in items}
+                  hashes = {x[2] for x in items}
+                  if len(sources) > 1 and (len(hashes) > 1 or len(items) > 2):
+                      found = True
+                      f.write(name + "\n")
+                      for source, path, digest in items:
+                          f.write(f"  [{source}] {path} ({digest})\n")
+              if not found:
+                  f.write("None found.\n")
+          PY
+
+      - name: Summarize asset types and sizes
+        run: |
+          python3 - <<'PY'
+          import csv
+          from collections import Counter
+          rows = list(csv.DictReader(open("inspection/report/file-inventory.csv", encoding="utf-8")))
+          counts = Counter((r["archive"], r["extension"] or "[no extension]") for r in rows)
+          with open("inspection/report/asset-type-summary.txt", "w", encoding="utf-8") as f:
+              for (archive, ext), count in sorted(counts.items()):
+                  f.write(f"{archive}: {ext}: {count} file(s)\n")
+          PY
+          cat inspection/report/cross-archive-comparison.txt
+          cat inspection/report/asset-type-summary.txt
+
+      - name: Upload extracted sources and inspection reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-clothes-inspection
+          path: inspection/
+          if-no-files-found: error
+          retention-days: 14
