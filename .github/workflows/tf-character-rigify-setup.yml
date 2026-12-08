@@ -112,6 +112,83 @@ jobs:
           }
           with open("rigify-review/output/rigify-report.json","w") as f:
               json.dump(report,f,indent=2)
+          # Create temporary renderable bone guides for front/side review.
+          from mathutils import Vector
+          guide_mat=bpy.data.materials.new("REVIEW_RIG_GUIDE")
+          guide_mat.diffuse_color=(0.95,0.18,0.035,1.0)
+          guide_mat.use_nodes=True
+          guide_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(0.95,0.18,0.035,1.0)
+          guide_mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value=0.55
+          guide_collection=bpy.data.collections.new("TEMP_REVIEW_BONE_GUIDES")
+          bpy.context.scene.collection.children.link(guide_collection)
+          for bone in meta.data.bones:
+              a=meta.matrix_world @ bone.head_local
+              b=meta.matrix_world @ bone.tail_local
+              curve=bpy.data.curves.new("guide_"+bone.name,"CURVE")
+              curve.dimensions="3D"
+              curve.bevel_depth=max(height*0.0025,0.002)
+              curve.bevel_resolution=2
+              spline=curve.splines.new("POLY")
+              spline.points.add(1)
+              spline.points[0].co=(*a,1)
+              spline.points[1].co=(*b,1)
+              obj=bpy.data.objects.new("guide_"+bone.name,curve)
+              guide_collection.objects.link(obj)
+              obj.data.materials.append(guide_mat)
+          # Small spheres make joint locations readable.
+          joint_mesh=bpy.data.meshes.new("review_joint_mesh")
+          for bone in meta.data.bones:
+              for p in (meta.matrix_world @ bone.head_local, meta.matrix_world @ bone.tail_local):
+                  bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=max(height*0.004,0.003), location=p)
+                  joint=bpy.context.object
+                  joint.name="review_joint"
+                  for coll in list(joint.users_collection): coll.objects.unlink(joint)
+                  guide_collection.objects.link(joint)
+                  joint.data.materials.append(guide_mat)
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900
+          scene.render.resolution_y=1400
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          scene.world.color=(0.12,0.12,0.12)
+          # Camera and soft lights for two orthographic inspection angles.
+          bpy.ops.object.camera_add()
+          cam=bpy.context.object
+          cam.name="TEMP_REVIEW_CAMERA"
+          scene.camera=cam
+          cam.data.type="ORTHO"
+          cam.data.ortho_scale=height*1.18
+          def point_camera(obj,target):
+              obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+          bpy.ops.object.light_add(type="AREA", location=(center.x+height*0.55,center.y-height*0.65,hi.z+height*0.35))
+          key=bpy.context.object
+          key.data.energy=1800
+          key.data.shape="DISK"
+          key.data.size=height*0.8
+          point_camera(key,center)
+          bpy.ops.object.light_add(type="AREA", location=(center.x-height*0.5,center.y+height*0.4,hi.z*0.7))
+          fill=bpy.context.object
+          fill.data.energy=900
+          fill.data.size=height*0.7
+          point_camera(fill,center)
+          # Front view: looking from negative Y toward the character.
+          cam.location=(center.x,center.y-height*3.0,center.z)
+          point_camera(cam,center)
+          scene.render.filepath=os.path.abspath("rigify-review/output/TF_Char_Rigify_Front.png")
+          bpy.ops.render.render(write_still=True)
+          # Side view: looking from positive X.
+          cam.location=(center.x+height*3.0,center.y,center.z)
+          point_camera(cam,center)
+          scene.render.filepath=os.path.abspath("rigify-review/output/TF_Char_Rigify_Side.png")
+          bpy.ops.render.render(write_still=True)
+          # Remove temporary render-only guides/camera/lights from the saved review blend.
+          for ob in list(guide_collection.objects):
+              bpy.data.objects.remove(ob,do_unlink=True)
+          bpy.data.collections.remove(guide_collection)
+          for ob in (cam,key,fill):
+              if ob and ob.name in bpy.data.objects: bpy.data.objects.remove(ob,do_unlink=True)
           print("RIGIFY_SETUP_REPORT:",json.dumps(report))
           PY
           blender -b -t 2 --python-exit-code 1 --python rigify-review/build_metarig.py
