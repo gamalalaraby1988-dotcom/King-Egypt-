@@ -12,8 +12,15 @@ func _capture() -> void:
 		quit(1)
 		return
 
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1280, 720)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+
 	var world := Node3D.new()
-	root.add_child(world)
+	viewport.add_child(world)
+
 	var environment_node := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -46,28 +53,26 @@ func _capture() -> void:
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 58.0
-	world.add_child(camera)
 	camera.position = Vector3(0.0, 62.0, 0.0)
 	camera.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	camera.current = true
+	world.add_child(camera)
 
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	print("ROAD_SCENE_PREVIEW road_children=%d camera_current=%s" % [road.get_child_count(), camera.is_current()])
-	DirAccess.make_dir_recursive_absolute("artifacts")
-	var viewport_image := get_root().get_texture().get_image()
+	var viewport_image := viewport.get_texture().get_image()
 	if viewport_image == null or viewport_image.is_empty():
-		push_error("ROAD_SCENE_PREVIEW failed: empty viewport")
+		push_error("ROAD_SCENE_PREVIEW failed: empty subviewport")
 		quit(1)
 		return
+	DirAccess.make_dir_recursive_absolute("artifacts")
 	var err := viewport_image.save_png(OUTPUT)
 	if err != OK:
 		push_error("ROAD_SCENE_PREVIEW failed: PNG save error %s" % err)
 		quit(1)
 		return
+	print("ROAD_SCENE_PREVIEW road_children=%d camera_current=%s image=%s" % [road.get_child_count(), camera.is_current(), viewport_image.get_size()])
 	print("ROAD_SCENE_PREVIEW status=passed source=scenes/roads/modern_four_lane_road.tscn")
 	quit(0)
-
-# Trigger dedicated preview workflow after its workflow definition is present.
