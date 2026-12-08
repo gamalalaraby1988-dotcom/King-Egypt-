@@ -1,0 +1,81 @@
+name: Read Only Horus Asphalt Material Audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/horus-asphalt-material-audit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout development branch with original LFS asset
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Inspect original GLB materials without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, struct, pathlib, hashlib
+          p = pathlib.Path("assets/models/horus_gas_station/GLBGasStation.glb")
+          if not p.is_file():
+              raise SystemExit(f"Original station GLB not found: {p}")
+          data = p.read_bytes()
+          magic, version, declared = struct.unpack_from("<4sII", data, 0)
+          if magic != b"glTF" or version != 2 or declared != len(data):
+              raise SystemExit("Invalid GLB header or length")
+          offset = 12
+          doc = None
+          while offset < len(data):
+              n, kind = struct.unpack_from("<II", data, offset)
+              chunk = data[offset+8:offset+8+n]
+              if kind == 0x4E4F534A:
+                  doc = json.loads(chunk.decode("utf-8").rstrip(" \\0"))
+                  break
+              offset += 8+n
+          if doc is None:
+              raise SystemExit("GLB JSON chunk missing")
+          report = []
+          report += ["HORUS ORIGINAL GLB — READ ONLY MATERIAL AUDIT", ""]
+          report += [f"File: {p}", f"Bytes: {len(data)}", f"SHA256: {hashlib.sha256(data).hexdigest()}", ""]
+          report += [f"Meshes: {len(doc.get('meshes', []))}", f"Nodes: {len(doc.get('nodes', []))}", f"Materials: {len(doc.get('materials', []))}", f"Images: {len(doc.get('images', []))}", ""]
+          report += ["## Images / texture sources"]
+          for i, im in enumerate(doc.get("images", [])):
+              report.append(f"- image[{i}]: name={im.get('name')} uri={im.get('uri')} mimeType={im.get('mimeType')} bufferView={im.get('bufferView')}")
+          report += ["", "## Materials"]
+          for i, m in enumerate(doc.get("materials", [])):
+              q = m.get("pbrMetallicRoughness", {})
+              report.append(f"- material[{i}] name={m.get('name')!r} alphaMode={m.get('alphaMode')} doubleSided={m.get('doubleSided')}")
+              report.append(f"  baseColorFactor={q.get('baseColorFactor')} metallicFactor={q.get('metallicFactor')} roughnessFactor={q.get('roughnessFactor')}")
+              report.append(f"  baseColorTexture={q.get('baseColorTexture')} normalTexture={m.get('normalTexture')} occlusionTexture={m.get('occlusionTexture')} emissiveTexture={m.get('emissiveTexture')} emissiveFactor={m.get('emissiveFactor')}")
+          report += ["", "## Mesh primitive material assignments"]
+          for mi, mesh in enumerate(doc.get("meshes", [])):
+              report.append(f"- mesh[{mi}] name={mesh.get('name')!r}")
+              for pi, prim in enumerate(mesh.get("primitives", [])):
+                  attrs=prim.get("attributes", {})
+                  report.append(f"  primitive[{pi}] material={prim.get('material')} mode={prim.get('mode',4)} attributes={','.join(attrs.keys())} indices={prim.get('indices')}")
+          report += ["", "## Scene nodes"]
+          for ni, node in enumerate(doc.get("nodes", [])):
+              if "mesh" in node or node.get("name"):
+                  report.append(f"- node[{ni}] name={node.get('name')!r} mesh={node.get('mesh')} translation={node.get('translation')} scale={node.get('scale')}")
+          pathlib.Path("horus-asphalt-material-audit.txt").write_text("\\n".join(report)+"\\n", encoding="utf-8")
+          print("\\n".join(report))
+          PY
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-asphalt-material-audit
+          path: horus-asphalt-material-audit.txt
+          if-no-files-found: error
+          retention-days: 14
