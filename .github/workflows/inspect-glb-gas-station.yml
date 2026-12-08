@@ -26,7 +26,7 @@ jobs:
       - name: Install Blender and render dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender xvfb libgl1-mesa-dri
+          sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy
 
       - name: Verify the real GLB file and inspect its container
         shell: bash
