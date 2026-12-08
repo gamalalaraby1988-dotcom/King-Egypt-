@@ -47,12 +47,14 @@ func _capture() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 58.0
 	world.add_child(camera)
-	camera.global_position = Vector3(27.0, 48.0, 43.0)
-	camera.look_at(Vector3.ZERO, Vector3.UP)
-	camera.current = true
+	camera.global_position = Vector3(0.0, 62.0, 1.0)
+	camera.look_at(Vector3.ZERO, Vector3.FORWARD)
+	camera.make_current()
 
 	await process_frame
 	await process_frame
+	await RenderingServer.frame_post_draw
+	print("ROAD_SCENE_PREVIEW road_children=%d camera_current=%s" % [road.get_child_count(), camera.is_current()])
 	DirAccess.make_dir_recursive_absolute("artifacts")
 	var viewport_image := get_root().get_texture().get_image()
 	if viewport_image == null or viewport_image.is_empty():
