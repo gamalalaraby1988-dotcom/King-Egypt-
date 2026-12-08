@@ -25,12 +25,12 @@ func _capture() -> void:
 	for layer in city.find_children("*", "CanvasLayer", true, false):
 		(layer as CanvasLayer).visible = false
 
-	var target := station.global_position + Vector3(0.0, 3.5, 0.0)
+	var target := station.global_position + Vector3(0.0, 2.5, 0.0)
 	var camera := Camera3D.new()
 	camera.name = "HorusInCityCaptureCamera"
-	camera.fov = 48.0
+	camera.fov = 38.0
 	city.add_child(camera)
-	camera.global_position = station.global_position + Vector3(-22.0, 13.0, 25.0)
+	camera.global_position = station.global_position + Vector3(18.0, 9.0, -22.0)
 	camera.look_at(target, Vector3.UP)
 	camera.make_current()
 	for _i in range(16):
@@ -41,7 +41,8 @@ func _capture() -> void:
 		quit(1)
 		return
 
-	camera.global_position = station.global_position + Vector3(0.0, 34.0, 0.01)
+	camera.fov = 28.0
+	camera.global_position = station.global_position + Vector3(0.0, 23.0, 0.01)
 	camera.look_at(station.global_position, Vector3.FORWARD)
 	for _i in range(12):
 		await process_frame
