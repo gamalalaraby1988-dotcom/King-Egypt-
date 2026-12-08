@@ -1,0 +1,116 @@
+name: TF Character Rigify Human Meta-Rig Setup
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-rigify-setup.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rigify-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Install and verify official Rigify extension
+        run: |
+          set -euo pipefail
+          blender --command extension install --sync --enable blender_org:rigify
+          blender -b --python-expr "import bpy; import rigify; print('RIGIFY_READY', rigify.__file__)"
+      - name: Build fitted Human Meta-Rig review file
+        run: |
+          set -euo pipefail
+          mkdir -p rigify-review/output
+          cat > rigify-review/build_metarig.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          if not meshes:
+              raise RuntimeError("No character mesh objects found")
+          # Preserve the imported source untouched; hide it only in this review scene.
+          points=[]
+          for ob in meshes:
+              for corner in ob.bound_box:
+                  points.append(ob.matrix_world @ Vector(corner))
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center=(lo+hi)*0.5
+          height=hi.z-lo.z
+          if height<=0:
+              raise RuntimeError("Invalid character height")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          if not meta or meta.type!="ARMATURE":
+              raise RuntimeError("Rigify Human Meta-Rig operator did not create an armature")
+          meta.name="TF_CHAR_RIGIFY_HUMAN_METARIG"
+          # Uniformly fit the stock human metarig to the character height and center.
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=meta.data.edit_bones
+          rig_pts=[Vector(v) for b in bones for v in (b.head,b.tail)]
+          rig_lo=min(v.z for v in rig_pts); rig_hi=max(v.z for v in rig_pts)
+          rig_height=rig_hi-rig_lo
+          if rig_height<=0:
+              raise RuntimeError("Rigify metarig has invalid dimensions")
+          scale=height/rig_height
+          for b in bones:
+              b.head=(b.head-Vector((0,0,rig_lo)))*scale
+              b.tail=(b.tail-Vector((0,0,rig_lo)))*scale
+              b.head.x += center.x
+              b.tail.x += center.x
+              b.head.y += center.y
+              b.tail.y += center.y
+              b.head.z += lo.z
+              b.tail.z += lo.z
+          bpy.ops.object.mode_set(mode="OBJECT")
+          # Keep imported character objects and metarig separate; no weights or mesh edits.
+          for ob in meshes:
+              ob.hide_render=True
+              ob.hide_set(True)
+          for ob in bpy.context.scene.objects:
+              if ob.type=="MESH" and ob.name.casefold()=="cube":
+                  ob.hide_render=True
+                  ob.hide_set(True)
+          bpy.context.view_layer.objects.active=meta
+          meta.select_set(True)
+          out=os.path.abspath("rigify-review/output/TF_char_Rigify_Human_MetaRig.blend")
+          bpy.ops.wm.save_as_mainfile(filepath=out)
+          report={
+            "source":"assets/TF_char_main.fbx",
+            "source_modified":False,
+            "source_meshes_kept_separate":True,
+            "mesh_joining":False,
+            "rigify_extension_loaded":True,
+            "rig_type":"Rigify Human Meta-Rig",
+            "metarig_name":meta.name,
+            "character_bounds":{"min":list(lo),"max":list(hi),"height":height},
+            "metarig_uniform_scale":scale,
+            "metarig_position_fit":"height and overall center only",
+            "skin_weights_created":False,
+            "control_rig_generated":False,
+            "status":"RIGIFY_METARIG_CREATED_PROPORTION_FIT_AND_VISUAL_REVIEW_REQUIRED"
+          }
+          with open("rigify-review/output/rigify-report.json","w") as f:
+              json.dump(report,f,indent=2)
+          print("RIGIFY_SETUP_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python rigify-review/build_metarig.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-rigify-human-metarig-review
+          path: rigify-review/output/
+          if-no-files-found: error
+          retention-days: 14
