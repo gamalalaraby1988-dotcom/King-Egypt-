@@ -10,6 +10,8 @@ const SAND := Color(0.62, 0.48, 0.31)
 const TEAL := Color(0.10, 0.42, 0.43)
 const DARK := Color(0.12, 0.16, 0.17)
 
+static var _stone_bench_packed_scene: PackedScene = null
+
 func _ready() -> void:
 	name = "ApprovedCityLayout"
 	_build_districts()
@@ -56,13 +58,25 @@ func _box(parent: Node3D, label: String, size: Vector3, at: Vector3, color: Colo
 	return node
 
 func _add_stone_bench(parent: Node3D, label: String, at: Vector3, yaw: float = 0.0) -> void:
-	var bench_scene := load("res://assets/models/stone-bench.glb") as PackedScene
-	if bench_scene == null:
-		push_warning("تعذر تحميل المقعد الحجري: stone-bench.glb")
-		return
-	var bench := bench_scene.instantiate() as Node3D
+	if _stone_bench_packed_scene == null:
+		var gltf_document := GLTFDocument.new()
+		var gltf_state := GLTFState.new()
+		var import_error := gltf_document.append_from_file("res://assets/models/stone-bench.glb", gltf_state)
+		if import_error != OK:
+			push_warning("تعذر قراءة ملف المقعد الحجري GLB: " + str(import_error))
+			return
+		var source_root := gltf_document.generate_scene(gltf_state) as Node3D
+		if source_root == null:
+			push_warning("ملف المقعد الحجري لا ينتج Node3D صالحاً.")
+			return
+		_stone_bench_packed_scene = PackedScene.new()
+		if _stone_bench_packed_scene.pack(source_root) != OK:
+			_stone_bench_packed_scene = null
+			push_warning("تعذر تجهيز مشهد المقعد الحجري للاستخدام المتكرر.")
+			return
+	var bench := _stone_bench_packed_scene.instantiate() as Node3D
 	if bench == null:
-		push_warning("ملف المقعد الحجري لا ينتج Node3D صالحاً.")
+		push_warning("تعذر إنشاء نسخة من المقعد الحجري.")
 		return
 	bench.name = label
 	bench.position = at
