@@ -110,22 +110,34 @@ jobs:
           dims=hi-lo
           span=max(float(dims.length),0.1)
           scene=bpy.context.scene
-          scene.render.engine="BLENDER_WORKBENCH"
-          scene.display.shading.light="STUDIO"
-          scene.display.shading.studio_light="paint.sl"
-          scene.display.shading.color_type="MATERIAL"
-          scene.display.shading.show_shadows=True
-          scene.display.shading.show_cavity=True
-          scene.display.shading.cavity_type="BOTH"
-          scene.display.shading.show_specular_highlight=True
+          # Use a physically lit engine so glTF base-color textures and PBR materials
+          # are visible in the preview instead of Workbench's flat gray appearance.
+          scene.render.engine="BLENDER_EEVEE_NEXT" if bpy.app.version >= (4,2,0) else "BLENDER_EEVEE"
           scene.render.resolution_x=1400
           scene.render.resolution_y=1050
           scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
           scene.render.image_settings.color_mode="RGBA"
+          scene.render.film_transparent=False
+          scene.view_settings.view_transform="AgX" if "AgX" in [x.name for x in bpy.types.ColorManagedViewSettings.bl_rna.properties["view_transform"].enum_items] else "Standard"
           world=bpy.data.worlds.new("InspectionWorld")
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.22,0.25,0.30,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.45
           scene.world=world
-          world.color=(0.055,0.065,0.08)
+          # Large soft lights reveal the imported textures without changing the GLB.
+          def add_area(name, location, energy, size):
+              data=bpy.data.lights.new(name,"AREA")
+              data.energy=energy
+              data.shape="DISK"
+              data.size=size
+              obj=bpy.data.objects.new(name,data)
+              scene.collection.objects.link(obj)
+              obj.location=Vector(location)
+              obj.rotation_euler=(center-obj.location).to_track_quat("-Z","Y").to_euler()
+          add_area("KeyLight", center+Vector((span*1.4,-span*1.8,span*2.0)), span*span*5.0, span*0.9)
+          add_area("FillLight", center+Vector((-span*1.6,-span*0.5,span*1.0)), span*span*2.5, span*0.8)
+          add_area("RimLight", center+Vector((span*0.4,span*1.8,span*1.5)), span*span*3.0, span*0.7)
           cam_data=bpy.data.cameras.new("InspectionCamera")
           cam=bpy.data.objects.new("InspectionCamera",cam_data)
           scene.collection.objects.link(cam)
