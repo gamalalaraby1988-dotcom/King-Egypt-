@@ -87,5 +87,5 @@ jobs:
           set -euo pipefail
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
           "$GODOT" --headless --path . --script res://tests/horus_gas_station_import_test.gd 2>&1 | tee /tmp/horus-contract.log
-          grep -q 'HORUS_GAS_STATION_TEST status=passed' /tmp/horus-contract.log
+          grep -q 'HORUS_ORIGINAL_GAS_STATION_TEST status=passed' /tmp/horus-contract.log
 
