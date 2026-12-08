@@ -237,6 +237,24 @@ jobs:
             scene.render.filepath=os.path.abspath("rig-prototype/output/poses/01_"+label+".png")
             bpy.ops.render.render(write_still=True)
             poses.append({"bone":bn,"axis":"XYZ"[axis],"degrees":angle,"preview":label})
+          # Combined shoulder raise + elbow flex. Use the visually selected
+          # mirrored Z directions so both arms are tested in a natural bent pose.
+          for side,sgn in (("L",-1),("R",1)):
+            for bend in (25,50,75):
+              for pb in arm.pose.bones:
+                pb.rotation_mode="XYZ"; pb.rotation_euler=(0,0,0)
+              shoulder=arm.pose.bones["upper_arm."+side]
+              elbow=arm.pose.bones["forearm."+side]
+              shoulder.rotation_euler[2]=math.radians(55*sgn)
+              elbow.rotation_euler[2]=math.radians(bend*sgn)
+              bpy.context.view_layer.update()
+              label="combined_"+side.lower()+"_raise55_elbow"+str(bend)
+              scene.render.filepath=os.path.abspath("rig-prototype/output/poses/02_"+label+".png")
+              bpy.ops.render.render(write_still=True)
+              poses.append({"bone":"upper_arm."+side+"+forearm."+side,
+                            "shoulder_axis":"Z","shoulder_degrees":55*sgn,
+                            "elbow_axis":"Z","elbow_degrees":bend*sgn,
+                            "preview":label,"combined":True})
           report={"source":"assets/TF_char_main.fbx","source_modified":False,
                   "source_meshes_kept_separate":True,"mesh_joining":False,
                   "anatomical_landmarks":{"shoulder_x":shoulder_x,"shoulder_z":shoulder_z,
