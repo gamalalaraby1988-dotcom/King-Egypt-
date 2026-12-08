@@ -1,4 +1,4 @@
-name: Inspect Horus Man Character
+name: Inspect Horus Man Character # refreshed preview
 on:
   push:
     branches: [feature/expanded-city-master-plan]
