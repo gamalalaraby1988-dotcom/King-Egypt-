@@ -6,6 +6,24 @@ func _initialize() -> void:
 	call_deferred("_build_preview")
 
 func _build_preview() -> void:
+	var color_path := OS.get_environment("ASPHALT_COLOR_PATH")
+	var normal_path := OS.get_environment("ASPHALT_NORMAL_PATH")
+	var roughness_path := OS.get_environment("ASPHALT_ROUGHNESS_PATH")
+	if color_path.is_empty() or normal_path.is_empty() or roughness_path.is_empty():
+		push_error("MODERN_FOUR_LANE_ROAD_PREVIEW failed: Asphalt032 texture paths are missing")
+		quit(1)
+		return
+
+	var asphalt := StandardMaterial3D.new()
+	asphalt.albedo_color = Color("#A0A4A6")
+	asphalt.albedo_texture = _load_texture(color_path)
+	asphalt.normal_enabled = true
+	asphalt.normal_texture = _load_texture(normal_path)
+	asphalt.normal_scale = 0.16
+	asphalt.roughness = 0.96
+	asphalt.roughness_texture = _load_texture(roughness_path)
+	asphalt.uv1_scale = Vector3(7.0, 32.0, 1.0)
+
 	var world := Node3D.new()
 	world.name = "ModernFourLaneRoadTest"
 	root.add_child(world)
@@ -25,27 +43,21 @@ func _build_preview() -> void:
 	sun.light_energy = 1.15
 	world.add_child(sun)
 
-	var asphalt := _material(Color("#383B3D"), 0.97)
 	var sidewalk := _material(Color("#C8B99F"), 0.92)
 	var curb := _material(Color("#E1D5C1"), 0.88)
 	var marking := _material(Color("#F4F1E9"), 0.86)
 	var median_mat := _material(Color("#B6A58A"), 0.9)
 	var dark_median := _material(Color("#59635B"), 0.95)
-
 	var ground := _material(Color("#A9A397"), 1.0)
 	_box(world, "PreviewGround", Vector3(120.0, 0.16, 112.0), Vector3(0.0, -0.25, 0.0), ground)
-
 	_box(world, "AsphaltFourLaneCarriageway", Vector3(15.2, 0.18, 76.0), Vector3(0, 0.0, 0), asphalt)
 	_box(world, "LeftSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(-9.1, 0.02, 0), sidewalk)
 	_box(world, "RightSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(9.1, 0.02, 0), sidewalk)
 	_box(world, "LeftCurb", Vector3(0.22, 0.32, 76.0), Vector3(-7.6, 0.08, 0), curb)
 	_box(world, "RightCurb", Vector3(0.22, 0.32, 76.0), Vector3(7.6, 0.08, 0), curb)
-
-	# Raised, restrained central divider separates the two traffic directions.
 	_box(world, "CentralMedian", Vector3(1.15, 0.32, 76.0), Vector3(0, 0.18, 0), median_mat)
 	_box(world, "MedianInset", Vector3(0.72, 0.035, 70.0), Vector3(0, 0.36, 0), dark_median)
 
-	# Four 3.5 m lanes: two in each direction, with broken white lane separators.
 	for lane_x in [-4.1, 4.1]:
 		for dash_index in range(15):
 			var z := -34.0 + float(dash_index) * 4.8
@@ -53,13 +65,11 @@ func _build_preview() -> void:
 	for edge_x in [-7.25, 7.25]:
 		_box(world, "SolidRoadEdgeLine", Vector3(0.14, 0.025, 76.0), Vector3(edge_x, 0.105, 0), marking)
 
-	# Two restrained zebra crossings demonstrate intersection-ready markings.
 	for crossing_z in [-20.0, 20.0]:
 		for stripe_index in range(12):
 			var x := -6.65 + float(stripe_index) * 1.2
 			_box(world, "PedestrianCrossingStripe", Vector3(0.72, 0.028, 3.0), Vector3(x, 0.11, crossing_z), marking)
 
-	# Minimal modern sidewalk joints; no decorative clutter.
 	for side in [-1.0, 1.0]:
 		for joint_index in range(19):
 			var z := -36.0 + float(joint_index) * 4.0
@@ -87,8 +97,17 @@ func _build_preview() -> void:
 		push_error("MODERN_FOUR_LANE_ROAD_PREVIEW failed: save_png error %s" % save_error)
 		quit(1)
 		return
-	print("MODERN_FOUR_LANE_ROAD_PREVIEW status=passed lanes=4 asphalt=#383B3D sidewalks=sandstone")
+	print("MODERN_FOUR_LANE_ROAD_PREVIEW status=passed lanes=4 asphalt=Asphalt032 maps=Color+NormalGL+Roughness")
 	quit(0)
+
+func _load_texture(path: String) -> Texture2D:
+	var image := Image.new()
+	var error := image.load(path)
+	if error != OK:
+		push_error("Could not load asphalt texture: %s" % path)
+		quit(1)
+		return null
+	return ImageTexture.create_from_image(image)
 
 func _material(color: Color, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
