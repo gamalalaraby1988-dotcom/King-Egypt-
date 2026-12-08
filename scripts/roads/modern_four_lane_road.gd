@@ -1,8 +1,8 @@
 extends Node3D
 
-const ASPHALT_COLOR: Texture2D = preload("res://assets/textures/road_asphalt032/Asphalt032_Color.jpg")
-const ASPHALT_NORMAL: Texture2D = preload("res://assets/textures/road_asphalt032/Asphalt032_NormalGL.jpg")
-const ASPHALT_ROUGHNESS: Texture2D = preload("res://assets/textures/road_asphalt032/Asphalt032_Roughness.jpg")
+const ASPHALT_COLOR_PATH := "res://assets/textures/road_asphalt032/Asphalt032_Color.jpg"
+const ASPHALT_NORMAL_PATH := "res://assets/textures/road_asphalt032/Asphalt032_NormalGL.jpg"
+const ASPHALT_ROUGHNESS_PATH := "res://assets/textures/road_asphalt032/Asphalt032_Roughness.jpg"
 
 func _ready() -> void:
 	_build_road()
@@ -10,12 +10,12 @@ func _ready() -> void:
 func _build_road() -> void:
 	var asphalt := StandardMaterial3D.new()
 	asphalt.albedo_color = Color("#A0A4A6")
-	asphalt.albedo_texture = ASPHALT_COLOR
+	asphalt.albedo_texture = _load_jpg_texture(ASPHALT_COLOR_PATH)
 	asphalt.normal_enabled = true
-	asphalt.normal_texture = ASPHALT_NORMAL
+	asphalt.normal_texture = _load_jpg_texture(ASPHALT_NORMAL_PATH)
 	asphalt.normal_scale = 0.16
 	asphalt.roughness = 0.96
-	asphalt.roughness_texture = ASPHALT_ROUGHNESS
+	asphalt.roughness_texture = _load_jpg_texture(ASPHALT_ROUGHNESS_PATH)
 	asphalt.uv1_scale = Vector3(7.0, 32.0, 1.0)
 
 	var sidewalk := _material(Color("#C8B99F"), 0.92)
@@ -44,6 +44,13 @@ func _build_road() -> void:
 		for stripe_index in range(12):
 			var x := -7.7 + float(stripe_index) * 1.4
 			_add_box("PedestrianCrossingStripe", Vector3(0.72, 0.028, 3.0), Vector3(x, 0.11, crossing_z), white)
+
+func _load_jpg_texture(path: String) -> Texture2D:
+	var image := Image.load_from_file(path)
+	if image == null or image.is_empty():
+		push_error("Road texture could not be loaded: %s" % path)
+		return null
+	return ImageTexture.create_from_image(image)
 
 func _material(color: Color, roughness_value: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
