@@ -80,13 +80,17 @@ jobs:
               b.head.z += lo.z
               b.tail.z += lo.z
           bpy.ops.object.mode_set(mode="OBJECT")
+          # Keep the character meshes visible for anatomical review.
+          # Display the metarig as a wire overlay in front of the mesh.
           for ob in meshes:
-              ob.hide_render=True
-              ob.hide_set(True)
+              ob.hide_render=False
+              ob.hide_set(False)
           for ob in bpy.context.scene.objects:
               if ob.type=="MESH" and ob.name.casefold()=="cube":
                   ob.hide_render=True
                   ob.hide_set(True)
+          meta.show_in_front=True
+          meta.data.display_type="WIRE"
           bpy.context.view_layer.objects.active=meta
           meta.select_set(True)
           out=os.path.abspath("rigify-review/output/TF_char_Rigify_Human_MetaRig.blend")
