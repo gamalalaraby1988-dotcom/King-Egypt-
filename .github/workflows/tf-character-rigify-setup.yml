@@ -21,7 +21,7 @@ jobs:
       - name: Install and verify official Rigify extension
         run: |
           set -euo pipefail
-          blender --command extension install --sync --enable blender_org:rigify
+          blender --online-mode --command extension install --sync --enable blender_org:rigify
           blender -b --python-expr "import bpy; import rigify; print('RIGIFY_READY', rigify.__file__)"
       - name: Build fitted Human Meta-Rig review file
         run: |
