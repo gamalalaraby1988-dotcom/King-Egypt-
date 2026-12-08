@@ -1,0 +1,87 @@
+name: Inspect Horus Man Character
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/inspect-horus-man.yml"
+      - "assets/Horus Man.glb"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Set up Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect and render source GLB without modifying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-inspection
+          cat > horus-man-inspection/inspect.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src = os.path.abspath("assets/Horus Man.glb")
+          if not os.path.isfile(src):
+              raise RuntimeError("HORUS_MAN_GLB_NOT_FOUND")
+          bpy.ops.import_scene.gltf(filepath=src)
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          armatures = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+          if not meshes:
+              raise RuntimeError("NO_MESHES_FOUND_IN_HORUS_MAN")
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = [min(p[i] for p in points) for i in range(3)]
+          hi = [max(p[i] for p in points) for i in range(3)]
+          scene = bpy.context.scene
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 900
+          scene.render.resolution_y = 900
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          scene.view_settings.view_transform = "Standard"
+          world = bpy.data.worlds.new("HorusManWorld") if scene.world is None else scene.world
+          scene.world = world
+          world.use_nodes = True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.035,0.04,0.055,1)
+          center = Vector(((lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2))
+          extent = max(hi[i]-lo[i] for i in range(3))
+          camd = bpy.data.cameras.new("HorusManCamera")
+          cam = bpy.data.objects.new("HorusManCamera",camd)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          camd.type = "ORTHO"
+          cam.location = center + Vector((extent*.12,-extent*3.2,extent*.1))
+          cam.rotation_euler = (center-cam.location).to_track_quat("-Z","Y").to_euler()
+          camd.ortho_scale = extent*1.35
+          for name, off, power in [("Key",(extent,-extent,extent*1.2),1100),("Fill",(-extent,-extent*.5,extent*.4),650),("Rim",(0,extent,extent),700)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=extent*.8
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob)
+              ob.location=center+Vector(off); ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.filepath=os.path.abspath("horus-man-inspection/horus-man-preview.png")
+          bpy.ops.render.render(write_still=True)
+          report={"source":"assets/Horus Man.glb","blender":bpy.app.version_string,
+                  "mesh_count":len(meshes),"armature_count":len(armatures),
+                  "dimensions":[round(hi[i]-lo[i],5) for i in range(3)],
+                  "meshes":[{"name":o.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),
+                             "materials":[s.material.name for s in o.material_slots if s.material],
+                             "armature_modifiers":[m.object.name for m in o.modifiers if m.type=="ARMATURE" and m.object]}
+                            for o in meshes],
+                  "armatures":[{"name":a.name,"bones":len(a.data.bones)} for a in armatures]}
+          with open("horus-man-inspection/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_MAN_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-inspection/inspect.py
+      - name: Upload inspection report and preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-inspection
+          path: horus-man-inspection/
+          if-no-files-found: error
+          retention-days: 14
