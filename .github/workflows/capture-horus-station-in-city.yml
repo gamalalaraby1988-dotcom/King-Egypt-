@@ -59,6 +59,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: horus-gas-station-inside-city-screenshot
-          path: artifacts/horus_gas_station_inside_city.png
+          path: artifacts/*.png
           if-no-files-found: error
           retention-days: 14
