@@ -1,0 +1,32 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_run_test")
+
+func _run_test() -> void:
+	var layout_script := load("res://scripts/approved_city_layout.gd") as Script
+	if layout_script == null:
+		push_error("Could not load approved city layout script.")
+		quit(1)
+		return
+	var holder := Node3D.new()
+	holder.set_script(layout_script)
+	for index in range(7):
+		holder.call("_add_stone_bench", holder, "StoneBenchTest_%02d" % index, Vector3(float(index) * 4.0, 0.0, 0.0))
+	await process_frame
+	var valid := 0
+	for index in range(7):
+		var bench := holder.get_node_or_null("StoneBenchTest_%02d" % index) as Node3D
+		if bench == null:
+			continue
+		var model := bench.find_child("objBench", true, false)
+		var unwanted_cube := bench.find_child("Cube", true, false)
+		var collision := bench.get_node_or_null("StoneBenchCollision/CollisionShape3D")
+		if model != null and unwanted_cube == null and collision is CollisionShape3D:
+			valid += 1
+	if valid != 7:
+		push_error("Stone bench integration failed: %d/7 models passed." % valid)
+		quit(1)
+		return
+	print("STONE_BENCH_INTEGRATION_RESULT models=7 cube_removed=true collision=present status=passed")
+	quit(0)
