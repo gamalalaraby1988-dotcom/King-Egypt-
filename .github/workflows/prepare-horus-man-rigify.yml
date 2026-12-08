@@ -4,6 +4,7 @@ on:
     branches: [feature/expanded-city-master-plan]
     paths:
       - ".github/workflows/prepare-horus-man-rigify.yml"
+      - ".github/actions/setup-blender/action.yml"
       - "assets/Horus Man.glb"
   workflow_dispatch:
 permissions:
