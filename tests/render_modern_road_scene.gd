@@ -49,6 +49,11 @@ func _capture() -> void:
 
 	var road := packed.instantiate()
 	world.add_child(road)
+	await process_frame
+	if road.get_child_count() < 20:
+		push_error("ROAD_SCENE_PREVIEW failed: road geometry did not build; children=%d" % road.get_child_count())
+		quit(1)
+		return
 
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
