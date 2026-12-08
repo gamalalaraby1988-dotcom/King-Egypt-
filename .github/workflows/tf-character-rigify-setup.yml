@@ -30,6 +30,12 @@ jobs:
           cat > rigify-review/build_metarig.py <<'PY'
           import bpy, os, json
           from mathutils import Vector
+          # Add-on activation must happen in this same Blender process.
+          bpy.ops.preferences.addon_enable(module="rigify")
+          import rigify
+          print("RIGIFY_READY_IN_BUILD_PROCESS", rigify.__file__)
+          if not hasattr(bpy.ops.object, "armature_human_metarig_add"):
+              raise RuntimeError("Rigify Human Meta-Rig operator is not registered")
           src=os.path.abspath("assets/TF_char_main.fbx")
           if hasattr(bpy.ops.import_scene,"fbx"):
               bpy.ops.import_scene.fbx(filepath=src)
