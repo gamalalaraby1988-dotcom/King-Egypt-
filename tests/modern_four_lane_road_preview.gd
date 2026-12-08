@@ -78,7 +78,7 @@ func _build_preview() -> void:
 	var camera := Camera3D.new()
 	camera.name = "RoadPreviewCamera"
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 82.0
+	camera.size = 58.0
 	world.add_child(camera)
 	camera.global_position = Vector3(27.0, 48.0, 43.0)
 	camera.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
