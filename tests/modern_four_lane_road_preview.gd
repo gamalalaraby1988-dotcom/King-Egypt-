@@ -32,6 +32,9 @@ func _build_preview() -> void:
 	var median_mat := _material(Color("#B6A58A"), 0.9)
 	var dark_median := _material(Color("#59635B"), 0.95)
 
+	var ground := _material(Color("#A9A397"), 1.0)
+	_box(world, "PreviewGround", Vector3(120.0, 0.16, 112.0), Vector3(0.0, -0.25, 0.0), ground)
+
 	_box(world, "AsphaltFourLaneCarriageway", Vector3(15.2, 0.18, 76.0), Vector3(0, 0.0, 0), asphalt)
 	_box(world, "LeftSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(-9.1, 0.02, 0), sidewalk)
 	_box(world, "RightSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(9.1, 0.02, 0), sidewalk)
@@ -64,11 +67,12 @@ func _build_preview() -> void:
 
 	var camera := Camera3D.new()
 	camera.name = "RoadPreviewCamera"
-	camera.position = Vector3(24.0, 22.0, 30.0)
-	camera.fov = 48.0
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 105.0
+	world.add_child(camera)
+	camera.global_position = Vector3(34.0, 58.0, 62.0)
 	camera.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
 	camera.current = true
-	world.add_child(camera)
 
 	await process_frame
 	await process_frame
