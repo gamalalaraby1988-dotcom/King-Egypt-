@@ -54,7 +54,7 @@ func _capture() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 58.0
 	camera.position = Vector3(0.0, 62.0, 0.0)
-	camera.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	camera.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	camera.current = true
 	world.add_child(camera)
 
