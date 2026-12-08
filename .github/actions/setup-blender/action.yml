@@ -15,6 +15,7 @@ runs:
       with:
         path: ${{ runner.temp }}/blender-cache
         key: blender-4.2.23-linux-x64-${{ runner.os }}-v1
+        save-always: true
     - name: Download, verify, and install pinned Blender 4.2.23
       shell: bash
       run: |
