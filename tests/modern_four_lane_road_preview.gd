@@ -46,34 +46,33 @@ func _build_preview() -> void:
 	var sidewalk := _material(Color("#C8B99F"), 0.92)
 	var curb := _material(Color("#E1D5C1"), 0.88)
 	var marking := _material(Color("#F4F1E9"), 0.86)
-	var median_mat := _material(Color("#B6A58A"), 0.9)
-	var dark_median := _material(Color("#59635B"), 0.95)
+	var center_yellow := _material(Color("#F2C230"), 0.78)
 	var ground := _material(Color("#A9A397"), 1.0)
 	_box(world, "PreviewGround", Vector3(120.0, 0.16, 112.0), Vector3(0.0, -0.25, 0.0), ground)
-	_box(world, "AsphaltFourLaneCarriageway", Vector3(15.2, 0.18, 76.0), Vector3(0, 0.0, 0), asphalt)
-	_box(world, "LeftSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(-9.1, 0.02, 0), sidewalk)
-	_box(world, "RightSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(9.1, 0.02, 0), sidewalk)
-	_box(world, "LeftCurb", Vector3(0.22, 0.32, 76.0), Vector3(-7.6, 0.08, 0), curb)
-	_box(world, "RightCurb", Vector3(0.22, 0.32, 76.0), Vector3(7.6, 0.08, 0), curb)
-	_box(world, "CentralMedian", Vector3(1.15, 0.32, 76.0), Vector3(0, 0.18, 0), median_mat)
-	_box(world, "MedianInset", Vector3(0.72, 0.035, 70.0), Vector3(0, 0.36, 0), dark_median)
+	_box(world, "AsphaltFourLaneCarriageway", Vector3(18.0, 0.18, 76.0), Vector3(0, 0.0, 0), asphalt)
+	_box(world, "LeftSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(-10.5, 0.02, 0), sidewalk)
+	_box(world, "RightSidewalk", Vector3(3.0, 0.28, 76.0), Vector3(10.5, 0.02, 0), sidewalk)
+	_box(world, "LeftCurb", Vector3(0.22, 0.32, 76.0), Vector3(-9.0, 0.08, 0), curb)
+	_box(world, "RightCurb", Vector3(0.22, 0.32, 76.0), Vector3(9.0, 0.08, 0), curb)
+	_box(world, "DoubleYellowCenterLineLeft", Vector3(0.13, 0.028, 76.0), Vector3(-0.12, 0.11, 0), center_yellow)
+	_box(world, "DoubleYellowCenterLineRight", Vector3(0.13, 0.028, 76.0), Vector3(0.12, 0.11, 0), center_yellow)
 
-	for lane_x in [-4.1, 4.1]:
+	for lane_x in [-4.8, 4.8]:
 		for dash_index in range(15):
 			var z := -34.0 + float(dash_index) * 4.8
 			_box(world, "DashedLaneMarking", Vector3(0.12, 0.025, 2.5), Vector3(lane_x, 0.105, z), marking)
-	for edge_x in [-7.25, 7.25]:
+	for edge_x in [-8.65, 8.65]:
 		_box(world, "SolidRoadEdgeLine", Vector3(0.14, 0.025, 76.0), Vector3(edge_x, 0.105, 0), marking)
 
 	for crossing_z in [-20.0, 20.0]:
 		for stripe_index in range(12):
-			var x := -6.65 + float(stripe_index) * 1.2
+			var x := -7.7 + float(stripe_index) * 1.4
 			_box(world, "PedestrianCrossingStripe", Vector3(0.72, 0.028, 3.0), Vector3(x, 0.11, crossing_z), marking)
 
 	for side in [-1.0, 1.0]:
 		for joint_index in range(19):
 			var z := -36.0 + float(joint_index) * 4.0
-			_box(world, "SidewalkJoint", Vector3(2.75, 0.012, 0.035), Vector3(side * 9.1, 0.17, z), curb)
+			_box(world, "SidewalkJoint", Vector3(2.75, 0.012, 0.035), Vector3(side * 10.5, 0.17, z), curb)
 
 	var camera := Camera3D.new()
 	camera.name = "RoadPreviewCamera"
