@@ -4,6 +4,7 @@ on:
     branches: [experiment/tf-char-anatomical-mesh-audit]
     paths:
       - .github/workflows/tf-character-rigify-setup.yml
+      - .github/actions/setup-blender/action.yml
       - assets/TF_char_main.fbx
   workflow_dispatch:
 permissions:
@@ -39,7 +40,6 @@ jobs:
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
           if not meshes:
               raise RuntimeError("No character mesh objects found")
-          # Preserve the imported source untouched; hide it only in this review scene.
           points=[]
           for ob in meshes:
               for corner in ob.bound_box:
@@ -56,7 +56,6 @@ jobs:
           if not meta or meta.type!="ARMATURE":
               raise RuntimeError("Rigify Human Meta-Rig operator did not create an armature")
           meta.name="TF_CHAR_RIGIFY_HUMAN_METARIG"
-          # Uniformly fit the stock human metarig to the character height and center.
           bpy.ops.object.mode_set(mode="EDIT")
           bones=meta.data.edit_bones
           rig_pts=[Vector(v) for b in bones for v in (b.head,b.tail)]
@@ -75,7 +74,6 @@ jobs:
               b.head.z += lo.z
               b.tail.z += lo.z
           bpy.ops.object.mode_set(mode="OBJECT")
-          # Keep imported character objects and metarig separate; no weights or mesh edits.
           for ob in meshes:
               ob.hide_render=True
               ob.hide_set(True)
