@@ -55,6 +55,39 @@ func _box(parent: Node3D, label: String, size: Vector3, at: Vector3, color: Colo
 	parent.add_child(node)
 	return node
 
+func _add_stone_bench(parent: Node3D, label: String, at: Vector3, yaw: float = 0.0) -> void:
+	var bench_scene := load("res://assets/models/stone-bench.glb") as PackedScene
+	if bench_scene == null:
+		push_warning("تعذر تحميل المقعد الحجري: stone-bench.glb")
+		return
+	var bench := bench_scene.instantiate() as Node3D
+	if bench == null:
+		push_warning("ملف المقعد الحجري لا ينتج Node3D صالحاً.")
+		return
+	bench.name = label
+	bench.position = at
+	bench.rotation.y = yaw
+	# The source bench is approximately 11.26 units wide; normalize it to 3 m.
+	bench.scale = Vector3.ONE * 0.266
+	# The source GLB also contains an unrelated default Cube. Keep only objBench.
+	var source_cube := bench.find_child("Cube", true, false)
+	if source_cube != null:
+		source_cube.queue_free()
+	bench.add_to_group("city_world_geometry")
+	bench.set_meta("approved_asset_path", "res://assets/models/stone-bench.glb")
+	var body := StaticBody3D.new()
+	body.name = "StoneBenchCollision"
+	body.position = Vector3(0.0, 0.46, 0.0)
+	body.add_to_group("city_world_geometry")
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(3.0, 0.92, 0.76)
+	collision.shape = shape
+	body.add_child(collision)
+	bench.add_child(body)
+	parent.add_child(bench)
+
+
 func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint: Vector2, height: float, accent: Color = GOLD) -> void:
 	var root := Node3D.new()
 	root.name = "Approved_" + id
@@ -1866,8 +1899,7 @@ func _build_public_gardens() -> void:
 		for z in [-4.0, 4.0]:
 			_tree(garden, "GardenPalm", Vector3(-4.5, 0, z), 0.72)
 			_tree(garden, "GardenPalm", Vector3(4.5, 0, z), 0.72)
-		_box(garden, "GardenBenchSeat", Vector3(3.0, 0.22, 0.65), Vector3(0, 0.72, -4.0), SAND)
-		_box(garden, "GardenBenchBack", Vector3(3.0, 0.9, 0.18), Vector3(0, 1.12, -4.25), GOLD)
+		_add_stone_bench(garden, "GardenStoneBench", Vector3(0.0, 0.0, -4.0))
 	# A modest fountain is a landmark inside the central pedestrian garden pocket.
 	var fountain := Node3D.new()
 	fountain.name = "CentralGardenFountain"
@@ -1905,9 +1937,7 @@ func _build_pedestrian_green_pockets() -> void:
 				_tree(pocket, "PocketPalm", Vector3(x, 0.0, z), 0.62)
 		for side in [-1.0, 1.0]:
 			var bench_x: float = side * 2.9
-			_box(pocket, "PocketBenchSeat", Vector3(2.2, 0.22, 0.62), Vector3(bench_x, 0.72, 0.0), SAND)
-			_box(pocket, "PocketBenchBack", Vector3(2.2, 0.82, 0.16), Vector3(bench_x, 1.12, -0.22), GOLD)
-			_add_static_box_collision(pocket, "PocketBenchCollision", Vector3(2.2, 1.0, 0.62), Vector3(bench_x, 0.62, 0.0))
+			_add_stone_bench(pocket, "PocketStoneBench", Vector3(bench_x, 0.0, 0.0))
 		# Join each pocket to the existing cross streets with collision-backed
 		# pedestrian links; these links stay inside the open block gap.
 		var upper_road_z := centre.y - 12.0
