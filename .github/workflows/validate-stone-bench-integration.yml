@@ -33,10 +33,10 @@ jobs:
           if grep -E 'SCRIPT ERROR:|Parse Error:' /tmp/stone-bench-import.log; then
             exit 1
           fi
-      - name: Validate seven city bench instances
+      - name: Validate eight city bench instances
         shell: bash
         run: |
           set -euo pipefail
           GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
           "$GODOT" --headless --path . --script res://tests/stone_bench_city_integration_test.gd 2>&1 | tee /tmp/stone-bench-test.log
-          grep -q 'STONE_BENCH_INTEGRATION_RESULT models=7 cube_removed=true collision=present status=passed' /tmp/stone-bench-test.log
+          grep -q 'STONE_BENCH_INTEGRATION_RESULT models=8 cube_removed=true collision=present status=passed' /tmp/stone-bench-test.log
