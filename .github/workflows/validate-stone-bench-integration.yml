@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
-          "$GODOT" --headless --editor --path . --quit 2>&1 | tee /tmp/stone-bench-import.log
+          "$GODOT" --headless --editor --path . --import --quit 2>&1 | tee /tmp/stone-bench-import.log
           if grep -E 'SCRIPT ERROR:|Parse Error:' /tmp/stone-bench-import.log; then
             exit 1
           fi
