@@ -25,31 +25,46 @@ func _capture() -> void:
 	for layer in city.find_children("*", "CanvasLayer", true, false):
 		(layer as CanvasLayer).visible = false
 
+	var target := station.global_position + Vector3(0.0, 3.5, 0.0)
 	var camera := Camera3D.new()
 	camera.name = "HorusInCityCaptureCamera"
-	camera.fov = 42.0
+	camera.fov = 48.0
 	city.add_child(camera)
-	camera.global_position = Vector3(-148.0, 12.0, 23.0)
-	camera.look_at(Vector3(-148.0, 3.5, 57.0), Vector3.UP)
+	camera.global_position = station.global_position + Vector3(-22.0, 13.0, 25.0)
+	camera.look_at(target, Vector3.UP)
 	camera.make_current()
 	for _i in range(16):
 		await process_frame
 	RenderingServer.force_draw(false)
 	await process_frame
+	if not _save_view("artifacts/horus_gas_station_front_three_quarter.png"):
+		quit(1)
+		return
 
+	camera.global_position = station.global_position + Vector3(0.0, 34.0, 0.01)
+	camera.look_at(station.global_position, Vector3.FORWARD)
+	for _i in range(12):
+		await process_frame
+	RenderingServer.force_draw(false)
+	await process_frame
+	if not _save_view("artifacts/horus_gas_station_top_view.png"):
+		quit(1)
+		return
+
+	print("HORUS_IN_CITY_SCREENSHOT status=passed views=front_three_quarter,top")
+	quit(0)
+
+func _save_view(path: String) -> bool:
 	var image := root.get_texture().get_image()
 	if image.is_empty():
 		push_error("Rendered city viewport is empty")
-		quit(1)
-		return
+		return false
 	DirAccess.make_dir_recursive_absolute("artifacts")
-	var error := image.save_png("artifacts/horus_gas_station_inside_city.png")
+	var error := image.save_png(path)
 	if error != OK:
-		push_error("Could not save in-city screenshot: %s" % error)
-		quit(1)
-		return
-	print("HORUS_IN_CITY_SCREENSHOT status=passed size=", image.get_width(), "x", image.get_height())
-	quit(0)
+		push_error("Could not save screenshot %s: %s" % [path, error])
+		return false
+	return true
 
 func _find_named(node: Node, target: String) -> Node3D:
 	if node.name == target and node is Node3D:
