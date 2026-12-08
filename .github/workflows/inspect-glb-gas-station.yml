@@ -112,7 +112,7 @@ jobs:
           scene=bpy.context.scene
           # Use a physically lit engine so glTF base-color textures and PBR materials
           # are visible in the preview instead of Workbench's flat gray appearance.
-          scene.render.engine="BLENDER_EEVEE_NEXT" if bpy.app.version >= (4,2,0) else "BLENDER_EEVEE"
+          engine_ids={item.identifier for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}\n          eevee_engine=next((name for name in ("BLENDER_EEVEE_NEXT","BLENDER_EEVEE") if name in engine_ids),None)\n          if eevee_engine is None:\n              raise RuntimeError(f"No EEVEE render engine available; engines: {sorted(engine_ids)}")\n          scene.render.engine=eevee_engine
           scene.render.resolution_x=1400
           scene.render.resolution_y=1050
           scene.render.resolution_percentage=100
