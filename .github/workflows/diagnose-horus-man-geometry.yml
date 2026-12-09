@@ -1,0 +1,90 @@
+name: Diagnose Horus Man Mesh Geometry
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/diagnose-horus-man-geometry.yml"
+      - "assets/Horus Man.glb"
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect mesh topology without modifying source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-geometry-diagnostic/output
+          cat > horus-man-geometry-diagnostic/diagnose.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          body=next((o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
+          me=body.data
+          me.calc_loop_triangles()
+          world=[body.matrix_world @ v.co for v in me.vertices]
+          lo=[min(v[i] for v in world) for i in range(3)]
+          hi=[max(v[i] for v in world) for i in range(3)]
+          used=set()
+          adjacency=[[] for _ in me.vertices]
+          for e in me.edges:
+              a,b=e.vertices
+              used.add(a); used.add(b)
+              adjacency[a].append(b); adjacency[b].append(a)
+          seen=set(); components=[]
+          for start in used:
+              if start in seen: continue
+              stack=[start]; seen.add(start); count=0
+              while stack:
+                  u=stack.pop(); count+=1
+                  for v in adjacency[u]:
+                      if v not in seen: seen.add(v); stack.append(v)
+              components.append(count)
+          bm=None
+          import bmesh
+          bm=bmesh.new(); bm.from_mesh(me)
+          boundary=sum(1 for e in bm.edges if e.is_boundary)
+          wire=sum(1 for e in bm.edges if e.is_wire)
+          nonmanifold=sum(1 for e in bm.edges if not e.is_manifold)
+          loose_vertices=sum(1 for v in bm.verts if not v.link_edges)
+          zero_area=sum(1 for f in bm.faces if f.calc_area()<1e-12)
+          bm.free()
+          report={
+            "source":"assets/Horus Man.glb","source_modified":False,
+            "object":body.name,"vertices":len(me.vertices),"edges":len(me.edges),
+            "faces":len(me.polygons),"triangles":len(me.loop_triangles),
+            "dimensions_world":[round(hi[i]-lo[i],6) for i in range(3)],
+            "bounds_world_min":[round(x,6) for x in lo],
+            "bounds_world_max":[round(x,6) for x in hi],
+            "object_location":[round(x,6) for x in body.location],
+            "object_rotation":[round(x,6) for x in body.rotation_euler],
+            "object_scale":[round(x,6) for x in body.scale],
+            "connected_components":len(components),
+            "largest_component_vertices":max(components) if components else 0,
+            "smallest_component_vertices":min(components) if components else 0,
+            "boundary_edges":boundary,"wire_edges":wire,
+            "nonmanifold_edges":nonmanifold,"loose_vertices":loose_vertices,
+            "zero_area_faces":zero_area,
+            "materials":len(me.materials),
+            "diagnosis":"TOPOLOGY_REVIEW_REQUIRED" if nonmanifold or loose_vertices or zero_area else "BASIC_TOPOLOGY_COUNTS_RECORDED"
+          }
+          with open("horus-man-geometry-diagnostic/output/geometry-diagnostic.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_GEOMETRY_DIAGNOSTIC:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-geometry-diagnostic/diagnose.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-geometry-diagnostic
+          path: horus-man-geometry-diagnostic/output/
+          if-no-files-found: error
+          retention-days: 14
