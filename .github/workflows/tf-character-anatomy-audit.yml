@@ -42,7 +42,27 @@ jobs:
               hi=[max(p[i] for p in world_corners) for i in range(3)]
               center=[(lo[i]+hi[i])*0.5 for i in range(3)]
               all_points.extend(world_corners)
+              parent=list(range(len(ob.data.vertices)))
+              def find(x):
+                  while parent[x]!=x:
+                      parent[x]=parent[parent[x]]
+                      x=parent[x]
+                  return x
+              for edge in ob.data.edges:
+                  a,b=edge.vertices
+                  ra,rb=find(a),find(b)
+                  if ra!=rb: parent[ra]=rb
+              groups={}
+              for vertex in ob.data.vertices:
+                  groups.setdefault(find(vertex.index),[]).append(ob.matrix_world @ vertex.co)
+              components=[]
+              for idx,verts in enumerate(sorted(groups.values(),key=len,reverse=True)):
+                  clo=[min(p[i] for p in verts) for i in range(3)]
+                  chi=[max(p[i] for p in verts) for i in range(3)]
+                  components.append({"component":idx+1,"vertices":len(verts),"bounds_world":{"min":clo,"max":chi,"center":[(clo[i]+chi[i])*0.5 for i in range(3)]}})
               records.append({
+                "connected_component_count":len(components),
+                "largest_components":components[:20],
                 "object_name":ob.name,
                 "mesh_data_name":ob.data.name,
                 "vertices":len(ob.data.vertices),
