@@ -149,17 +149,20 @@ jobs:
           center=(lo+hi)*0.5; h=hi.z-lo.z; scene=bpy.context.scene
           scene.render.engine="BLENDER_EEVEE_NEXT"; scene.render.resolution_x=900; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format="PNG"
-          def render(name,loc):
+          def render(name,loc,offset):
+              # Shift only render-preview markers toward each camera so torso and leg bones remain visible.
+              for marker in preview_col.objects: marker.location += Vector(offset)
               bpy.ops.object.camera_add(location=loc); cam=bpy.context.object; cam.data.type="ORTHO"; cam.data.ortho_scale=h*1.22
               cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam
               for pos,power,size in [((center.x+h*.7,center.y-h*.8,hi.z+h*.3),1400,h*.8),((center.x-h*.6,center.y+h*.4,hi.z+h*.1),800,h*.7)]:
                   bpy.ops.object.light_add(type="AREA",location=pos); l=bpy.context.object; l.data.energy=power; l.data.shape="DISK"; l.data.size=size
                   l.rotation_euler=(center-l.location).to_track_quat("-Z","Y").to_euler()
               scene.render.filepath=os.path.abspath("skeleton-fit/output/"+name); bpy.ops.render.render(write_still=True)
+              for marker in preview_col.objects: marker.location -= Vector(offset)
               for o in list(scene.objects):
                   if o.type in {"CAMERA","LIGHT"}: bpy.data.objects.remove(o,do_unlink=True)
-          render("TF_Char_Skeleton_Front.png",(center.x,center.y-h*3,center.z))
-          render("TF_Char_Skeleton_Side.png",(center.x+h*3,center.y,center.z))
+          render("TF_Char_Skeleton_Front.png",(center.x,center.y-h*3,center.z),(0,-0.18,0))
+          render("TF_Char_Skeleton_Side.png",(center.x+h*3,center.y,center.z),(0.18,0,0))
           report={"source":"assets/TF_char_main.fbx","source_modified":False,"armature_created":True,
                   "weights_created":False,"mesh_objects_joined":False,"materials_changed":False,
                   "bone_count":len(arm_data),"bones":{n:{"head":list(a),"tail":list(b),"parent":p} for n,(a,b,p) in arm_data.items()},
