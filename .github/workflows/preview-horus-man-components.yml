@@ -1,0 +1,132 @@
+name: Preview Horus Man Connected Components
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/preview-horus-man-components.yml"
+      - ".github/actions/setup-blender/action.yml"
+      - "assets/Horus Man.glb"
+permissions:
+  contents: read
+jobs:
+  color-components-and-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Split loose parts on a working copy and render diagnostic views
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-components-preview/output
+          cat > horus-man-components-preview/build.py <<'PY'
+          import bpy, os, json, math, colorsys
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          body=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None:
+              raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
+          source_vertices=len(body.data.vertices)
+          # Duplicate object and mesh data: all diagnostic separation/coloring is isolated from imported source.
+          work=body.copy()
+          work.data=body.data.copy()
+          work.name="HORUS_MAN_DIAGNOSTIC_WORKING_COPY"
+          scene.collection.objects.link(work)
+          bpy.ops.object.select_all(action="DESELECT")
+          work.select_set(True)
+          bpy.context.view_layer.objects.active=work
+          bpy.ops.object.mode_set(mode="EDIT")
+          bpy.ops.mesh.select_all(action="SELECT")
+          bpy.ops.mesh.separate(type="LOOSE")
+          bpy.ops.object.mode_set(mode="OBJECT")
+          parts=[o for o in scene.objects if o.type=="MESH" and (o==work or o.name.startswith(work.name))]
+          # Blender may rename separated pieces; capture all objects created by the operation by excluding the source body.
+          parts=[o for o in scene.objects if o.type=="MESH" and o!=body and o.name.startswith("HORUS_MAN_DIAGNOSTIC_WORKING_COPY")]
+          if not parts:
+              parts=[work]
+          # Give every connected component a deterministic, clearly distinct diagnostic color.
+          for i,ob in enumerate(parts):
+              hue=(i*0.618033988749895)%1.0
+              rgb=colorsys.hsv_to_rgb(hue,0.72,0.95)
+              mat=bpy.data.materials.new(name="DIAG_COMPONENT_%03d"%i)
+              mat.diffuse_color=(*rgb,1.0)
+              mat.use_nodes=True
+              bs=mat.node_tree.nodes.get("Principled BSDF")
+              if bs:
+                  bs.inputs["Base Color"].default_value=(*rgb,1.0)
+                  bs.inputs["Roughness"].default_value=0.72
+              ob.data.materials.clear()
+              ob.data.materials.append(mat)
+              for poly in ob.data.polygons:
+                  poly.material_index=0
+          # Bounds across the diagnostic parts only.
+          coords=[]
+          for ob in parts:
+              coords.extend([ob.matrix_world @ Vector(c) for c in ob.bound_box])
+          lo=Vector(tuple(min(v[k] for v in coords) for k in range(3)))
+          hi=Vector(tuple(max(v[k] for v in coords) for k in range(3)))
+          center=(lo+hi)*0.5
+          dims=hi-lo
+          extent=max(dims)
+          if extent<=0: raise RuntimeError("INVALID_COMPONENT_BOUNDS")
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=1200
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          scene.view_settings.view_transform="Standard"
+          scene.view_settings.look="Medium High Contrast"
+          world=bpy.data.worlds.new("HorusComponentDiagnosticWorld") if scene.world is None else scene.world
+          scene.world=world
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.035,0.04,0.055,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.8
+          cam_data=bpy.data.cameras.new("HorusComponentDiagnosticCamera")
+          cam=bpy.data.objects.new("HorusComponentDiagnosticCamera",cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          cam_data.type="ORTHO"
+          cam_data.ortho_scale=extent*1.28
+          def aim_camera(location):
+              cam.location=location
+              cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          def render_view(name,offset):
+              aim_camera(center+Vector(offset)*extent)
+              scene.render.filepath=os.path.abspath("horus-man-components-preview/output/"+name+".png")
+              bpy.ops.render.render(write_still=True)
+          # Front, side, and three-quarter views; no parts are removed or classified.
+          render_view("horus-man-components-front",(0,-3.5,0.08))
+          render_view("horus-man-components-side",(3.5,0,0.08))
+          render_view("horus-man-components-three-quarter",(2.7,-3.2,0.12))
+          report={
+            "source":"assets/Horus Man.glb",
+            "source_modified":False,
+            "diagnostic_copy_only":True,
+            "source_mesh":"guitarist",
+            "source_vertices":source_vertices,
+            "connected_components_colored":len(parts),
+            "component_colors":"deterministic distinct diagnostic colors",
+            "source_materials_or_geometry_changed":False,
+            "guitar_component_identified":False,
+            "renders":["horus-man-components-front.png","horus-man-components-side.png","horus-man-components-three-quarter.png"],
+            "status":"COMPONENT_PREVIEWS_RENDERED"
+          }
+          with open("horus-man-components-preview/output/report.json","w") as f:
+              json.dump(report,f,indent=2)
+          print("HORUS_COMPONENT_PREVIEW_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-components-preview/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-components-colored-previews
+          path: horus-man-components-preview/output/
+          if-no-files-found: error
+          retention-days: 14
