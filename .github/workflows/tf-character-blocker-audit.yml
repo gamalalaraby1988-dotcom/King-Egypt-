@@ -1,0 +1,52 @@
+name: TF Character Blocker Audit
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-blocker-audit.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect every imported object, including cubes
+        run: |
+          set -euo pipefail
+          mkdir -p blocker-audit/output
+          cat > blocker-audit/inspect.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          rows=[]
+          for ob in bpy.context.scene.objects:
+              rec={"name":ob.name,"type":ob.type,"hidden_viewport":ob.hide_viewport,"hidden_render":ob.hide_render,"parent":ob.parent.name if ob.parent else None}
+              if ob.type=="MESH":
+                  pts=[ob.matrix_world @ Vector(c) for c in ob.bound_box]
+                  rec.update({"mesh_data":ob.data.name,"vertices":len(ob.data.vertices),"polygons":len(ob.data.polygons),"dimensions_world":list(ob.dimensions),"bounds_world":{"min":[min(p[i] for p in pts) for i in range(3)],"max":[max(p[i] for p in pts) for i in range(3)]},"materials":[s.material.name if s.material else None for s in ob.material_slots]})
+              rows.append(rec)
+          report={"source":"assets/TF_char_main.fbx","source_modified":False,"objects_total":len(rows),"objects":rows}
+          with open("blocker-audit/output/TF_Char_All_Objects_Audit.json","w") as f: json.dump(report,f,indent=2)
+          print("ALL_OBJECTS_AUDITED",json.dumps({"count":len(rows),"names":[(r["name"],r["type"]) for r in rows]}))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python blocker-audit/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-blocker-audit
+          path: blocker-audit/output/TF_Char_All_Objects_Audit.json
+          if-no-files-found: error
+          retention-days: 14
