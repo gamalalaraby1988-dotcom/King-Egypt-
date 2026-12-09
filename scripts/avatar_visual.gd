@@ -641,23 +641,3 @@ func apply_founder_style() -> void:
 	belt.position = Vector3(0, 0.83, -0.255)
 	belt.material_override = gold
 	royal.add_child(belt)
-
-
-## Hide optional guitar accessories while the player occupies a vehicle seat.
-## The original character asset is never modified; only matching visual nodes are toggled.
-var _vehicle_seat_guitar_nodes: Array[Node] = []
-
-func set_vehicle_seated(is_seated: bool) -> void:
-	if _vehicle_seat_guitar_nodes.is_empty():
-		_collect_guitar_visual_nodes(self)
-	for guitar_node in _vehicle_seat_guitar_nodes:
-		if is_instance_valid(guitar_node) and guitar_node is CanvasItem or (is_instance_valid(guitar_node) and guitar_node is Node3D):
-			guitar_node.visible = not is_seated
-
-func _collect_guitar_visual_nodes(root_node: Node) -> void:
-	for child in root_node.get_children():
-		var normalized_name := child.name.to_string().to_lower().replace("_", "").replace("-", "").replace(" ", "")
-		if normalized_name.contains("guitar") and normalized_name != "guitarist":
-			_vehicle_seat_guitar_nodes.append(child)
-		else:
-			_collect_guitar_visual_nodes(child)
