@@ -1,0 +1,107 @@
+name: TF Character Anatomical Landmark Preview
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-landmark-preview.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Render front and side landmark proposal
+        run: |
+          set -euo pipefail
+          mkdir -p landmark-preview/output
+          cat > landmark-preview/preview.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          if not meshes: raise RuntimeError("No character meshes")
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)*0.5
+          h=hi.z-lo.z
+          if h<=0: raise RuntimeError("Invalid character bounds")
+          # These are proportional review markers only, not inferred joints or a fitted skeleton.
+          landmarks={
+            "head_top":0.96,"neck_base":0.84,"shoulder_line":0.80,
+            "elbow_line":0.63,"wrist_line":0.48,"hip_line":0.51,
+            "knee_line":0.27,"ankle_line":0.06
+          }
+          mat=bpy.data.materials.new("PROPOSED_LANDMARK_RED")
+          mat.diffuse_color=(1.0,0.025,0.015,1)
+          mat.use_nodes=True
+          mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(1.0,0.025,0.015,1)
+          mat.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value=(1.0,0.01,0.005,1)
+          mat.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value=0.7
+          markers=bpy.data.collections.new("TEMP_PROPOSED_LANDMARKS")
+          bpy.context.scene.collection.children.link(markers)
+          marker_rows=[]
+          for name,ratio in landmarks.items():
+              z=lo.z+h*ratio
+              positions=[]
+              if name in ("shoulder_line","elbow_line","wrist_line"):
+                  positions=[(center.x-h*0.16,center.y,z),(center.x+h*0.16,center.y,z)]
+              elif name in ("hip_line","knee_line","ankle_line"):
+                  positions=[(center.x-h*0.075,center.y,z),(center.x+h*0.075,center.y,z)]
+              else: positions=[(center.x,center.y,z)]
+              for pos in positions:
+                  bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=h*0.009,location=pos)
+                  ob=bpy.context.object
+                  for c in list(ob.users_collection): c.objects.unlink(ob)
+                  markers.objects.link(ob)
+                  ob.name="PROPOSED_"+name
+                  ob.data.materials.append(mat)
+              marker_rows.append({"landmark":name,"height_ratio":ratio,"world_z":z,"positions":positions})
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900
+          scene.render.resolution_y=1400
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.world.color=(0.12,0.12,0.12)
+          bpy.ops.object.camera_add()
+          cam=bpy.context.object
+          scene.camera=cam
+          cam.data.type="ORTHO"
+          cam.data.ortho_scale=h*1.16
+          def aim(obj,target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+          bpy.ops.object.light_add(type="AREA",location=(center.x+h*.55,center.y-h*.7,hi.z+h*.25))
+          key=bpy.context.object; key.data.energy=1700; key.data.size=h*.8; aim(key,center)
+          bpy.ops.object.light_add(type="AREA",location=(center.x-h*.5,center.y+h*.5,center.z))
+          fill=bpy.context.object; fill.data.energy=800; fill.data.size=h*.7; aim(fill,center)
+          cam.location=(center.x,center.y-h*3,center.z); aim(cam,center)
+          scene.render.filepath=os.path.abspath("landmark-preview/output/TF_Char_Front_Landmark_Proposal.png")
+          bpy.ops.render.render(write_still=True)
+          cam.location=(center.x+h*3,center.y,center.z); aim(cam,center)
+          scene.render.filepath=os.path.abspath("landmark-preview/output/TF_Char_Side_Landmark_Proposal.png")
+          bpy.ops.render.render(write_still=True)
+          with open("landmark-preview/output/landmarks.json","w") as f:
+              json.dump({"source_modified":False,"mesh_joining":False,"status":"PROPORTIONAL_LANDMARK_PROPOSAL_NOT_A_JOINT_MAP","landmarks":marker_rows},f,indent=2)
+          print("LANDMARK_PREVIEW_READY")
+          PY
+          blender -b -t 2 --python-exit-code 1 --python landmark-preview/preview.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-landmark-preview
+          path: landmark-preview/output/
+          if-no-files-found: error
+          retention-days: 14
