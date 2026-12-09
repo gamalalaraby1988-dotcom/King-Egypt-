@@ -18,7 +18,7 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender
         uses: ./.github/actions/setup-blender
-      - name: Audit boundary edges by connected component
+      - name: Audit geometry, component boundaries, and character scale
         shell: bash
         run: |
           set -euo pipefail
@@ -30,6 +30,10 @@ jobs:
           body=next((o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
           if body is None: raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
           me=body.data
+          world_corners=[body.matrix_world @ __import__("mathutils").Vector(c) for c in body.bound_box]
+          world_min=[round(min(p[i] for p in world_corners),5) for i in range(3)]
+          world_max=[round(max(p[i] for p in world_corners),5) for i in range(3)]
+          world_dimensions=[round(world_max[i]-world_min[i],5) for i in range(3)]
           bm=bmesh.new(); bm.from_mesh(me)
           bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table(); bm.faces.ensure_lookup_table()
           unseen=set(bm.verts); components=[]
@@ -41,7 +45,6 @@ jobs:
                       other=e.other_vert(v)
                       if other in unseen:
                           unseen.remove(other); stack.append(other); verts.append(other)
-              vset=set(verts)
               edges={e for v in verts for e in v.link_edges}
               faces={f for v in verts for f in v.link_faces}
               boundary=sum(1 for e in edges if e.is_boundary)
@@ -53,17 +56,21 @@ jobs:
               for face in faces:
                   idx=str(face.material_index)
                   mats[idx]=mats.get(idx,0)+1
-              components.append({
-                  "vertices":len(verts),"edges":len(edges),"faces":len(faces),
+              components.append({"vertices":len(verts),"edges":len(edges),"faces":len(faces),
                   "boundary_edges":boundary,"nonmanifold_edges":nonmanifold,
-                  "bounds_min":mins,"bounds_max":maxs,"material_face_counts":mats
-              })
+                  "bounds_min":mins,"bounds_max":maxs,"material_face_counts":mats})
           bm.free()
           components.sort(key=lambda c:(c["vertices"],c["faces"]),reverse=True)
           report={
             "source":"assets/Horus Man.glb","source_modified":False,
             "mesh":body.name,"vertices":len(me.vertices),"edges":len(me.edges),
             "faces":len(me.polygons),"materials":len(me.materials),
+            "object_location":[round(v,6) for v in body.location],
+            "object_rotation_euler":[round(v,6) for v in body.rotation_euler],
+            "object_scale":[round(v,6) for v in body.scale],
+            "local_dimensions":[round(v,5) for v in body.dimensions],
+            "world_bounds_min":world_min,"world_bounds_max":world_max,
+            "world_dimensions":world_dimensions,
             "connected_components":len(components),
             "components_with_boundary_edges":sum(c["boundary_edges"]>0 for c in components),
             "components_without_boundary_edges":sum(c["boundary_edges"]==0 for c in components),
@@ -72,9 +79,8 @@ jobs:
             "small_components_summary":{
               "under_50_vertices":sum(c["vertices"]<50 for c in components),
               "under_200_vertices":sum(c["vertices"]<200 for c in components),
-              "under_1000_vertices":sum(c["vertices"]<1000 for c in components)
-            },
-            "diagnosis":"COMPONENT_BOUNDARY_AUDIT_READY"
+              "under_1000_vertices":sum(c["vertices"]<1000 for c in components)},
+            "diagnosis":"SCALE_AND_COMPONENT_BOUNDARY_AUDIT_READY"
           }
           out="horus-man-geometry-diagnostic/output/component-boundary-audit.json"
           with open(out,"w") as f: json.dump(report,f,indent=2)
