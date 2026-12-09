@@ -657,7 +657,7 @@ func set_vehicle_seated(is_seated: bool) -> void:
 func _collect_guitar_visual_nodes(root_node: Node) -> void:
 	for child in root_node.get_children():
 		var normalized_name := child.name.to_string().to_lower().replace("_", "").replace("-", "").replace(" ", "")
-		if normalized_name.contains("guitar"):
+		if normalized_name.contains("guitar") and normalized_name != "guitarist":
 			_vehicle_seat_guitar_nodes.append(child)
 		else:
 			_collect_guitar_visual_nodes(child)
