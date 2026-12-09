@@ -1,0 +1,82 @@
+name: Remove Default Cube From Character Sources
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - '.github/workflows/remove-default-cubes-from-character-sources.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  remove-default-cubes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Remove exact default Cube objects from character source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p cube-cleanup-report
+          cat > /tmp/remove_character_cube.py <<'PY'
+          import bpy, os, sys, json
+          args=sys.argv[sys.argv.index("--")+1:]
+          kind,src=args
+          removed=[]
+          if kind=="blend":
+              bpy.ops.wm.open_mainfile(filepath=src)
+          elif kind=="glb":
+              bpy.ops.import_scene.gltf(filepath=src)
+          elif kind=="fbx":
+              bpy.ops.import_scene.fbx(filepath=src)
+          else:
+              raise RuntimeError("Unsupported character source: "+kind)
+          # Remove only an object whose complete object name is exactly "Cube".
+          # Do not delete Cube.001, meshes, body parts, or similarly named assets.
+          for ob in list(bpy.data.objects):
+              if ob.name == "Cube":
+                  removed.append({"object":ob.name,"type":ob.type,"data":ob.data.name if ob.data else None})
+                  bpy.data.objects.remove(ob, do_unlink=True)
+          if removed:
+              if kind=="blend":
+                  bpy.ops.wm.save_as_mainfile(filepath=src)
+              elif kind=="glb":
+                  bpy.ops.export_scene.gltf(filepath=src, export_format="GLB")
+              elif kind=="fbx":
+                  bpy.ops.export_scene.fbx(filepath=src, path_mode="AUTO")
+          report={"file":src,"removed":removed,"removed_count":len(removed),
+                  "status":"CUBE_REMOVED" if removed else "NO_EXACT_CUBE_FOUND"}
+          print("CHARACTER_CUBE_CLEANUP_REPORT="+json.dumps(report))
+          PY
+          set +e
+          blender -b -t 2 --python-exit-code 1 --python /tmp/remove_character_cube.py -- glb "assets/Horus Man.glb" | tee cube-cleanup-report/horus-man.log
+          s1=${PIPESTATUS[0]}
+          blender -b -t 2 --python-exit-code 1 --python /tmp/remove_character_cube.py -- blend "assets/TF_char_main.blend" | tee cube-cleanup-report/tf-char-blend.log
+          s2=${PIPESTATUS[0]}
+          blender -b -t 2 --python-exit-code 1 --python /tmp/remove_character_cube.py -- fbx "assets/TF_char_main.fbx" | tee cube-cleanup-report/tf-char-fbx.log
+          s3=${PIPESTATUS[0]}
+          set -e
+          test "$s1" -eq 0 && test "$s2" -eq 0 && test "$s3" -eq 0
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- assets/Horus\ Man.glb assets/TF_char_main.blend assets/TF_char_main.fbx; then
+            git add -- "assets/Horus Man.glb" "assets/TF_char_main.blend" "assets/TF_char_main.fbx"
+            git commit -m "Remove default Cube objects from character source files"
+            git push origin HEAD:feature/expanded-city-master-plan
+          fi
+          cat cube-cleanup-report/*.log > cube-cleanup-report/combined.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: character-cube-cleanup-report
+          path: cube-cleanup-report/
+          if-no-files-found: error
+          retention-days: 30
