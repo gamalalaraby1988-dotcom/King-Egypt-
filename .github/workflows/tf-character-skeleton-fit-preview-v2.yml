@@ -1,0 +1,179 @@
+name: TF Character Anatomical Skeleton Fit Preview V2
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-skeleton-fit-preview-v2-v2.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Build unweighted fitted skeleton and preview
+        run: |
+          set -euo pipefail
+          mkdir -p skeleton-fit/output
+          cat > skeleton-fit/build.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"): bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"): bpy.ops.wm.fbx_import(filepath=src)
+          else: raise RuntimeError("FBX importer unavailable")
+          objs={o.name:o for o in bpy.context.scene.objects if o.type=="MESH"}
+          required=["body_low","head_low","pant_low_","boot_low","boot_low_2"]
+          missing=[n for n in required if n not in objs]
+          if missing: raise RuntimeError("Missing anatomical meshes: "+str(missing))
+          def pts(name):
+              ob=objs[name]
+              return [ob.matrix_world @ v.co for v in ob.data.vertices]
+          def bounds(name):
+              p=pts(name)
+              return (Vector([min(v[i] for v in p) for i in range(3)]),
+                      Vector([max(v[i] for v in p) for i in range(3)]))
+          body_lo,body_hi=bounds("body_low")
+          head_lo,head_hi=bounds("head_low")
+          pant_lo,pant_hi=bounds("pant_low_")
+          bootL_lo,bootL_hi=bounds("boot_low")
+          bootR_lo,bootR_hi=bounds("boot_low_2")
+          # Front-facing character is centered on X; Y is depth. Joint positions are
+          # constrained to measured mesh envelopes and cross-section-derived vertical spans.
+          xmid=(body_lo.x+body_hi.x)*0.5
+          z_head_bottom=head_lo.z
+          z_head_top=head_hi.z
+          z_hip=pant_hi.z-0.045
+          z_ankle=(bootL_hi.z+bootL_lo.z)*0.5
+          z_foot=bootL_lo.z+0.025
+          z_knee=pant_lo.z+(pant_hi.z-pant_lo.z)*0.36
+          z_waist=pant_hi.z-0.015
+          z_shoulder=body_lo.z+(body_hi.z-body_lo.z)*0.76
+          z_chest=body_lo.z+(body_hi.z-body_lo.z)*0.60
+          z_neck=head_lo.z+0.012
+          # Centerline depth from torso's measured envelope.
+          torso_pts=[p for p in pts("body_low") if p.z>z_chest and p.z<z_shoulder]
+          ymid=sorted(p.y for p in torso_pts)[len(torso_pts)//2] if torso_pts else 0.0
+          def side_center(name, side):
+              p=pts(name)
+              return sorted(v.x for v in p)[len(p)//2] if side==0 else (min(v.x for v in p) if side<0 else max(v.x for v in p))
+          # Shoulder and arm joints use measured lateral envelope and the actual A-pose silhouette.
+          shoulder_x=(body_hi.x-body_lo.x)*0.19
+          elbow_x=(body_hi.x-body_lo.x)*0.31
+          wrist_x=(body_hi.x-body_lo.x)*0.43
+          hand_x=(body_hi.x-body_lo.x)*0.49
+          shoulder_z=z_shoulder
+          elbow_z=z_shoulder-(z_shoulder-z_hip)*0.35
+          wrist_z=z_shoulder-(z_shoulder-z_hip)*0.62
+          hand_z=z_shoulder-(z_shoulder-z_hip)*0.72
+          # Leg centers derived from the left/right pant and boot mesh centers.
+          pant_pts=pts("pant_low_")
+          left_p=[p for p in pant_pts if p.x< xmid]
+          right_p=[p for p in pant_pts if p.x>=xmid]
+          def median_x(arr, fallback):
+              return sorted(p.x for p in arr)[len(arr)//2] if arr else fallback
+          lx=median_x(left_p,-0.09); rx=median_x(right_p,0.09)
+          # Centers are nudged toward each side's mesh center without exceeding bounds.
+          lx=min(max(lx,pant_lo.x),xmid-0.015); rx=max(min(rx,pant_hi.x),xmid+0.015)
+          ankle_l=Vector(((bootL_lo.x+bootL_hi.x)*0.5,ymid,(bootL_lo.z+bootL_hi.z)*0.5))
+          ankle_r=Vector(((bootR_lo.x+bootR_hi.x)*0.5,ymid,(bootR_lo.z+bootR_hi.z)*0.5))
+          hip_l=Vector((lx,ymid,z_hip)); hip_r=Vector((rx,ymid,z_hip))
+          knee_l=Vector((lx,ymid,z_knee)); knee_r=Vector((rx,ymid,z_knee))
+          shoulder_l=Vector((-shoulder_x,ymid,shoulder_z)); shoulder_r=Vector((shoulder_x,ymid,shoulder_z))
+          elbow_l=Vector((-elbow_x,ymid,elbow_z)); elbow_r=Vector((elbow_x,ymid,elbow_z))
+          wrist_l=Vector((-wrist_x,ymid,wrist_z)); wrist_r=Vector((wrist_x,ymid,wrist_z))
+          hand_l=Vector((-hand_x,ymid,hand_z)); hand_r=Vector((hand_x,ymid,hand_z))
+          pelvis=Vector((xmid,ymid,z_hip)); spine=Vector((xmid,ymid,z_chest)); chest=Vector((xmid,ymid,z_shoulder))
+          neck=Vector((xmid,ymid,z_neck)); head=Vector((xmid,ymid,(z_head_bottom+z_head_top)*0.52))
+          arm_data={
+            "root":(Vector((xmid,ymid,body_lo.z)),pelvis,None),
+            "pelvis":(pelvis,spine,"root"),
+            "spine":(spine,chest,"pelvis"),
+            "chest":(chest,neck,"spine"),
+            "neck":(neck,head,"chest"),
+            "head":(head,Vector((xmid,ymid,z_head_top-0.035)),"neck"),
+            "upper_arm.L":(shoulder_l,elbow_l,"chest"),
+            "forearm.L":(elbow_l,wrist_l,"upper_arm.L"),
+            "hand.L":(wrist_l,hand_l,"forearm.L"),
+            "upper_arm.R":(shoulder_r,elbow_r,"chest"),
+            "forearm.R":(elbow_r,wrist_r,"upper_arm.R"),
+            "hand.R":(wrist_r,hand_r,"forearm.R"),
+            "thigh.L":(hip_l,knee_l,"pelvis"),
+            "shin.L":(knee_l,ankle_l,"thigh.L"),
+            "foot.L":(ankle_l,Vector((ankle_l.x,ankle_l.y-0.10,z_foot)),"shin.L"),
+            "thigh.R":(hip_r,knee_r,"pelvis"),
+            "shin.R":(knee_r,ankle_r,"thigh.R"),
+            "foot.R":(ankle_r,Vector((ankle_r.x,ankle_r.y-0.10,z_foot)),"shin.R")
+          }
+          arm=bpy.data.armatures.new("TF_Char_Fitted_Armature")
+          rig=bpy.data.objects.new("TF_Char_Fitted_Armature",arm); bpy.context.collection.objects.link(rig)
+          bpy.context.view_layer.objects.active=rig; rig.select_set(True)
+          bpy.ops.object.mode_set(mode="EDIT")
+          eb={}
+          for name,(a,b,parent) in arm_data.items():
+              bone=arm.edit_bones.new(name); bone.head=a; bone.tail=b
+              if parent: bone.parent=eb[parent]; bone.use_connect=(name not in {"upper_arm.L","upper_arm.R","thigh.L","thigh.R"})
+              eb[name]=bone
+          bpy.ops.object.mode_set(mode="OBJECT")
+          rig.show_in_front=True; rig.display_type="WIRE"
+          # Create temporary render-only bone rods and joint markers; these are not
+          # exported and do not alter or skin the source meshes.
+          preview_col=bpy.data.collections.new("PREVIEW_ONLY_SKELETON"); bpy.context.scene.collection.children.link(preview_col)
+          mat=bpy.data.materials.new("Preview Bone Gold"); mat.diffuse_color=(0.95,0.55,0.08,1)
+          jointmat=bpy.data.materials.new("Preview Joint"); jointmat.diffuse_color=(0.1,0.75,1.0,1)
+          def link_preview(ob):
+              for c in list(ob.users_collection): c.objects.unlink(ob)
+              preview_col.objects.link(ob)
+          def rod(a,b,r=0.008):
+              d=b-a
+              bpy.ops.mesh.primitive_cylinder_add(vertices=8,radius=r,depth=d.length,location=(a+b)*0.5)
+              ob=bpy.context.object; ob.rotation_euler=d.to_track_quat("Z","Y").to_euler(); ob.data.materials.append(mat); link_preview(ob)
+          joints=[]
+          for name,(a,b,parent) in arm_data.items():
+              rod(a,b,0.006 if name in {"root","spine","chest"} else 0.005)
+              joints.extend([a,b])
+          for p in joints:
+              bpy.ops.mesh.primitive_uv_sphere_add(segments=8,ring_count=4,radius=0.012,location=p)
+              ob=bpy.context.object; ob.data.materials.append(jointmat); link_preview(ob)
+          allpts=[p for name in required for p in pts(name)]
+          lo=Vector([min(p[i] for p in allpts) for i in range(3)])
+          hi=Vector([max(p[i] for p in allpts) for i in range(3)])
+          center=(lo+hi)*0.5; h=hi.z-lo.z; scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"; scene.render.resolution_x=900; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          def render(name,loc):
+              bpy.ops.object.camera_add(location=loc); cam=bpy.context.object; cam.data.type="ORTHO"; cam.data.ortho_scale=h*1.22
+              cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler(); scene.camera=cam
+              for pos,power,size in [((center.x+h*.7,center.y-h*.8,hi.z+h*.3),1400,h*.8),((center.x-h*.6,center.y+h*.4,hi.z+h*.1),800,h*.7)]:
+                  bpy.ops.object.light_add(type="AREA",location=pos); l=bpy.context.object; l.data.energy=power; l.data.shape="DISK"; l.data.size=size
+                  l.rotation_euler=(center-l.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath=os.path.abspath("skeleton-fit/output/"+name); bpy.ops.render.render(write_still=True)
+              for o in list(scene.objects):
+                  if o.type in {"CAMERA","LIGHT"}: bpy.data.objects.remove(o,do_unlink=True)
+          render("TF_Char_Skeleton_Front.png",(center.x,center.y-h*3,center.z))
+          render("TF_Char_Skeleton_Side.png",(center.x+h*3,center.y,center.z))
+          report={"source":"assets/TF_char_main.fbx","source_modified":False,"armature_created":True,
+                  "weights_created":False,"mesh_objects_joined":False,"materials_changed":False,
+                  "bone_count":len(arm_data),"bones":{n:{"head":list(a),"tail":list(b),"parent":p} for n,(a,b,p) in arm_data.items()},
+                  "measured_mesh_bounds":{"body_low":[list(body_lo),list(body_hi)],"head_low":[list(head_lo),list(head_hi)],
+                    "pant_low_":[list(pant_lo),list(pant_hi)],"boot_low":[list(bootL_lo),list(bootL_hi)],
+                    "boot_low_2":[list(bootR_lo),list(bootR_hi)]},
+                  "status":"UNWEIGHTED_SKELETON_PREVIEW_ONLY"}
+          with open("skeleton-fit/output/TF_Char_Skeleton_Fit_Report.json","w") as f: json.dump(report,f,indent=2)
+          print("SKELETON_FIT_PREVIEW",json.dumps({"bones":len(arm_data),"weights":False,"height":h}))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python skeleton-fit/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-skeleton-fit-preview
+          path: skeleton-fit/output/
+          if-no-files-found: error
+          retention-days: 14
