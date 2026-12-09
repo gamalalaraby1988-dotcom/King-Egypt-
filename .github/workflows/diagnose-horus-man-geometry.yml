@@ -18,73 +18,72 @@ jobs:
           ref: feature/expanded-city-master-plan
       - name: Setup Blender
         uses: ./.github/actions/setup-blender
-      - name: Inspect mesh topology without modifying source
+      - name: Audit boundary edges by connected component
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p horus-man-geometry-diagnostic/output
           cat > horus-man-geometry-diagnostic/diagnose.py <<'PY'
-          import bpy, os, json, math
-          from mathutils import Vector
+          import bpy, os, json, bmesh
           src=os.path.abspath("assets/Horus Man.glb")
           bpy.ops.import_scene.gltf(filepath=src)
           body=next((o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
           if body is None: raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
           me=body.data
-          me.calc_loop_triangles()
-          world=[body.matrix_world @ v.co for v in me.vertices]
-          lo=[min(v[i] for v in world) for i in range(3)]
-          hi=[max(v[i] for v in world) for i in range(3)]
-          used=set()
-          adjacency=[[] for _ in me.vertices]
-          for e in me.edges:
-              a,b=e.vertices
-              used.add(a); used.add(b)
-              adjacency[a].append(b); adjacency[b].append(a)
-          seen=set(); components=[]
-          for start in used:
-              if start in seen: continue
-              stack=[start]; seen.add(start); count=0
-              while stack:
-                  u=stack.pop(); count+=1
-                  for v in adjacency[u]:
-                      if v not in seen: seen.add(v); stack.append(v)
-              components.append(count)
-          bm=None
-          import bmesh
           bm=bmesh.new(); bm.from_mesh(me)
-          boundary=sum(1 for e in bm.edges if e.is_boundary)
-          wire=sum(1 for e in bm.edges if e.is_wire)
-          nonmanifold=sum(1 for e in bm.edges if not e.is_manifold)
-          loose_vertices=sum(1 for v in bm.verts if not v.link_edges)
-          zero_area=sum(1 for f in bm.faces if f.calc_area()<1e-12)
+          bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table(); bm.faces.ensure_lookup_table()
+          unseen=set(bm.verts); components=[]
+          while unseen:
+              seed=unseen.pop(); stack=[seed]; verts=[seed]
+              while stack:
+                  v=stack.pop()
+                  for e in v.link_edges:
+                      other=e.other_vert(v)
+                      if other in unseen:
+                          unseen.remove(other); stack.append(other); verts.append(other)
+              vset=set(verts)
+              edges={e for v in verts for e in v.link_edges}
+              faces={f for v in verts for f in v.link_faces}
+              boundary=sum(1 for e in edges if e.is_boundary)
+              nonmanifold=sum(1 for e in edges if not e.is_manifold)
+              coords=[body.matrix_world @ v.co for v in verts]
+              mins=[round(min(p[i] for p in coords),5) for i in range(3)]
+              maxs=[round(max(p[i] for p in coords),5) for i in range(3)]
+              mats={}
+              for face in faces:
+                  idx=str(face.material_index)
+                  mats[idx]=mats.get(idx,0)+1
+              components.append({
+                  "vertices":len(verts),"edges":len(edges),"faces":len(faces),
+                  "boundary_edges":boundary,"nonmanifold_edges":nonmanifold,
+                  "bounds_min":mins,"bounds_max":maxs,"material_face_counts":mats
+              })
           bm.free()
+          components.sort(key=lambda c:(c["vertices"],c["faces"]),reverse=True)
           report={
             "source":"assets/Horus Man.glb","source_modified":False,
-            "object":body.name,"vertices":len(me.vertices),"edges":len(me.edges),
-            "faces":len(me.polygons),"triangles":len(me.loop_triangles),
-            "dimensions_world":[round(hi[i]-lo[i],6) for i in range(3)],
-            "bounds_world_min":[round(x,6) for x in lo],
-            "bounds_world_max":[round(x,6) for x in hi],
-            "object_location":[round(x,6) for x in body.location],
-            "object_rotation":[round(x,6) for x in body.rotation_euler],
-            "object_scale":[round(x,6) for x in body.scale],
+            "mesh":body.name,"vertices":len(me.vertices),"edges":len(me.edges),
+            "faces":len(me.polygons),"materials":len(me.materials),
             "connected_components":len(components),
-            "largest_component_vertices":max(components) if components else 0,
-            "smallest_component_vertices":min(components) if components else 0,
-            "boundary_edges":boundary,"wire_edges":wire,
-            "nonmanifold_edges":nonmanifold,"loose_vertices":loose_vertices,
-            "zero_area_faces":zero_area,
-            "materials":len(me.materials),
-            "diagnosis":"TOPOLOGY_REVIEW_REQUIRED" if nonmanifold or loose_vertices or zero_area else "BASIC_TOPOLOGY_COUNTS_RECORDED"
+            "components_with_boundary_edges":sum(c["boundary_edges"]>0 for c in components),
+            "components_without_boundary_edges":sum(c["boundary_edges"]==0 for c in components),
+            "total_boundary_edges":sum(c["boundary_edges"] for c in components),
+            "largest_components":components[:40],
+            "small_components_summary":{
+              "under_50_vertices":sum(c["vertices"]<50 for c in components),
+              "under_200_vertices":sum(c["vertices"]<200 for c in components),
+              "under_1000_vertices":sum(c["vertices"]<1000 for c in components)
+            },
+            "diagnosis":"COMPONENT_BOUNDARY_AUDIT_READY"
           }
-          with open("horus-man-geometry-diagnostic/output/geometry-diagnostic.json","w") as f: json.dump(report,f,indent=2)
-          print("HORUS_GEOMETRY_DIAGNOSTIC:",json.dumps(report))
+          out="horus-man-geometry-diagnostic/output/component-boundary-audit.json"
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print("HORUS_COMPONENT_BOUNDARY_AUDIT:",json.dumps(report))
           PY
           blender -b -t 2 --python-exit-code 1 --python horus-man-geometry-diagnostic/diagnose.py
       - uses: actions/upload-artifact@v4
         with:
-          name: horus-man-geometry-diagnostic
+          name: horus-man-component-boundary-audit
           path: horus-man-geometry-diagnostic/output/
           if-no-files-found: error
           retention-days: 14
