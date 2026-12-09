@@ -3,7 +3,7 @@ on:
   push:
     branches: [experiment/tf-char-anatomical-mesh-audit]
     paths:
-      - .github/workflows/tf-character-skeleton-fit-preview-v2-v2.yml
+      - .github/workflows/tf-character-skeleton-fit-preview-v2.yml
       - assets/TF_char_main.fbx
   workflow_dispatch:
 permissions:
