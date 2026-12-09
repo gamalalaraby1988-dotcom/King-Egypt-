@@ -1,5 +1,9 @@
 name: TF Character Remove Verified Blocker
 on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-remove-verified-blocker.yml
   workflow_dispatch:
 permissions:
   contents: write
