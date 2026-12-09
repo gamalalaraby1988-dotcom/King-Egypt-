@@ -369,14 +369,3 @@ func _try_step_up(delta: float) -> void:
 	var step_height := clampf(max_step_height + landing.get_travel().y, 0.0, max_step_height)
 	if step_height > 0.01:
 		global_position.y += step_height
-
-
-## Vehicle-seat visual state. Call true only after a vehicle seat is successfully occupied,
-## and false after the player has exited. Ordinary chairs and scooter mounting do not call this.
-var vehicle_seated := false
-
-func set_vehicle_seated(is_seated: bool) -> void:
-	vehicle_seated = is_seated
-	var avatar := get_node_or_null("AvatarVisual")
-	if is_instance_valid(avatar) and avatar.has_method("set_vehicle_seated"):
-		avatar.call("set_vehicle_seated", is_seated)
