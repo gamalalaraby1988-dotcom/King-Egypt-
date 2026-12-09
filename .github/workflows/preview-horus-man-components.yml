@@ -45,6 +45,12 @@ jobs:
           parts=[o for o in scene.objects if o.type=="MESH" and o!=body and o.name.startswith("HORUS_MAN_DIAGNOSTIC_WORKING_COPY")]
           if not parts:
               parts=[work]
+          # Render only the separated diagnostic copy. Hide the imported source mesh
+          # and any unrelated imported scene geometry (such as oversized ground planes).
+          part_ids={ob.as_pointer() for ob in parts}
+          for ob in list(scene.objects):
+              if ob.as_pointer() not in part_ids:
+                  ob.hide_render=True
           for i,ob in enumerate(parts):
               hue=(i*0.618033988749895)%1.0
               rgb=colorsys.hsv_to_rgb(hue,0.72,0.95)
