@@ -1,0 +1,106 @@
+name: Audit Horus Man Skin Weights
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/audit-horus-man-weights.yml"
+      - "assets/Horus Man.glb"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Generate isolated rig and audit vertex weights
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-weight-audit/output
+          cat > horus-man-weight-audit/audit.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          body=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
+          for ob in list(scene.objects):
+              if ob.type=="MESH" and ob != body and ob.name=="Cube" and len(ob.data.vertices)==8:
+                  bpy.data.objects.remove(ob,do_unlink=True)
+          corners=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          lo=Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+          height=hi.z-lo.z
+          if height<=0: raise RuntimeError("INVALID_BODY_HEIGHT")
+          bpy.ops.preferences.addon_enable(module="rigify")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          bpy.ops.object.mode_set(mode="EDIT")
+          eb=meta.data.edit_bones
+          pts=[Vector(v) for b in eb for v in (b.head,b.tail)]
+          rz0=min(v.z for v in pts); rz1=max(v.z for v in pts)
+          scale=height/(rz1-rz0); center=(lo+hi)*0.5
+          for b in eb:
+              for attr in ("head","tail"):
+                  v=(getattr(b,attr)-Vector((0,0,rz0)))*scale
+                  v.x+=center.x; v.y+=center.y; v.z+=lo.z
+                  setattr(b,attr,v)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.ops.object.select_all(action="DESELECT")
+          meta.select_set(True); bpy.context.view_layer.objects.active=meta
+          bpy.ops.pose.rigify_generate()
+          rigs=[o for o in scene.objects if o.type=="ARMATURE" and o!=meta]
+          if not rigs: raise RuntimeError("RIGIFY_CONTROL_RIG_GENERATION_FAILED")
+          rig=rigs[-1]
+          bpy.ops.object.select_all(action="DESELECT")
+          body.select_set(True); rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+          deform_names={b.name for b in rig.data.bones if b.use_deform}
+          groups={g.name:g.index for g in body.vertex_groups}
+          deform_group_names=sorted(deform_names.intersection(groups))
+          weighted=0; unweighted=0; sums=[]; zero_membership=0
+          for v in body.data.vertices:
+              total=0.0
+              for m in v.groups:
+                  total+=m.weight
+              sums.append(total)
+              if total>1e-6: weighted+=1
+              else: unweighted+=1
+          group_stats=[]
+          for g in body.vertex_groups:
+              count=0; maxw=0.0
+              for v in body.data.vertices:
+                  for m in v.groups:
+                      if m.group==g.index:
+                          count+=1; maxw=max(maxw,m.weight)
+              group_stats.append({"name":g.name,"vertex_memberships":count,"max_weight":round(maxw,6),"is_deform_bone":g.name in deform_names})
+          report={
+            "source":"assets/Horus Man.glb","source_modified":False,
+            "mesh":"guitarist","vertices":len(body.data.vertices),
+            "control_bones":len(rig.data.bones),"deform_bones":len(deform_names),
+            "vertex_groups":len(body.vertex_groups),
+            "groups_matching_deform_bones":len(deform_group_names),
+            "weighted_vertices":weighted,"unweighted_vertices":unweighted,
+            "weight_sum_min":round(min(sums),6) if sums else None,
+            "weight_sum_max":round(max(sums),6) if sums else None,
+            "groups":group_stats,
+            "diagnosis":"WEIGHT_COVERAGE_GAP" if unweighted else ("GROUPS_NOT_ALIGNED_TO_DEFORM_BONES" if not deform_group_names else "COVERAGE_PRESENT_REVIEW_NORMALIZATION")
+          }
+          with open("horus-man-weight-audit/output/weight-audit.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_WEIGHT_AUDIT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-weight-audit/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-weight-audit
+          path: horus-man-weight-audit/output/
+          if-no-files-found: error
+          retention-days: 14
