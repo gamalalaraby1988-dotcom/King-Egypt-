@@ -70,6 +70,9 @@ jobs:
           # orientation, then fit the actual bone coordinates in body space.
           rotation=rig.matrix_world.to_quaternion().to_matrix()
           rig.parent=None
+          # The measured body and Mixamo rig have their horizontal axes swapped.
+          # Rotate the armature 90 degrees around vertical Z before fitting.
+          rotation=Matrix.Rotation(math.radians(90.0),3,'Z') @ rotation
           rig.matrix_world=rotation.to_4x4()
           bpy.context.view_layer.update()
           def bone_bounds(arm):
