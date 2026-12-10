@@ -1,0 +1,167 @@
+name: TF Char Meshy alignment preview
+
+on:
+  push:
+    branches:
+      - experiment/tf-char-anatomical-mesh-audit
+    paths:
+      - .github/workflows/tf-char-meshy-alignment-preview.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+
+      - name: Prepare isolated preview inputs
+        run: |
+          mkdir -p audit_output
+          test -s assets/TF_char_main.fbx
+          test -s assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb
+
+      - name: Install Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget xz-utils
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+          /opt/blender/blender --version
+
+      - name: Render original character with candidate donor skeleton overlay
+        run: |
+          cat > preview.py <<'PY'
+          import bpy, json, os, math
+          from mathutils import Vector
+          root=os.getcwd()
+          original=os.path.join(root,"assets","TF_char_main.fbx")
+          donor=os.path.join(root,"assets","Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb")
+          outdir=os.path.join(root,"audit_output")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          bpy.ops.import_scene.fbx(filepath=original)
+          original_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not original_meshes:
+              raise RuntimeError("Original FBX contains no mesh objects")
+          def bounds(objects):
+              pts=[o.matrix_world @ Vector(c) for o in objects for c in o.bound_box]
+              return Vector(tuple(min(p[i] for p in pts) for i in range(3))), Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          omin,omax=bounds(original_meshes)
+          original_height=omax.z-omin.z
+          original_center=(omin+omax)*0.5
+
+          bpy.ops.import_scene.gltf(filepath=donor)
+          donor_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o not in original_meshes]
+          donor_arm=next((o for o in bpy.context.scene.objects if o.type=="ARMATURE"),None)
+          if not donor_meshes or donor_arm is None:
+              raise RuntimeError("Meshy donor mesh or armature missing")
+          donor_meshes=[o for o in donor_meshes if o.name.lower()!="icosphere"]
+          if not donor_meshes:
+              raise RuntimeError("No valid donor character mesh after excluding Icosphere")
+          dmin,dmax=bounds(donor_meshes)
+          donor_height=dmax.z-dmin.z
+          if donor_height<=0 or original_height<=0:
+              raise RuntimeError("Invalid character height")
+          candidate_scale=original_height/donor_height
+          donor_center=(dmin+dmax)*0.5
+          offset=original_center-(donor_center*candidate_scale)
+
+          # Keep original meshes untouched; hide only the donor skin and unrelated Icosphere.
+          for o in donor_meshes:
+              o.hide_render=True
+              o.hide_viewport=True
+          for o in bpy.context.scene.objects:
+              if o.type=="MESH" and o.name.lower()=="icosphere":
+                  o.hide_render=True
+                  o.hide_viewport=True
+
+          # Build temporary render-only bone guides transformed into original-character space.
+          mat=bpy.data.materials.new("TEMP_Donor_Bone_Guide_Gold")
+          mat.diffuse_color=(0.95,0.55,0.08,1)
+          mat.use_nodes=True
+          mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(0.95,0.55,0.08,1)
+          mat.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value=0.25
+          mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value=0.35
+          created=[]
+          def point(p):
+              return Vector(p)*candidate_scale+offset
+          def rod(a,b,radius):
+              a=point(a); b=point(b); delta=b-a
+              if delta.length<1e-5: return
+              mid=(a+b)*0.5
+              bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=radius, depth=delta.length, location=mid)
+              o=bpy.context.object
+              o.rotation_mode="QUATERNION"
+              o.rotation_quaternion=delta.to_track_quat("Z","Y")
+              o.name="TEMP_DonorBone_"+str(len(created))
+              o.data.materials.append(mat)
+              created.append(o)
+          for bone in donor_arm.data.bones:
+              head=donor_arm.matrix_world @ bone.head_local
+              tail=donor_arm.matrix_world @ bone.tail_local
+              rod(head,tail,0.006 if bone.parent else 0.010)
+          # Render setup: front orthographic view; no source files are saved or changed.
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=1600
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          world=scene.world or bpy.data.worlds.new("PreviewWorld")
+          scene.world=world
+          world.color=(0.12,0.12,0.12)
+          def area(name,loc,power,size):
+              bpy.ops.object.light_add(type="AREA", location=loc)
+              l=bpy.context.object; l.name=name; l.data.energy=power; l.data.shape="DISK"; l.data.size=size
+              l.rotation_euler=(Vector((0,0,original_center.z))-l.location).to_track_quat("-Z","Y").to_euler()
+          area("Preview_Key",(2,-3,3),900,4)
+          area("Preview_Fill",(-2,-2,1),500,3)
+          bpy.ops.object.camera_add(location=(original_center.x,original_center.y-4.5,original_center.z))
+          cam=bpy.context.object
+          cam.rotation_euler=(math.pi/2,0,0)
+          cam.data.type="ORTHO"
+          cam.data.ortho_scale=max(original_height*1.22,1.9)
+          scene.camera=cam
+          scene.render.filepath=os.path.join(outdir,"tf_char_original_with_candidate_skeleton_front.png")
+          bpy.ops.render.render(write_still=True)
+          report={
+            "preview_type":"diagnostic overlay only",
+            "original_mesh_objects":[o.name for o in original_meshes],
+            "original_mesh_count":len(original_meshes),
+            "donor_armature":donor_arm.name,
+            "donor_bone_count":len(donor_arm.data.bones),
+            "donor_skin_used_in_render":False,
+            "unrelated_icosphere_used":False,
+            "original_height":round(original_height,6),
+            "donor_mesh_height":round(donor_height,6),
+            "candidate_uniform_scale":round(candidate_scale,6),
+            "original_bounds_min":[round(v,6) for v in omin],
+            "original_bounds_max":[round(v,6) for v in omax],
+            "donor_bounds_min":[round(v,6) for v in dmin],
+            "donor_bounds_max":[round(v,6) for v in dmax],
+            "safety":{"original_file_modified":False,"donor_file_modified":False,"weights_transferred":False,"source_meshes_replaced":False},
+            "warning":"Candidate scale and bounding-box centering are diagnostic only. Bone-to-anatomy fit must be visually reviewed; no rig binding or weight transfer was performed."
+          }
+          with open(os.path.join(outdir,"tf_char_alignment_preview_report.json"),"w") as f:
+              json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          /opt/blender/blender --background --factory-startup --python preview.py
+          test -s audit_output/tf_char_original_with_candidate_skeleton_front.png
+          test -s audit_output/tf_char_alignment_preview_report.json
+
+      - name: Upload alignment preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-meshy-alignment-preview
+          path: audit_output/
+          if-no-files-found: error
