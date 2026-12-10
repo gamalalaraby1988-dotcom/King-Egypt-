@@ -1,0 +1,123 @@
+name: TF Char Meshy material compatibility audit
+
+on:
+  push:
+    branches:
+      - experiment/tf-char-anatomical-mesh-audit
+    paths:
+      - .github/workflows/tf-char-meshy-material-compatibility.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+
+      - name: Verify original and Meshy source files
+        run: |
+          mkdir -p audit_output
+          test -s assets/TF_char_main.fbx
+          test -s assets/TF_char_main.blend
+          test -s assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb
+
+      - name: Install Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget xz-utils libegl1 libgl1 libx11-6 libxext6 libxrender1
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+          /opt/blender/blender --version
+
+      - name: Inspect materials, image textures, UVs and donor mesh
+        run: |
+          cat > material_audit.py <<'PY'
+          import bpy, json, os
+          root=os.getcwd()
+          out=os.path.join(root,"audit_output","tf_char_meshy_material_compatibility.json")
+          original_fbx=os.path.join(root,"assets","TF_char_main.fbx")
+          original_blend=os.path.join(root,"assets","TF_char_main.blend")
+          donor_glb=os.path.join(root,"assets","Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb")
+
+          def mat_info(mat):
+              if mat is None: return None
+              images=[]
+              nodes=[]
+              if mat.use_nodes and mat.node_tree:
+                  for n in mat.node_tree.nodes:
+                      nodes.append({"type":n.type,"name":n.name})
+                      if n.type=="TEX_IMAGE" and n.image:
+                          images.append({"name":n.image.name,"filepath":n.image.filepath,
+                            "packed":bool(n.image.packed_file),
+                            "size":[int(n.image.size[0]),int(n.image.size[1])],
+                            "channels":int(n.image.channels)})
+              return {"name":mat.name,"use_nodes":mat.use_nodes,
+                "diffuse_color":[round(float(x),5) for x in mat.diffuse_color],
+                "nodes":nodes,"images":images}
+
+          def mesh_info(o):
+              return {"name":o.name,"vertices":len(o.data.vertices),
+                "polygons":len(o.data.polygons),
+                "material_slots":[mat_info(m.material) for m in o.material_slots],
+                "uv_layers":[{"name":u.name,"active":u.active,
+                  "data_count":len(u.data)} for u in o.data.uv_layers],
+                "vertex_groups":[g.name for g in o.vertex_groups],
+                "bounds_dimensions":[round(float(x),6) for x in o.dimensions]}
+
+          # Prefer the original .blend as the authoritative material source, then audit FBX separately.
+          bpy.ops.wm.open_mainfile(filepath=original_blend)
+          blend_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          blend_report={"meshes":[mesh_info(o) for o in blend_meshes],
+            "all_materials":[mat_info(m) for m in bpy.data.materials],
+            "packed_images":[im.name for im in bpy.data.images if im.packed_file],
+            "missing_images":[{"name":im.name,"filepath":im.filepath} for im in bpy.data.images if im.source=="FILE" and not im.packed_file and not os.path.exists(bpy.path.abspath(im.filepath))]}
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          bpy.ops.import_scene.fbx(filepath=original_fbx)
+          fbx_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          fbx_report={"meshes":[mesh_info(o) for o in fbx_meshes],
+            "all_materials":[mat_info(m) for m in bpy.data.materials],
+            "packed_images":[im.name for im in bpy.data.images if im.packed_file],
+            "missing_images":[{"name":im.name,"filepath":im.filepath} for im in bpy.data.images if im.source=="FILE" and not im.packed_file and not os.path.exists(bpy.path.abspath(im.filepath))]}
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=donor_glb)
+          donor_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.lower()!="icosphere"]
+          donor_report={"meshes":[mesh_info(o) for o in donor_meshes],
+            "all_materials":[mat_info(m) for m in bpy.data.materials],
+            "armatures":[{"name":o.name,"bone_count":len(o.data.bones)} for o in bpy.context.scene.objects if o.type=="ARMATURE"],
+            "actions":[{"name":a.name,"frames":[int(a.frame_range[0]),int(a.frame_range[1])]} for a in bpy.data.actions]}
+          orig_mats={m["name"] for m in blend_report["all_materials"]}
+          donor_mats={m["name"] for m in donor_report["all_materials"]}
+          donor_uv=sum(len(m["uv_layers"]) for m in donor_report["meshes"])
+          donor_slots=sum(len(m["material_slots"]) for m in donor_report["meshes"])
+          report={"original_blend":blend_report,"original_fbx":fbx_report,"meshy_donor":donor_report,
+            "comparison":{"original_blend_material_names":sorted(orig_mats),
+              "donor_material_names":sorted(donor_mats),
+              "matching_material_names":sorted(orig_mats & donor_mats),
+              "donor_total_uv_layers":donor_uv,"donor_total_material_slots":donor_slots,
+              "original_blend_mesh_count":len(blend_report["meshes"]),
+              "donor_character_mesh_count":len(donor_report["meshes"])},
+            "safety":{"source_blend_modified":False,"source_fbx_modified":False,
+              "source_glb_modified":False,"materials_assigned_to_donor":False,
+              "uvs_changed":False,"rig_or_animations_changed":False},
+            "decision":"Read-only compatibility audit only. Do not assign original materials by slot index. If donor UV layout and material regions are incompatible, create a separate texture-baked or projection-based preview after visual review."}
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          /opt/blender/blender --background --factory-startup --python material_audit.py
+          test -s audit_output/tf_char_meshy_material_compatibility.json
+
+      - name: Upload material compatibility report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-meshy-material-compatibility
+          path: audit_output/tf_char_meshy_material_compatibility.json
+          if-no-files-found: error
