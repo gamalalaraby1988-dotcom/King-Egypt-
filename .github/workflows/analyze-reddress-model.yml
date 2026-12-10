@@ -1,0 +1,127 @@
+name: Analyze RedDressSecretAgent Model
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - ".github/workflows/analyze-reddress-model.yml"
+      - "assets/RedDressSecretAgent.7z"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
+      - name: Extract source archive and inspect model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p analysis/source analysis/nested analysis/report
+          7z x -y assets/RedDressSecretAgent.7z -oanalysis/source
+          python3 - <<'PY'
+          import os, zipfile, json, math
+          from collections import Counter
+          root = "analysis/source"
+          report = []
+          files = []
+          for base, dirs, names in os.walk(root):
+              dirs.sort()
+              for name in sorted(names):
+                  p = os.path.join(base, name)
+                  files.append(p)
+                  report.append(f"- {os.path.relpath(p, root)} ({os.path.getsize(p):,} bytes)")
+          report_text = ["# RedDressSecretAgent model analysis", "", "## Extracted source files", *report, ""]
+          obj_files = [p for p in files if p.lower().endswith(".obj")]
+          if not obj_files:
+              raise SystemExit("No OBJ model found in extracted source archive")
+          obj = obj_files[0]
+          vertices, faces, groups, objects, mtllibs = [], 0, [], [], []
+          with open(obj, "r", encoding="utf-8", errors="replace") as f:
+              for line in f:
+                  s = line.strip()
+                  if s.startswith("v "):
+                      parts = s.split()
+                      if len(parts) >= 4:
+                          try: vertices.append(tuple(map(float, parts[1:4])))
+                          except ValueError: pass
+                  elif s.startswith("f "): faces += 1
+                  elif s.startswith("g "): groups.append(s[2:].strip())
+                  elif s.startswith("o "): objects.append(s[2:].strip())
+                  elif s.startswith("mtllib "): mtllibs.append(s[7:].strip())
+          if vertices:
+              mins = [min(v[i] for v in vertices) for i in range(3)]
+              maxs = [max(v[i] for v in vertices) for i in range(3)]
+              dims = [maxs[i]-mins[i] for i in range(3)]
+              report_text += ["## OBJ geometry", f"- Model: {os.path.basename(obj)}",
+                f"- Vertices: {len(vertices):,}", f"- Faces: {faces:,}",
+                f"- Bounding box min: {mins}", f"- Bounding box max: {maxs}",
+                f"- Dimensions (OBJ units): {dims}",
+                f"- Largest dimension: {max(dims):.6f}", ""]
+          report_text += ["## Mesh organization",
+            f"- Objects: {objects if objects else 'No named objects'}",
+            f"- Groups: {groups if groups else 'No named groups'}",
+            f"- Material libraries: {mtllibs if mtllibs else 'None referenced'}", ""]
+          image_ext = {".png",".jpg",".jpeg",".tga",".bmp",".webp"}
+          rig_ext = {".fbx",".dae",".gltf",".glb",".bvh"}
+          found_images, found_rig = [], []
+          for p in files:
+              ext = os.path.splitext(p)[1].lower()
+              if ext in image_ext: found_images.append(p)
+              if ext in rig_ext: found_rig.append(p)
+          for p in files:
+              if p.lower().endswith(".zip"):
+                  try:
+                      with zipfile.ZipFile(p) as z:
+                          bad = z.testzip()
+                          names = [i for i in z.infolist() if not i.is_dir()]
+                          safe = all(not os.path.isabs(i.filename) and ".." not in i.filename.replace("\\","/").split("/") for i in names)
+                          if not safe:
+                              report_text += [f"## Nested ZIP: {os.path.basename(p)}", "- Skipped extraction: unsafe member path detected", ""]
+                              continue
+                          dest = "analysis/nested"
+                          z.extractall(dest)
+                          report_text += [f"## Nested ZIP: {os.path.basename(p)}",
+                            f"- Integrity: {'PASS' if bad is None else 'FAIL'}",
+                            f"- Files: {len(names)}",
+                            f"- Image files: {sum(os.path.splitext(i.filename)[1].lower() in image_ext for i in names)}", ""]
+                  except zipfile.BadZipFile:
+                      report_text += [f"## Nested ZIP: {os.path.basename(p)}", "- Invalid ZIP archive", ""]
+          report_text += ["## Rig and texture check",
+            f"- Image files found: {len(found_images)}",
+            *[f"  - {os.path.relpath(p, root)}" for p in found_images],
+            f"- Separate rig-capable files found: {len(found_rig)}",
+            *[f"  - {os.path.relpath(p, root)}" for p in found_rig],
+            "", "Note: OBJ is geometry/material-reference format; it does not itself provide a skeletal rig."]
+          os.makedirs("analysis/report", exist_ok=True)
+          with open("analysis/report/model-analysis.md","w",encoding="utf-8") as f:
+              f.write("\n".join(report_text)+"\n")
+          with open("analysis/report/summary.json","w",encoding="utf-8") as f:
+              json.dump({"obj":os.path.basename(obj),"vertices":len(vertices),"faces":faces,
+                "dimensions_obj_units":dims if vertices else None,"objects":objects,
+                "groups":groups,"material_libraries":mtllibs,
+                "image_files":len(found_images),"rig_files":len(found_rig)},f,indent=2)
+          print("\n".join(report_text))
+          PY
+
+      - name: Upload model analysis report
+        uses: actions/upload-artifact@v4
+        with:
+          name: reddress-secret-agent-model-analysis
+          path: analysis/report/
+          if-no-files-found: error
+          retention-days: 14
