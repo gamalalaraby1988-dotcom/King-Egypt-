@@ -21,7 +21,13 @@ jobs:
       - name: Install Blender and archive tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender p7zip-full libegl1 libgl1 libgl1-mesa-dri
+          sudo apt-get install -y blender p7zip-full unzip python3-numpy libegl1 libgl1 libgl1-mesa-dri
+          # The OBJ references its texture inside the nested JPEG archive.
+          TEXZIP="$(find fit/source -type f -iname '*.zip' -print -quit)"
+          if [ -n "$TEXZIP" ]; then
+            mkdir -p fit/source/RedDressSecretAgent.fbm
+            unzip -o "$TEXZIP" -d fit/source/RedDressSecretAgent.fbm
+          fi
       - name: Import sources, remove FBX meshes, fit rig height and prepare preview files
         shell: bash
         run: |
