@@ -86,7 +86,8 @@ jobs:
           report={"source":src,"source_mesh_count":len(meshes),"source_objects":records,
             "character_bounds":{"min":list(lo),"max":list(hi),"height":height,
               "width":hi.x-lo.x,"depth":hi.y-lo.y},
-            "body_low_connected_components":components,"body_low_component_count":len(components),\n            "body_low_slice_count":len(slices),"body_low_slices":slices,
+            "body_low_connected_components":components,"body_low_component_count":len(components),
+            "body_low_slice_count":len(slices),"body_low_slices":slices,
             "status":"MEASUREMENTS_ONLY_NO_ARMATURE_NO_WEIGHTS_NO_SOURCE_EDITS"}
           out="tf-char-geometry-audit"
           with open(out+"/geometry_report.json","w") as f: json.dump(report,f,indent=2)
