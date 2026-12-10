@@ -30,7 +30,7 @@ jobs:
       - name: Install Blender 4.2 LTS
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget xz-utils
+          sudo apt-get install -y wget xz-utils libegl1 libgl1 libx11-6 libxext6 libxrender1
           wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -O /tmp/blender.tar.xz
           sudo mkdir -p /opt/blender
           sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
