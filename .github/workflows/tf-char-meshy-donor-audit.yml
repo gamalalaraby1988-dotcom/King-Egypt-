@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p audit_input audit_output
           cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb audit_input/meshy_donor.glb
-          test -s TF_char_main.fbx
+          test -s assets/TF_char_main.fbx
 
       - name: Install Blender
         run: |
@@ -38,7 +38,7 @@ jobs:
           import bpy, json, os
           from mathutils import Vector
           root = os.getcwd()
-          original = os.path.join(root, "TF_char_main.fbx")
+          original = os.path.join(root, "assets", "TF_char_main.fbx")
           donor = os.path.join(root, "audit_input", "meshy_donor.glb")
           out = os.path.join(root, "audit_output", "tf_char_meshy_compatibility.json")
 
