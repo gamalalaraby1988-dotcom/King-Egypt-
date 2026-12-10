@@ -35,6 +35,11 @@ jobs:
           find fit/source -type f \( -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) -print
           OBJ="$(find fit/source -type f -iname '*.obj' -print -quit)"
           test -n "$OBJ"
+          # Place the extracted base-color texture at the relative path expected by the OBJ material file.
+          OBJ_DIR="$(dirname "$OBJ")"
+          mkdir -p "$OBJ_DIR/RedDressSecretAgent.fbm"
+          TEX="$(find "$OBJ_DIR/RedDressSecretAgent.fbm" -type f \( -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) -print -quit)"
+          if [ -n "$TEX" ]; then cp "$TEX" "$OBJ_DIR/RedDressSecretAgent.fbm/RedDressSecretAgent_basecolor.JPEG"; fi
           export MODEL_OBJ="$OBJ"
           export RIG_FBX="$PWD/assets/Start Walking.fbx"
           export LIBGL_ALWAYS_SOFTWARE=1
@@ -138,7 +143,7 @@ jobs:
           }
           with open('fit/output/fit-report.json','w') as f: json.dump(report,f,indent=2)
           # Render a useful inspection image with the fitted rig visible through the body.
-          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.engine='BLENDER_EEVEE'
           scene.render.resolution_x=1280
           scene.render.resolution_y=720
           scene.render.resolution_percentage=100
