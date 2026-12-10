@@ -120,8 +120,12 @@ jobs:
           for v in verts:
               if any(g.weight>1e-6 for g in v.groups): weighted+=1
           # Pose a deform bone temporarily and verify evaluated mesh actually moves.
-          target=next((b for b in rig.pose.bones if b.bone.use_deform and ("upper_arm" in b.name.lower() or "forearm" in b.name.lower())),None)
-          if target is None: target=next((b for b in rig.pose.bones if b.bone.use_deform),None)
+          # Rigify DEF bones are driven by control bones; rotate an FK control for a real pose test.
+          controls=list(rig.pose.bones)
+          target=next((b for b in controls if "upper_arm_fk" in b.name.lower() and b.name.lower().endswith(".l")),None)
+          if target is None: target=next((b for b in controls if "upper_arm_fk" in b.name.lower()),None)
+          if target is None: target=next((b for b in controls if "upper_arm" in b.name.lower() and not b.name.lower().startswith("def-") and not b.name.lower().startswith("org-")),None)
+          if target is None: target=next((b for b in controls if "forearm_fk" in b.name.lower()),None)
           deps=bpy.context.evaluated_depsgraph_get()
           base=body.evaluated_get(deps).to_mesh()
           base_co=np.empty((len(base.vertices),3),dtype=np.float32)
