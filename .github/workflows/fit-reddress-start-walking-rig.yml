@@ -40,6 +40,7 @@ jobs:
           mkdir -p "$OBJ_DIR/RedDressSecretAgent.fbm"
           TEX="$(find "$OBJ_DIR/RedDressSecretAgent.fbm" -type f \( -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) -print -quit)"
           if [ -n "$TEX" ]; then cp "$TEX" "$OBJ_DIR/RedDressSecretAgent.fbm/RedDressSecretAgent_basecolor.JPEG"; fi
+          test -s "$OBJ_DIR/RedDressSecretAgent.fbm/RedDressSecretAgent_basecolor.JPEG"
           export MODEL_OBJ="$OBJ"
           export RIG_FBX="$PWD/assets/Start Walking.fbx"
           export LIBGL_ALWAYS_SOFTWARE=1
