@@ -1,0 +1,70 @@
+name: Inspect Start Walking FBX Animation
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/inspect-start-walking-fbx.yml"
+      - "assets/Start Walking.fbx"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect FBX skeleton and animation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p start-walking-inspection/output
+          cat > start-walking-inspection/inspect.py <<'PY'
+          import bpy, os, json
+          src=os.path.abspath("assets/Start Walking.fbx")
+          if not os.path.isfile(src): raise RuntimeError("START_WALKING_FBX_NOT_FOUND")
+          bpy.ops.import_scene.fbx(filepath=src, automatic_bone_orientation=False)
+          scene=bpy.context.scene
+          armatures=[]
+          for ob in scene.objects:
+              if ob.type=="ARMATURE":
+                  armatures.append({
+                    "name":ob.name,
+                    "bone_count":len(ob.data.bones),
+                    "bones":[{"name":b.name,"parent":b.parent.name if b.parent else None,
+                      "head":[round(v,5) for v in b.head_local],
+                      "tail":[round(v,5) for v in b.tail_local]} for b in ob.data.bones],
+                    "animation_data":bool(ob.animation_data),
+                    "action":ob.animation_data.action.name if ob.animation_data and ob.animation_data.action else None
+                  })
+          actions=[]
+          for a in bpy.data.actions:
+              fcurves=[]
+              for fc in a.fcurves:
+                  fcurves.append({"data_path":fc.data_path,"array_index":fc.array_index,
+                    "keyframes":len(fc.keyframe_points),
+                    "first_frame":min((p.co.x for p in fc.keyframe_points),default=None),
+                    "last_frame":max((p.co.x for p in fc.keyframe_points),default=None)})
+              actions.append({"name":a.name,"frame_range":[float(a.frame_range[0]),float(a.frame_range[1])],
+                "fcurve_count":len(fcurves),"curves":fcurves[:250]})
+          meshes=[{"name":o.name,"vertices":len(o.data.vertices),
+            "materials":[m.name if m else None for m in o.data.materials]} for o in scene.objects if o.type=="MESH"]
+          report={"source":"assets/Start Walking.fbx","source_modified":False,
+            "armatures":armatures,"actions":actions,"meshes":meshes,
+            "status":"FBX_ANIMATION_INSPECTED" if armatures and actions else "FBX_MISSING_ARMATURE_OR_ACTION"}
+          with open("start-walking-inspection/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("START_WALKING_INSPECTION_REPORT="+json.dumps(report))
+          if not armatures: raise RuntimeError("NO_ARMATURE_IN_START_WALKING_FBX")
+          if not actions: raise RuntimeError("NO_ANIMATION_ACTION_IN_START_WALKING_FBX")
+          PY
+          blender -b -t 2 --python-exit-code 1 --python start-walking-inspection/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: start-walking-fbx-inspection
+          path: start-walking-inspection/output/
+          if-no-files-found: error
+          retention-days: 14
