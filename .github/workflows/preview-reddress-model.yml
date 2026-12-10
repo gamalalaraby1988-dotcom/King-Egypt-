@@ -94,10 +94,11 @@ jobs:
           scene.camera = cam
           cam_data.type = 'ORTHO'
           cam_data.ortho_scale = span * 1.65
+          # Imported OBJ is upright on Z; Y is the depth axis.
           views = {
-              'front': Vector((0, 0, 1)),
-              'side': Vector((1, 0, 0)),
-              'top': Vector((0, 1, 0)),
+              'front': Vector((1, 0, 0)),
+              'side': Vector((0, 1, 0)),
+              'top': Vector((0, 0, 1)),
               'three_quarter': Vector((1.6, 1.6, 1.2)),
           }
           for name, direction in views.items():
@@ -106,8 +107,8 @@ jobs:
               scene.render.filepath = os.path.abspath(f'preview/output/{name}.png')
               bpy.ops.render.render(write_still=True)
           with open('preview/output/dimensions.txt', 'w') as f:
-              f.write('Imported mesh bounds (Blender units; Y is the measured height axis)\\n')
-              f.write(f'Min: {mins}\\nMax: {maxs}\\nDimensions X/Y/Z: {dims}\\n')
+              f.write('Imported mesh bounds (Blender units; Z is the measured height axis)\\n')
+              f.write(f'Min: {mins}\\nMax: {maxs}\\nDimensions X/Y/Z: {dims} (width/depth/height)\\n')
               f.write('No geometry was added to the character; camera and lights only.\\n')
           PY
           blender -b -t 2 --python preview/render.py
