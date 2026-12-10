@@ -119,33 +119,50 @@ jobs:
           weighted=0
           for v in verts:
               if any(g.weight>1e-6 for g in v.groups): weighted+=1
-          # Pose a deform bone temporarily and verify evaluated mesh actually moves.
-          # Rigify DEF bones are driven by control bones; rotate an FK control for a real pose test.
+          # Diagnose real deformation by testing multiple Rigify FK controls and local axes.
+          # Measure evaluated mesh coordinates after each isolated pose, then restore the best test pose.
           controls=list(rig.pose.bones)
-          target=next((b for b in controls if "upper_arm_fk" in b.name.lower() and b.name.lower().endswith(".l")),None)
-          if target is None: target=next((b for b in controls if "upper_arm_fk" in b.name.lower()),None)
-          if target is None: target=next((b for b in controls if "upper_arm" in b.name.lower() and not b.name.lower().startswith("def-") and not b.name.lower().startswith("org-")),None)
-          if target is None: target=next((b for b in controls if "forearm_fk" in b.name.lower()),None)
-          deps=bpy.context.evaluated_depsgraph_get()
-          base=body.evaluated_get(deps).to_mesh()
-          base_co=np.empty((len(base.vertices),3),dtype=np.float32)
-          base.vertices.foreach_get("co",base_co.ravel())
-          body.evaluated_get(deps).to_mesh_clear()
-          if target:
-              target.rotation_mode="XYZ"
-              target.rotation_euler.x=math.radians(18)
-              bpy.context.view_layer.update()
-          deps=bpy.context.evaluated_depsgraph_get()
-          moved=body.evaluated_get(deps).to_mesh()
-          moved_co=np.empty((len(moved.vertices),3),dtype=np.float32)
-          moved.vertices.foreach_get("co",moved_co.ravel())
-          body.evaluated_get(deps).to_mesh_clear()
-          displacement=float(np.linalg.norm(moved_co-base_co,axis=1).max()) if len(moved_co)==len(base_co) else 0.0
+          candidates=[b for b in controls if any(k in b.name.lower() for k in ("upper_arm","forearm","hand","shoulder")) and not any(k in b.name.lower() for k in ("def-","org-","mch-"))]
+          base_deps=bpy.context.evaluated_depsgraph_get()
+          base_eval=body.evaluated_get(base_deps)
+          base_mesh=base_eval.to_mesh()
+          base_co=np.empty((len(base_mesh.vertices),3),dtype=np.float32)
+          base_mesh.vertices.foreach_get("co",base_co.ravel())
+          base_eval.to_mesh_clear()
+          tests=[]
+          best=None
+          for candidate in candidates:
+              candidate.rotation_mode="XYZ"
+              for axis in range(3):
+                  candidate.rotation_euler=(0.0,0.0,0.0)
+                  candidate.rotation_euler[axis]=math.radians(18)
+                  bpy.context.view_layer.update()
+                  deps=bpy.context.evaluated_depsgraph_get()
+                  deps.update()
+                  evaluated=body.evaluated_get(deps)
+                  mesh=evaluated.to_mesh()
+                  moved_co=np.empty((len(mesh.vertices),3),dtype=np.float32)
+                  mesh.vertices.foreach_get("co",moved_co.ravel())
+                  evaluated.to_mesh_clear()
+                  displacement=float(np.linalg.norm(moved_co-base_co,axis=1).max()) if len(moved_co)==len(base_co) else 0.0
+                  tests.append({"bone":candidate.name,"axis":"XYZ"[axis],"degrees":18,"max_displacement":round(displacement,8),"constraints":[c.type for c in candidate.constraints]})
+                  if best is None or displacement>best["displacement"]:
+                      best={"bone":candidate.name,"axis":axis,"displacement":displacement}
+              candidate.rotation_euler=(0.0,0.0,0.0)
+          if best and best["displacement"]>1e-6:
+              chosen=rig.pose.bones[best["bone"]]
+              chosen.rotation_mode="XYZ"
+              chosen.rotation_euler=(0.0,0.0,0.0)
+              chosen.rotation_euler[best["axis"]]=math.radians(18)
+              target=chosen
+          else:
+              target=None
+          displacement=best["displacement"] if best else 0.0
           report={
             "source":"assets/Horus Man.glb","source_modified":False,"working_copy_only":True,
             "source_vertices":len(verts),"deform_bones":len(deform),
             "weighted_vertices":weighted,"weighting_method":"nearest four deform-bone segments with normalized inverse-distance weights",
-            "pose_test_bone":target.name if target else None,
+            "pose_test_bone":target.name if target else None,\n            "pose_test_axis":"XYZ"[best["axis"]] if target and best else None,\n            "pose_test_candidates":tests,
             "pose_test_angle_degrees":18 if target else 0,
             "maximum_vertex_displacement":round(displacement,8),
             "weights_created":weighted==len(verts),
