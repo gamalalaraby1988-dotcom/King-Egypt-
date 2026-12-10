@@ -104,7 +104,9 @@ jobs:
               o.name="TEMP_DonorBone_"+str(len(created))
               o.data.materials.append(mat)
               created.append(o)
-          for bone in donor_arm.data.bones:
+          deform_bones=[bone for bone in donor_arm.data.bones if bone.use_deform]
+          helper_bones=[bone.name for bone in donor_arm.data.bones if not bone.use_deform]
+          for bone in deform_bones:
               head=donor_arm.matrix_world @ bone.head_local
               tail=donor_arm.matrix_world @ bone.tail_local
               rod(head,tail,0.006 if bone.parent else 0.010)
@@ -139,6 +141,10 @@ jobs:
             "original_mesh_count":len(original_meshes),
             "donor_armature":donor_arm.name,
             "donor_bone_count":len(donor_arm.data.bones),
+            "deform_bone_count":len(deform_bones),
+            "non_deform_helper_bone_count":len(helper_bones),
+            "non_deform_helper_bones":helper_bones,
+            "rendered_bones":"deform bones only; non-deform controls excluded",
             "donor_skin_used_in_render":False,
             "unrelated_icosphere_used":False,
             "original_height":round(original_height,6),
@@ -149,7 +155,7 @@ jobs:
             "donor_bounds_min":[round(v,6) for v in dmin],
             "donor_bounds_max":[round(v,6) for v in dmax],
             "safety":{"original_file_modified":False,"donor_file_modified":False,"weights_transferred":False,"source_meshes_replaced":False},
-            "warning":"Candidate scale and bounding-box centering are diagnostic only. Bone-to-anatomy fit must be visually reviewed; no rig binding or weight transfer was performed."
+            "warning":"Candidate scale and bounding-box centering are diagnostic only. This preview excludes non-deform helper/control bones to reduce misleading protrusions. No rig binding or weight transfer was performed."
           }
           with open(os.path.join(outdir,"tf_char_alignment_preview_report.json"),"w") as f:
               json.dump(report,f,indent=2)
