@@ -1,0 +1,100 @@
+name: TF Char Meshy donor compatibility audit
+
+on:
+  push:
+    branches:
+      - experiment/tf-char-anatomical-mesh-audit
+    paths:
+      - .github/workflows/tf-char-meshy-donor-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+
+      - name: Download Blender donor from repository
+        run: |
+          mkdir -p audit_input audit_output
+          cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb audit_input/meshy_donor.glb
+          test -s TF_char_main.fbx
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Audit original FBX and Meshy GLB without modifying either
+        run: |
+          cat > audit.py <<'PY'
+          import bpy, json, os
+          from mathutils import Vector
+          root = os.getcwd()
+          original = os.path.join(root, "TF_char_main.fbx")
+          donor = os.path.join(root, "audit_input", "meshy_donor.glb")
+          out = os.path.join(root, "audit_output", "tf_char_meshy_compatibility.json")
+
+          def snapshot(label):
+              meshes=[]
+              for o in bpy.context.scene.objects:
+                  if o.type == "MESH":
+                      mats=[m.name if m else None for m in o.data.materials]
+                      meshes.append({"name":o.name,"vertices":len(o.data.vertices),
+                        "polygons":len(o.data.polygons),"materials":mats,
+                        "dimensions":[round(float(v),5) for v in o.dimensions],
+                        "parent":o.parent.name if o.parent else None,
+                        "armature_modifiers":[m.object.name if m.object else None for m in o.modifiers if m.type=="ARMATURE"]})
+              arms=[]
+              for o in bpy.context.scene.objects:
+                  if o.type=="ARMATURE":
+                      arms.append({"name":o.name,"bones":[b.name for b in o.data.bones],
+                        "bone_count":len(o.data.bones)})
+              actions=[]
+              for a in bpy.data.actions:
+                  actions.append({"name":a.name,"frame_start":int(a.frame_range[0]),
+                    "frame_end":int(a.frame_range[1]),"fcurves":len(a.fcurves)})
+              return {"meshes":meshes,"armatures":arms,"actions":actions,
+                      "scene_frame_start":bpy.context.scene.frame_start,
+                      "scene_frame_end":bpy.context.scene.frame_end}
+
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=original)
+          original_data=snapshot("original")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=donor)
+          donor_data=snapshot("donor")
+
+          report={"original_fbx":original_data,"meshy_donor_glb":donor_data,
+                  "safety":{"original_file_modified":False,"donor_file_modified":False,
+                    "original_meshes_replaced":False,"weights_transferred":False},
+                  "assessment":{}}
+          orig_names={m["name"] for m in original_data["meshes"]}
+          donor_bones=set(donor_data["armatures"][0]["bones"]) if donor_data["armatures"] else set()
+          report["assessment"]={
+            "original_mesh_count":len(original_data["meshes"]),
+            "original_armature_count":len(original_data["armatures"]),
+            "donor_armature_count":len(donor_data["armatures"]),
+            "donor_action_names":[a["name"] for a in donor_data["actions"]],
+            "original_named_meshes":sorted(orig_names),
+            "donor_has_mixamo_hips":"mixamorig:Hips" in donor_bones or "Hips" in donor_bones,
+            "next_step":"Review topology, coordinate basis, bone hierarchy and animation compatibility before any retarget or weight transfer."
+          }
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          blender --background --factory-startup --python audit.py
+
+      - name: Upload read-only audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-meshy-compatibility-audit
+          path: audit_output/tf_char_meshy_compatibility.json
+          if-no-files-found: error
