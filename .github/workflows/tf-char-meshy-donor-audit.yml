@@ -31,7 +31,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
 
       - name: Audit original FBX and Meshy GLB without modifying either
         run: |
@@ -91,7 +91,8 @@ jobs:
           with open(out,"w") as f: json.dump(report,f,indent=2)
           print(json.dumps(report,indent=2))
           PY
-          blender --background --factory-startup --python audit.py
+          PYTHONPATH=/usr/lib/python3/dist-packages:$PYTHONPATH blender --background --factory-startup --python audit.py
+          test -s audit_output/tf_char_meshy_compatibility.json
 
       - name: Upload read-only audit report
         uses: actions/upload-artifact@v4
