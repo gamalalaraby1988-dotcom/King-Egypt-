@@ -67,6 +67,7 @@ jobs:
                       "scene_frame_end":bpy.context.scene.frame_end}
 
           bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
           bpy.ops.import_scene.fbx(filepath=original)
           original_data=snapshot("original")
           bpy.ops.wm.read_factory_settings(use_empty=True)
