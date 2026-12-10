@@ -12,7 +12,7 @@ jobs:
         with:
           ref: experiment/tf-char-anatomical-mesh-audit
       - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender
+        run: sudo apt-get update && sudo apt-get install -y blender libegl1 libgl1 libgl1-mesa-dri
       - name: Compare geometry and render orthographic previews
         env:
           OUTDIR: ${{ runner.temp }}/tf-geometry-preview
@@ -73,7 +73,7 @@ jobs:
           with open(os.path.join(root,"geometry_comparison.json"),"w") as f:
               json.dump({"original":original,"meshy":meshy},f,indent=2)
           PY
-          OUTDIR="$OUTDIR" blender -b --python "$RUNNER_TEMP/preview.py"
+          LIBGL_ALWAYS_SOFTWARE=1 OUTDIR="$OUTDIR" blender -b --python "$RUNNER_TEMP/preview.py"
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-original-meshy-geometry-preview
