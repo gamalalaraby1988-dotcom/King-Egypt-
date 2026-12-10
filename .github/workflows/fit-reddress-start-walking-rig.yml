@@ -1,0 +1,124 @@
+name: Fit RedDress Start Walking Rig Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/fit-reddress-start-walking-rig.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  fit-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender p7zip-full libegl1 libgl1 libgl1-mesa-dri
+      - name: Import sources, remove FBX meshes, fit rig height and prepare preview files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p fit/output fit/source
+          7z x -y assets/RedDressSecretAgent.7z -ofit/source
+          OBJ="$(find fit/source -type f -iname '*.obj' -print -quit)"
+          test -n "$OBJ"
+          export MODEL_OBJ="$OBJ"
+          export RIG_FBX="$PWD/assets/Start Walking.fbx"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          cat > fit/fit.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.obj_import(filepath=os.path.abspath(os.environ['MODEL_OBJ']))
+          body_meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not body_meshes: raise RuntimeError('REDDRESS_OBJ_HAS_NO_MESH')
+          bpy.context.view_layer.update()
+          def bounds(objects):
+              pts=[]
+              for ob in objects:
+                  pts.extend([ob.matrix_world @ Vector(c) for c in ob.bound_box])
+              mins=[min(p[i] for p in pts) for i in range(3)]
+              maxs=[max(p[i] for p in pts) for i in range(3)]
+              return mins,maxs,[maxs[i]-mins[i] for i in range(3)]
+          bmin,bmax,bdims=bounds(body_meshes)
+          body_center=Vector([(bmin[i]+bmax[i])/2 for i in range(3)])
+          bpy.ops.import_scene.fbx(filepath=os.path.abspath(os.environ['RIG_FBX']), automatic_bone_orientation=False)
+          armatures=[o for o in bpy.context.scene.objects if o.type=='ARMATURE']
+          if len(armatures)!=1: raise RuntimeError('EXPECTED_EXACTLY_ONE_ARMATURE')
+          rig=armatures[0]
+          # Remove every mesh imported from the animation FBX (including the default Cube and sample character).
+          for ob in list(bpy.context.scene.objects):
+              if ob.type=='MESH' and ob not in body_meshes:
+                  bpy.data.objects.remove(ob,do_unlink=True)
+          bpy.context.view_layer.update()
+          def bone_bounds(arm):
+              pts=[]
+              for bone in arm.data.bones:
+                  pts.append(arm.matrix_world @ bone.head_local)
+                  pts.append(arm.matrix_world @ bone.tail_local)
+              mins=[min(p[i] for p in pts) for i in range(3)]
+              maxs=[max(p[i] for p in pts) for i in range(3)]
+              return mins,maxs,[maxs[i]-mins[i] for i in range(3)]
+          rmin,rmax,rdims=bone_bounds(rig)
+          if rdims[2] <= 1e-6 or bdims[2] <= 1e-6:
+              raise RuntimeError('INVALID_BODY_OR_RIG_HEIGHT')
+          # Preserve Mixamo proportions; scale uniformly using the measured Z height.
+          scale=bdims[2]/rdims[2]
+          rig.scale=Vector((scale,scale,scale))
+          bpy.context.view_layer.update()
+          rmin2,rmax2,rdims2=bone_bounds(rig)
+          rig.location.x += body_center.x-(rmin2[0]+rmax2[0])/2
+          rig.location.y += body_center.y-(rmin2[1]+rmax2[1])/2
+          rig.location.z += bmin[2]-rmin2[2]
+          bpy.context.view_layer.update()
+          rig.show_in_front=True
+          rig.data.display_type='STICK'
+          rig.name='RedDress_Mixamo_Armature_FittedPreview'
+          # Ensure only the RedDress body and the animation armature remain; no sample meshes/cubes.
+          remaining=[o.name for o in bpy.context.scene.objects if o.type=='MESH']
+          if any('cube' in n.lower() for n in remaining):
+              raise RuntimeError('UNEXPECTED_CUBE_MESH_REMAINS')
+          scene=bpy.context.scene
+          scene.frame_start=1; scene.frame_end=89; scene.frame_set(1)
+          report={
+            'status':'FITTED_PREVIEW_ONLY',
+            'body_meshes':remaining,
+            'body_dimensions_xyz':[round(x,6) for x in bdims],
+            'body_bounds_min':[round(x,6) for x in bmin],
+            'source_rig_bones':len(rig.data.bones),
+            'source_action':rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
+            'source_rig_dimensions_xyz':[round(x,6) for x in rdims],
+            'height_scale_factor':round(scale,8),
+            'fitted_rig_dimensions_xyz':[round(x,6) for x in rdims2],
+            'cube_or_sample_meshes_removed':True,
+            'source_files_modified':False,
+            'skin_weights_created':False,
+            'game_project_modified':False
+          }
+          with open('fit/output/fit-report.json','w') as f: json.dump(report,f,indent=2)
+          # Save a working preview only; originals remain untouched.
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('fit/output/RedDress_StartWalking_FittedPreview.blend'))
+          bpy.ops.object.select_all(action='DESELECT')
+          rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.export_scene.fbx(filepath=os.path.abspath('fit/output/RedDress_StartWalking_FittedPreview.fbx'),
+            use_selection=True, add_leaf_bones=False, bake_anim=True)
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python fit/fit.py
+          test -s fit/output/fit-report.json
+          test -s fit/output/RedDress_StartWalking_FittedPreview.fbx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reddress-start-walking-fitted-preview
+          path: fit/output/
+          if-no-files-found: error
+          retention-days: 14
