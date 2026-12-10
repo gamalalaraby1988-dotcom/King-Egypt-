@@ -51,7 +51,7 @@ jobs:
           hi=Vector([max(p[i] for p in allv) for i in range(3)])
           height=hi.z-lo.z
           if height<=1e-6: raise RuntimeError("Character has no measurable vertical extent")
-          body=next((o for o in meshes if o.name.casefold()=="body_low"),None)
+          body=next((o for o in meshes if o.name.casefold()=="body_low" or o.name.casefold().startswith("body_low.")),None)
           if body is None: raise RuntimeError("Expected body_low mesh not found; refusing to guess landmarks")
           bodypts=[body.matrix_world @ v.co for v in body.data.vertices]
           # Inspect connected surface islands to distinguish limbs/torso without guessing.
