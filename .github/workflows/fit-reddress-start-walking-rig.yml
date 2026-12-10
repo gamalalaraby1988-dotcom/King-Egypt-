@@ -67,6 +67,13 @@ jobs:
               if ob.type=='MESH' and ob not in body_meshes:
                   bpy.data.objects.remove(ob,do_unlink=True)
           bpy.context.view_layer.update()
+          from mathutils import Matrix
+          # FBX imports can carry a hidden 100x object scale. Keep only its
+          # orientation, then fit the actual bone coordinates in body space.
+          rotation=rig.matrix_world.to_quaternion().to_matrix()
+          rig.parent=None
+          rig.matrix_world=rotation.to_4x4()
+          bpy.context.view_layer.update()
           def bone_bounds(arm):
               pts=[]
               for bone in arm.data.bones:
@@ -78,11 +85,13 @@ jobs:
           rmin,rmax,rdims=bone_bounds(rig)
           if rdims[2] <= 1e-6 or bdims[2] <= 1e-6:
               raise RuntimeError('INVALID_BODY_OR_RIG_HEIGHT')
-          # Preserve Mixamo proportions; scale uniformly using the measured Z height.
+          # Preserve Mixamo proportions and remove imported FBX object scale.
           scale=bdims[2]/rdims[2]
           rig.scale=Vector((scale,scale,scale))
           bpy.context.view_layer.update()
           rmin2,rmax2,rdims2=bone_bounds(rig)
+          if abs(rdims2[2]-bdims[2]) > max(0.005,bdims[2]*0.01):
+              raise RuntimeError('RIG_HEIGHT_FIT_OUT_OF_TOLERANCE')
           rig.location.x += body_center.x-(rmin2[0]+rmax2[0])/2
           rig.location.y += body_center.y-(rmin2[1]+rmax2[1])/2
           rig.location.z += bmin[2]-rmin2[2]
