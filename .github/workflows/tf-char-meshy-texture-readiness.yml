@@ -18,13 +18,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-pil
-      - name: Install Blender Python dependencies
-        run: |
-          BLENDER_PY="$(blender -b --python-expr 'import bpy; print(bpy.app.binary_path_python)' 2>/dev/null | tail -n1)"
-          test -x "$BLENDER_PY"
-          "$BLENDER_PY" -m ensurepip
-          "$BLENDER_PY" -m pip install --upgrade pip numpy
+          sudo apt-get install -y blender python3-numpy python3-pil
       - name: Inspect source and donor meshes
         shell: bash
         run: |
@@ -57,7 +51,7 @@ jobs:
           report={"original":snapshot(blend,"blend"),"meshy":snapshot(glb,"glb")}
           with open(os.path.join(root,"readiness.json"),"w") as f: json.dump(report,f,indent=2)
           PY
-          OUTDIR="$RUNNER_TEMP/tf-readiness" blender -b --python "$RUNNER_TEMP/inspect.py"
+          PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" OUTDIR="$RUNNER_TEMP/tf-readiness" blender -b --python "$RUNNER_TEMP/inspect.py"
           python - <<'PY'
           from PIL import Image,ImageOps,ImageDraw
           import glob,os,math
