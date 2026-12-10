@@ -47,6 +47,9 @@ jobs:
           donor = os.path.join(root, "audit_input", "meshy_donor.glb")
           out = os.path.join(root, "audit_output", "tf_char_meshy_compatibility.json")
 
+          def vec(v):
+              return [round(float(x),6) for x in v]
+
           def snapshot(label):
               meshes=[]
               for o in bpy.context.scene.objects:
@@ -54,7 +57,13 @@ jobs:
                       mats=[m.name if m else None for m in o.data.materials]
                       meshes.append({"name":o.name,"vertices":len(o.data.vertices),
                         "polygons":len(o.data.polygons),"materials":mats,
-                        "dimensions":[round(float(v),5) for v in o.dimensions],
+                        "dimensions":vec(o.dimensions),
+                        "location":vec(o.location),
+                        "rotation_euler_degrees":vec([v*57.2957795 for v in o.rotation_euler]),
+                        "scale":vec(o.scale),
+                        "world_bounds_min":vec([min((o.matrix_world @ Vector(c))[i] for c in [(-1,-1,-1),(-1,-1,1),(-1,1,-1),(-1,1,1),(1,-1,-1),(1,-1,1),(1,1,-1),(1,1,1)]) for i in range(3)]),
+                        "world_bounds_max":vec([max((o.matrix_world @ Vector(c))[i] for c in [(-1,-1,-1),(-1,-1,1),(-1,1,-1),(-1,1,1),(1,-1,-1),(1,-1,1),(1,1,-1),(1,1,1)]) for i in range(3)]),
+                        "vertex_groups":[g.name for g in o.vertex_groups],
                         "parent":o.parent.name if o.parent else None,
                         "armature_modifiers":[m.object.name if m.object else None for m in o.modifiers if m.type=="ARMATURE"]})
               arms=[]
@@ -68,7 +77,9 @@ jobs:
                     "frame_end":int(a.frame_range[1]),"fcurves":len(a.fcurves)})
               return {"meshes":meshes,"armatures":arms,"actions":actions,
                       "scene_frame_start":bpy.context.scene.frame_start,
-                      "scene_frame_end":bpy.context.scene.frame_end}
+                      "scene_frame_end":bpy.context.scene.frame_end,
+                      "scene_up_axis":"Z",
+                      "mesh_objects":[o.name for o in bpy.context.scene.objects if o.type=="MESH"]}
 
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.preferences.addon_enable(module="io_scene_fbx")
@@ -84,6 +95,18 @@ jobs:
                   "assessment":{}}
           orig_names={m["name"] for m in original_data["meshes"]}
           donor_bones=set(donor_data["armatures"][0]["bones"]) if donor_data["armatures"] else set()
+          donor_arm = next((o for o in bpy.context.scene.objects if o.type=="ARMATURE"), None)
+          # Snapshot is already complete; capture the donor rest skeleton in its own clean scene.
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=donor)
+          donor_arm = next((o for o in bpy.context.scene.objects if o.type=="ARMATURE"), None)
+          bone_data=[]
+          if donor_arm:
+              for b in donor_arm.data.bones:
+                  bone_data.append({"name":b.name,"parent":b.parent.name if b.parent else None,
+                    "head_local":vec(b.head_local),"tail_local":vec(b.tail_local),
+                    "length":round(float(b.length),6)})
+          report["donor_skeleton_rest_pose"]={"bones":bone_data}
           report["assessment"]={
             "original_mesh_count":len(original_data["meshes"]),
             "original_armature_count":len(original_data["armatures"]),
@@ -91,7 +114,10 @@ jobs:
             "donor_action_names":[a["name"] for a in donor_data["actions"]],
             "original_named_meshes":sorted(orig_names),
             "donor_has_mixamo_hips":"mixamorig:Hips" in donor_bones or "Hips" in donor_bones,
-            "next_step":"Review topology, coordinate basis, bone hierarchy and animation compatibility before any retarget or weight transfer."
+            "donor_mesh_objects":[m["name"] for m in donor_data["meshes"]],
+            "donor_has_unrelated_icosphere":any(m["name"].lower()=="icosphere" for m in donor_data["meshes"]),
+            "donor_vertex_groups_present":any(bool(m.get("vertex_groups")) for m in donor_data["meshes"]),
+            "next_step":"Compare the original character's measured axis/bounds against the donor rest skeleton and inspect a protected alignment preview; no weight transfer yet."
           }
           with open(out,"w") as f: json.dump(report,f,indent=2)
           print(json.dumps(report,indent=2))
