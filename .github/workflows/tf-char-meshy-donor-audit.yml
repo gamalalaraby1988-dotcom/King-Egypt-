@@ -8,6 +8,7 @@ on:
       - .github/workflows/tf-char-meshy-donor-audit.yml
   workflow_dispatch:
 
+# Runs read-only against original FBX and donor GLB; never writes back to source assets.
 permissions:
   contents: read
 
