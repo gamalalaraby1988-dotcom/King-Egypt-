@@ -18,7 +18,13 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-pil
+      - name: Install Blender Python dependencies
+        run: |
+          BLENDER_PY="$(blender -b --python-expr 'import bpy; print(bpy.app.binary_path_python)' 2>/dev/null | tail -n1)"
+          test -x "$BLENDER_PY"
+          "$BLENDER_PY" -m ensurepip
+          "$BLENDER_PY" -m pip install --upgrade pip numpy
       - name: Inspect source and donor meshes
         shell: bash
         run: |
