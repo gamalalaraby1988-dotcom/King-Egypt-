@@ -120,6 +120,26 @@ jobs:
           rig.location.y += body_center.y-(rmin2[1]+rmax2[1])/2
           rig.location.z += bmin[2]-rmin2[2]
           bpy.context.view_layer.update()
+          # Quantify bone placement against the body bounds without creating skin weights.
+          bone_points=[]
+          named_landmarks={}
+          for bone in rig.data.bones:
+              head=rig.matrix_world @ bone.head_local
+              tail=rig.matrix_world @ bone.tail_local
+              bone_points.extend([head,tail])
+              key=bone.name.lower()
+              if any(tag in key for tag in ('hips','pelvis','spine','neck','head','foot','toe')):
+                  named_landmarks[bone.name]={'head':[round(v,6) for v in head], 'tail':[round(v,6) for v in tail]}
+          tolerance=[bdims[i]*0.08 for i in range(3)]
+          inside_count=sum(1 for p in bone_points if all(bmin[i]-tolerance[i] <= p[i] <= bmax[i]+tolerance[i] for i in range(3)))
+          centerline_offset_xy=[round(abs(sum(p[i] for p in bone_points)/len(bone_points)-body_center[i])/max(bdims[i],1e-6),6) for i in (0,1)]
+          bone_alignment={
+            'bone_endpoint_count':len(bone_points),
+            'endpoints_inside_body_bounds_plus_8pct':inside_count,
+            'endpoint_inside_ratio':round(inside_count/max(len(bone_points),1),6),
+            'skeleton_centerline_offset_xy_as_body_fraction':centerline_offset_xy,
+            'landmarks':named_landmarks
+          }
           rig.show_in_front=True
           rig.data.display_type='STICK'
           rig.name='RedDress_Mixamo_Armature_FittedPreview'
@@ -141,6 +161,7 @@ jobs:
             'selected_orientation_dimensions_xyz':[round(x,6) for x in oriented_dims],
             'fitted_rig_dimensions_xyz':[round(x,6) for x in rdims2],
             'body_to_rig_xy_dimension_error':round(xy_error,6),
+            'bone_alignment_diagnostics':bone_alignment,
             'cube_or_sample_meshes_removed':True,
             'source_files_modified':False,
             'skin_weights_created':False,
