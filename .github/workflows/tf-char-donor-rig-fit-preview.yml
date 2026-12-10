@@ -99,6 +99,36 @@ jobs:
           rig.location.y += tf_center.y-(min(p.y for p in now)+max(p.y for p in now))*0.5
           rig.location.z += lo.z-nlo.z
           bpy.context.view_layer.update()
+          # Experimental preview-only proportion fit: compress donor lateral span to
+          # the character's measured width, then lower both arm chains from T-pose.
+          # This edits only the imported donor armature in this temporary Blender scene.
+          edit_bones=rig.data.edit_bones
+          bpy.context.view_layer.objects.active=rig
+          rig.select_set(True)
+          bpy.ops.object.mode_set(mode="EDIT")
+          deform=[b for b in edit_bones if b.use_deform]
+          xvals=[v for b in deform for v in (b.head.x,b.tail.x)]
+          donor_span=max(xvals)-min(xvals)
+          char_span=hi.x-lo.x
+          lateral_factor=min(1.0,char_span/donor_span) if donor_span>1e-6 else 1.0
+          xmid=(max(xvals)+min(xvals))*0.5
+          for b in edit_bones:
+              b.head.x=xmid+(b.head.x-xmid)*lateral_factor
+              b.tail.x=xmid+(b.tail.x-xmid)*lateral_factor
+          from mathutils import Matrix
+          for side,angle in (("Left",math.radians(38.0)),("Right",math.radians(-38.0))):
+              shoulder=edit_bones.get("mixamorig:"+side+"Shoulder")
+              if shoulder is None: continue
+              pivot=shoulder.head.copy()
+              rot=Matrix.Rotation(angle,4,"Y")
+              chain=("Shoulder","Arm","ForeArm","Hand")
+              for suffix in chain:
+                  b=edit_bones.get("mixamorig:"+side+suffix)
+                  if b is None: continue
+                  b.head=pivot+rot.to_3x3()@(b.head-pivot)
+                  b.tail=pivot+rot.to_3x3()@(b.tail-pivot)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.context.view_layer.update()
           # Render the main skeleton as temporary solid cylinders and joint spheres.
           # This is visualization only: no mesh binding, weights, or exported rig changes.
           preview_col=bpy.data.collections.new("PREVIEW_BONES")
@@ -169,6 +199,8 @@ jobs:
             "donor_action":rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
             "character_height":char_h,"donor_height_before_scale":rig_h,
             "uniform_scale_factor":scale,
+            "preview_only_lateral_fit_factor":lateral_factor,
+            "preview_only_arm_lowering_degrees":38,
             "donor_import_scale_before_fit":list(donor_base_scale),
             "donor_scale_after_fit":list(rig.scale),
             "donor_bounds_after_fit":{"min":[min(p[i] for p in [rig.matrix_world @ b.head_local for b in rig.data.bones]+[rig.matrix_world @ b.tail_local for b in rig.data.bones]) for i in range(3)],
