@@ -1,0 +1,76 @@
+name: TF Char Meshy Deep UV and Rig Audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/tf-char-meshy-deep-audit.yml"
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy python3-pil
+      - name: Audit UVs, rig, and animation without modifying source
+        env:
+          OUTDIR: ${{ runner.temp }}/tf-deep-audit
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUTDIR"
+          cp assets/TF_char_main.blend "$OUTDIR/"
+          cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb "$OUTDIR/"
+          cat > "$RUNNER_TEMP/audit.py" <<'PY'
+          import bpy, json, os
+          from collections import Counter
+          from mathutils import Vector
+          root=os.environ["OUTDIR"]
+          def inspect(path, kind):
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              if kind=="blend":
+                  bpy.ops.wm.open_mainfile(filepath=path)
+              else:
+                  bpy.ops.import_scene.gltf(filepath=path)
+              scene=bpy.context.scene
+              meshes=[]
+              for o in scene.objects:
+                  if o.type!="MESH": continue
+                  m=o.data
+                  uv=[]
+                  for layer in m.uv_layers:
+                      coords=[(float(d.uv.x),float(d.uv.y)) for d in layer.data]
+                      outside=sum(1 for u,v in coords if u<0 or u>1 or v<0 or v>1)
+                      uv.append({"name":layer.name,"loop_count":len(coords),"outside_0_1":outside,
+                                 "u_min":min((p[0] for p in coords),default=0),
+                                 "u_max":max((p[0] for p in coords),default=0),
+                                 "v_min":min((p[1] for p in coords),default=0),
+                                 "v_max":max((p[1] for p in coords),default=0)})
+                  meshes.append({"name":o.name,"vertices":len(m.vertices),"polygons":len(m.polygons),
+                    "uv":uv,"materials":[x.name if x else None for x in m.materials],
+                    "armature_modifiers":[x.object.name for x in o.modifiers if x.type=="ARMATURE" and x.object]})
+              armatures=[]
+              for o in scene.objects:
+                  if o.type=="ARMATURE":
+                      armatures.append({"name":o.name,"bones":len(o.data.bones),
+                        "bone_names":[b.name for b in o.data.bones]})
+              actions=[]
+              for a in bpy.data.actions:
+                  actions.append({"name":a.name,"frame_range":[float(a.frame_range[0]),float(a.frame_range[1])],
+                    "fcurves":len(a.fcurves) if hasattr(a,"fcurves") else None})
+              return {"file":os.path.basename(path),"meshes":meshes,"armatures":armatures,
+                      "actions":actions,"materials":[m.name for m in bpy.data.materials]}
+          report={
+            "original":inspect(os.path.join(root,"TF_char_main.blend"),"blend"),
+            "meshy":inspect(os.path.join(root,"Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb"),"glb")
+          }
+          with open(os.path.join(root,"deep_audit.json"),"w") as f: json.dump(report,f,indent=2)
+          PY
+          PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" OUTDIR="$OUTDIR" blender -b --python "$RUNNER_TEMP/audit.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-meshy-deep-uv-rig-audit
+          path: ${{ runner.temp }}/tf-deep-audit
+          if-no-files-found: error
