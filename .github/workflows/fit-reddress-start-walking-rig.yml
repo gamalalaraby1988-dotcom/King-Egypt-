@@ -170,8 +170,38 @@ jobs:
           light.data.shape='DISK'
           light.data.size=4
           light.rotation_euler=(body_center-light.location).to_track_quat('-Z','Y').to_euler()
+          # Armatures are viewport-only in Blender renders. Build temporary renderable
+          # bone lines from the fitted armature, render them over the character, then
+          # delete the helper before saving/exporting any deliverable.
+          bone_curve=bpy.data.curves.new('TEMP_Rig_Bone_Overlay','CURVE')
+          bone_curve.dimensions='3D'
+          bone_curve.resolution_u=1
+          bone_curve.bevel_depth=max(bdims[2]*0.0035,0.0015)
+          bone_curve.bevel_resolution=2
+          for bone in rig.data.bones:
+              spline=bone_curve.splines.new('POLY')
+              spline.points.add(1)
+              head=rig.matrix_world @ bone.head_local
+              tail=rig.matrix_world @ bone.tail_local
+              spline.points[0].co=(head.x,head.y,head.z,1)
+              spline.points[1].co=(tail.x,tail.y,tail.z,1)
+          overlay=bpy.data.objects.new('TEMP_Rig_Bone_Overlay',bone_curve)
+          scene.collection.objects.link(overlay)
+          overlay_mat=bpy.data.materials.new('TEMP_BoneOverlay_Gold')
+          overlay_mat.diffuse_color=(1.0,0.55,0.04,1.0)
+          overlay_mat.use_nodes=True
+          bsdf=overlay_mat.node_tree.nodes.get('Principled BSDF')
+          if bsdf:
+              bsdf.inputs['Base Color'].default_value=(1.0,0.42,0.015,1.0)
+              bsdf.inputs['Emission Color'].default_value=(1.0,0.28,0.005,1.0)
+              bsdf.inputs['Emission Strength'].default_value=2.5
+          overlay.data.materials.append(overlay_mat)
           scene.render.filepath=os.path.abspath('fit/output/RedDress_Rig_Fit_Preview.png')
           bpy.ops.render.render(write_still=True)
+          # Remove render-only overlay: the saved blend and FBX contain the real armature,
+          # not duplicate helper geometry.
+          bpy.data.objects.remove(overlay,do_unlink=True)
+          bpy.data.curves.remove(bone_curve)
           # Save a working preview only; originals remain untouched.
           bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('fit/output/RedDress_StartWalking_FittedPreview.blend'))
           bpy.ops.object.select_all(action='DESELECT')
