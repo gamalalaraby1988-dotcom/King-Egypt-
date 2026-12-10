@@ -70,16 +70,11 @@ jobs:
               if ob.type=='MESH' and ob not in body_meshes:
                   bpy.data.objects.remove(ob,do_unlink=True)
           bpy.context.view_layer.update()
-          from mathutils import Matrix
-          # FBX imports can carry a hidden 100x object scale. Keep only its
-          # orientation, then fit the actual bone coordinates in body space.
-          rotation=rig.matrix_world.to_quaternion().to_matrix()
+          from mathutils import Matrix, Euler
+          # Find the correct upright axis permutation and orientation. The FBX
+          # skeleton is imported lying on its side, so a Z-only rotation is insufficient.
+          base_rotation=rig.matrix_world.to_quaternion().to_matrix()
           rig.parent=None
-          # The measured body and Mixamo rig have their horizontal axes swapped.
-          # Rotate the armature 90 degrees around vertical Z before fitting.
-          rotation=Matrix.Rotation(math.radians(90.0),3,'Z') @ rotation
-          rig.matrix_world=rotation.to_4x4()
-          bpy.context.view_layer.update()
           def bone_bounds(arm):
               pts=[]
               for bone in arm.data.bones:
@@ -88,29 +83,38 @@ jobs:
               mins=[min(p[i] for p in pts) for i in range(3)]
               maxs=[max(p[i] for p in pts) for i in range(3)]
               return mins,maxs,[maxs[i]-mins[i] for i in range(3)]
-          rmin,rmax,rdims=bone_bounds(rig)
-          if rdims[2] <= 1e-6 or bdims[2] <= 1e-6:
-              raise RuntimeError('INVALID_BODY_OR_RIG_HEIGHT')
-          # Select the upright Z rotation that best aligns the rig's horizontal
-          # footprint with the character before fitting its height.
           candidates=[]
-          for angle in (0.0, math.pi/2, -math.pi/2, math.pi):
-              rig.rotation_euler=(0.0,0.0,angle)
-              bpy.context.view_layer.update()
-              _,_,dims=bone_bounds(rig)
-              err=abs(dims[0]-bdims[0])/max(bdims[0],1e-6)+abs(dims[1]-bdims[1])/max(bdims[1],1e-6)
-              candidates.append((err,angle,dims))
-          _,best_angle,_=min(candidates,key=lambda item:item[0])
-          rig.rotation_euler=(0.0,0.0,best_angle)
+          quarter=math.pi/2
+          for ix in range(4):
+              for iy in range(4):
+                  for iz in range(4):
+                      orient=Matrix.Rotation(iz*quarter,3,'Z') @ Matrix.Rotation(iy*quarter,3,'Y') @ Matrix.Rotation(ix*quarter,3,'X') @ base_rotation
+                      rig.matrix_world=orient.to_4x4()
+                      bpy.context.view_layer.update()
+                      _,_,dims=bone_bounds(rig)
+                      if min(dims) <= 1e-8: continue
+                      # Compare proportions after allowing one uniform height scale.
+                      ratios=[dims[i]/bdims[i] for i in range(3)]
+                      mean_log=sum(math.log(v) for v in ratios)/3
+                      err=sum((math.log(v)-mean_log)**2 for v in ratios)
+                      candidates.append((err,orient.copy(),dims))
+          if not candidates: raise RuntimeError('NO_VALID_RIG_ORIENTATION')
+          _,best_rotation,oriented_dims=min(candidates,key=lambda item:item[0])
+          rig.matrix_world=best_rotation.to_4x4()
           bpy.context.view_layer.update()
           rmin,rmax,rdims=bone_bounds(rig)
-          # Preserve Mixamo proportions and remove imported FBX object scale.
+          if rdims[2] <= 1e-8 or bdims[2] <= 1e-8:
+              raise RuntimeError('INVALID_BODY_OR_RIG_HEIGHT')
+          # Uniformly fit the skeleton height while preserving its proportions.
           scale=bdims[2]/rdims[2]
           rig.scale=Vector((scale,scale,scale))
           bpy.context.view_layer.update()
           rmin2,rmax2,rdims2=bone_bounds(rig)
           if abs(rdims2[2]-bdims[2]) > max(0.005,bdims[2]*0.01):
               raise RuntimeError('RIG_HEIGHT_FIT_OUT_OF_TOLERANCE')
+          xy_error=abs(rdims2[0]-bdims[0])/max(bdims[0],1e-6)+abs(rdims2[1]-bdims[1])/max(bdims[1],1e-6)
+          if xy_error > 0.35:
+              raise RuntimeError('RIG_BODY_PROPORTIONS_MISMATCH_AFTER_AXIS_FIT')
           rig.location.x += body_center.x-(rmin2[0]+rmax2[0])/2
           rig.location.y += body_center.y-(rmin2[1]+rmax2[1])/2
           rig.location.z += bmin[2]-rmin2[2]
@@ -133,9 +137,9 @@ jobs:
             'source_action':rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
             'source_rig_dimensions_xyz':[round(x,6) for x in rdims],
             'height_scale_factor':round(scale,8),
-            'selected_z_rotation_degrees':round(math.degrees(best_angle),3),
+            'selected_orientation_dimensions_xyz':[round(x,6) for x in oriented_dims],
             'fitted_rig_dimensions_xyz':[round(x,6) for x in rdims2],
-            'body_to_rig_xy_dimension_error':round(abs(rdims2[0]-bdims[0])/max(bdims[0],1e-6)+abs(rdims2[1]-bdims[1])/max(bdims[1],1e-6),6),
+            'body_to_rig_xy_dimension_error':round(xy_error,6),
             'cube_or_sample_meshes_removed':True,
             'source_files_modified':False,
             'skin_weights_created':False,
