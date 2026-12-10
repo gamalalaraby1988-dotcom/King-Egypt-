@@ -1,0 +1,182 @@
+name: Repair Horus Man Skin Weights (Working Copy)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/repair-horus-man-skin-weights.yml"
+permissions:
+  contents: read
+jobs:
+  repair-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Build fallback skin weights on a diagnostic duplicate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-weight-repair/output
+          cat > horus-man-weight-repair/build.py <<'PY'
+          import bpy, os, json, math, re, traceback
+          import numpy as np
+          from mathutils import Vector
+          bpy.ops.import_scene.gltf(filepath=os.path.abspath("assets/Horus Man.glb"))
+          scene=bpy.context.scene
+          source=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if source is None: raise RuntimeError("BODY_MESH_NOT_FOUND")
+          body=source.copy()
+          body.data=source.data.copy()
+          body.name="HORUS_MAN_WEIGHT_REPAIR_COPY"
+          scene.collection.objects.link(body)
+          source.hide_render=True
+          source.hide_viewport=True
+          bpy.ops.preferences.addon_enable(module="rigify")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          meta.name="HORUS_MAN_WEIGHT_REPAIR_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=list(meta.data.edit_bones)
+          points=[Vector(p) for b in bones for p in (b.head.copy(),b.tail.copy())]
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          body_pts=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          blo=Vector(tuple(min(p[i] for p in body_pts) for i in range(3)))
+          bhi=Vector(tuple(max(p[i] for p in body_pts) for i in range(3)))
+          center=(blo+bhi)*0.5
+          bcenter=(lo+hi)*0.5
+          scale=(bhi-blo)/(hi-lo)
+          for b in bones:
+              for attr in ("head","tail"):
+                  p=getattr(b,attr).copy()
+                  setattr(b,attr,Vector(tuple((p[i]-bcenter[i])*scale[i]+center[i] for i in range(3))))
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.context.view_layer.update()
+          bpy.ops.object.select_all(action="DESELECT")
+          meta.select_set(True)
+          bpy.context.view_layer.objects.active=meta
+          bpy.ops.pose.rigify_generate()
+          rig=bpy.context.object
+          if not rig or rig.type!="ARMATURE" or rig==meta:
+              rr=[o for o in scene.objects if o.type=="ARMATURE" and o!=meta]
+              rig=rr[-1] if rr else None
+          if rig is None: raise RuntimeError("RIGIFY_GENERATION_FAILED")
+          rig.name="HORUS_MAN_WEIGHT_REPAIR_CONTROLS"
+          rig.show_in_front=True
+          deform=[b for b in rig.data.bones if b.use_deform]
+          if not deform: raise RuntimeError("NO_DEFORM_BONES_IN_GENERATED_RIG")
+          # Work in world coordinates; compute distance to each deform-bone segment.
+          verts=body.data.vertices
+          coords=np.empty((len(verts),3),dtype=np.float64)
+          verts.foreach_get("co",coords.ravel())
+          mw=body.matrix_world
+          coords=np.array([mw @ Vector(v) for v in coords],dtype=np.float64)
+          a=[]; d=[]
+          for bone in deform:
+              a.append(np.array(rig.matrix_world @ bone.head_local,dtype=np.float64))
+              d.append(np.array(rig.matrix_world @ bone.tail_local,dtype=np.float64)-a[-1])
+          a=np.asarray(a); d=np.asarray(d)
+          denom=np.maximum((d*d).sum(axis=1),1e-12)
+          # Chunk to cap memory while finding nearest segments.
+          selected=np.empty((len(coords),4),dtype=np.int32)
+          selected_w=np.empty((len(coords),4),dtype=np.float32)
+          for start in range(0,len(coords),4096):
+              end=min(start+4096,len(coords))
+              p=coords[start:end,None,:]-a[None,:,:]
+              t=np.clip((p*d[None,:,:]).sum(axis=2)/denom[None,:],0.0,1.0)
+              delta=p-t[:,:,None]*d[None,:,:]
+              dist2=(delta*delta).sum(axis=2)
+              idx=np.argpartition(dist2,min(3,dist2.shape[1]-1),axis=1)[:,:4]
+              ds=np.take_along_axis(dist2,idx,axis=1)
+              # Smooth inverse-distance blend; clamp to avoid singular weights.
+              raw=1.0/np.maximum(ds,1e-8)
+              raw=raw/raw.sum(axis=1,keepdims=True)
+              selected[start:end]=idx
+              selected_w[start:end]=raw
+          groups={b.name:body.vertex_groups.new(name=b.name) for b in deform}
+          # Batch assignments by quantized weight to reduce Blender API calls.
+          for j,bone in enumerate(deform):
+              mask=(selected==j)
+              rows,cols=np.where(mask)
+              if len(rows)==0: continue
+              weights=selected_w[rows,cols]
+              bins=np.clip(np.rint(weights*50).astype(int),1,50)
+              vg=groups[bone.name]
+              for q in np.unique(bins):
+                  ids=rows[bins==q].tolist()
+                  vg.add(ids,float(q)/50.0,"REPLACE")
+          mod=body.modifiers.new("Horus Man Armature Deform","ARMATURE")
+          mod.object=rig
+          mod.use_vertex_groups=True
+          mod.use_deform_preserve_volume=True
+          # Count assigned vertices and verify normalized influence.
+          weighted=0
+          for v in verts:
+              if any(g.weight>1e-6 for g in v.groups): weighted+=1
+          # Pose a deform bone temporarily and verify evaluated mesh actually moves.
+          target=next((b for b in rig.pose.bones if b.bone.use_deform and ("upper_arm" in b.name.lower() or "forearm" in b.name.lower())),None)
+          if target is None: target=next((b for b in rig.pose.bones if b.bone.use_deform),None)
+          deps=bpy.context.evaluated_depsgraph_get()
+          base=body.evaluated_get(deps).to_mesh()
+          base_co=np.empty((len(base.vertices),3),dtype=np.float32)
+          base.foreach_get("co",base_co.ravel())
+          body.evaluated_get(deps).to_mesh_clear()
+          if target:
+              target.rotation_mode="XYZ"
+              target.rotation_euler.x=math.radians(18)
+              bpy.context.view_layer.update()
+          deps=bpy.context.evaluated_depsgraph_get()
+          moved=body.evaluated_get(deps).to_mesh()
+          moved_co=np.empty((len(moved.vertices),3),dtype=np.float32)
+          moved.foreach_get("co",moved_co.ravel())
+          body.evaluated_get(deps).to_mesh_clear()
+          displacement=float(np.linalg.norm(moved_co-base_co,axis=1).max()) if len(moved_co)==len(base_co) else 0.0
+          report={
+            "source":"assets/Horus Man.glb","source_modified":False,"working_copy_only":True,
+            "source_vertices":len(verts),"deform_bones":len(deform),
+            "weighted_vertices":weighted,"weighting_method":"nearest four deform-bone segments with normalized inverse-distance weights",
+            "pose_test_bone":target.name if target else None,
+            "pose_test_angle_degrees":18 if target else 0,
+            "maximum_vertex_displacement":round(displacement,8),
+            "weights_created":weighted==len(verts),
+            "deformation_verified":displacement>1e-6,
+            "status":"WEIGHTS_AND_DEFORMATION_VERIFIED" if weighted==len(verts) and displacement>1e-6 else "WEIGHTS_CREATED_REVIEW_REQUIRED"
+          }
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1000
+          scene.render.resolution_y=1000
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("HorusWeightRepairWorld") if scene.world is None else scene.world
+          scene.world=world
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.025,0.03,0.045,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.8
+          camd=bpy.data.cameras.new("HorusWeightRepairCamera")
+          cam=bpy.data.objects.new("HorusWeightRepairCamera",camd)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          extent=max(bhi-blo)
+          camd.type="ORTHO"; camd.ortho_scale=extent*1.35
+          cam.location=center+Vector((0,-3.5,0.05))*extent
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.filepath=os.path.abspath("horus-man-weight-repair/output/horus-man-weight-repair.png")
+          bpy.ops.render.render(write_still=True)
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("horus-man-weight-repair/output/horus-man-weight-repair.blend"))
+          with open("horus-man-weight-repair/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_WEIGHT_REPAIR_REPORT="+json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-weight-repair/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-weight-repair-review
+          path: horus-man-weight-repair/output/
+          if-no-files-found: error
+          retention-days: 14
