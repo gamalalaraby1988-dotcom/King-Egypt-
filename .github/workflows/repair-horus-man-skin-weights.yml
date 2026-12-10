@@ -51,7 +51,7 @@ jobs:
           bhi=Vector(tuple(max(p[i] for p in body_pts) for i in range(3)))
           center=(blo+bhi)*0.5
           bcenter=(lo+hi)*0.5
-          scale=(bhi-blo)/(hi-lo)
+          scale=Vector(tuple((bhi[i]-blo[i])/(hi[i]-lo[i]) for i in range(3)))
           for b in bones:
               for attr in ("head","tail"):
                   p=getattr(b,attr).copy()
