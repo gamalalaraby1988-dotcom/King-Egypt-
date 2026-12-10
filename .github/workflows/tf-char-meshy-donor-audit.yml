@@ -1,4 +1,4 @@
-name: TF Char Meshy donor compatibility audit
+name: TF Char Meshy donor compatibility audit # read-only first pass
 
 on:
   push:
