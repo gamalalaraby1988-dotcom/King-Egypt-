@@ -66,9 +66,19 @@ jobs:
                   if o.parent is rig and o.type=="ARMATURE": continue
                   bpy.data.objects.remove(o,do_unlink=True)
           bpy.context.view_layer.update()
-          bone_pts=[]
+          # Diagnose the donor's imported coordinate space before fitting.
+          # Record every bone to identify FBX helper-bone outliers without guessing.
+          bone_diagnostics=[]
           for b in rig.data.bones:
-              bone_pts.extend([rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local])
+              h=rig.matrix_world @ b.head_local
+              t=rig.matrix_world @ b.tail_local
+              bone_diagnostics.append({
+                "name":b.name,"use_deform":b.use_deform,
+                "head":[round(float(v),6) for v in h],
+                "tail":[round(float(v),6) for v in t],
+                "length":round(float((t-h).length),6)
+              })
+          bone_pts=[Vector(p) for item in bone_diagnostics for p in (item["head"],item["tail"])]
           rlo=Vector([min(p[i] for p in bone_pts) for i in range(3)])
           rhi=Vector([max(p[i] for p in bone_pts) for i in range(3)])
           rig_h=rhi.z-rlo.z
@@ -131,6 +141,8 @@ jobs:
             "donor_source":"feature/expanded-city-master-plan:assets/Start Walking.fbx",
             "tf_meshes":[o.name for o in tf_meshes],
             "donor_bone_count":len(rig.data.bones),
+            "donor_object_transform":{"location":list(rig.location),"rotation_euler":list(rig.rotation_euler),"scale":list(rig.scale)},
+            "bone_diagnostics":bone_diagnostics,
             "donor_action":rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
             "character_height":char_h,"donor_height_before_scale":rig_h,
             "uniform_scale_factor":scale,
