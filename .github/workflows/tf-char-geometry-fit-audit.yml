@@ -29,6 +29,9 @@ jobs:
           from mathutils import Vector
           src=os.path.abspath("assets/TF_char_main.fbx")
           if not os.path.isfile(src): raise RuntimeError("Missing source FBX: "+src)
+          # Start from a truly empty scene: Blender's startup Cube is not part of the FBX.
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.object.delete(use_global=False)
           bpy.ops.preferences.addon_enable(module="io_scene_fbx")
           if hasattr(bpy.ops.import_scene,"fbx"): bpy.ops.import_scene.fbx(filepath=src)
           elif hasattr(bpy.ops.wm,"fbx_import"): bpy.ops.wm.fbx_import(filepath=src)
