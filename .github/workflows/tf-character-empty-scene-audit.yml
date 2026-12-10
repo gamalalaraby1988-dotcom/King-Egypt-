@@ -1,0 +1,93 @@
+name: TF Character Empty Scene Source Audit
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-empty-scene-audit.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Import FBX into an empty scene and inspect source objects
+        run: |
+          set -euo pipefail
+          mkdir -p empty-scene-audit/output
+          cat > empty-scene-audit/audit.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if not os.path.isfile(src): raise RuntimeError("Source FBX missing")
+          if hasattr(bpy.ops.import_scene,"fbx"): bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"): bpy.ops.wm.fbx_import(filepath=src)
+          else: raise RuntimeError("FBX importer unavailable")
+          imported=list(bpy.context.scene.objects)
+          meshes=[o for o in imported if o.type=="MESH"]
+          def bounds(ob):
+              pts=[ob.matrix_world @ v.co for v in ob.data.vertices]
+              if not pts: return None
+              return {"min":[min(p[k] for p in pts) for k in range(3)],
+                      "max":[max(p[k] for p in pts) for k in range(3)],
+                      "vertices":len(pts),"polygons":len(ob.data.polygons)}
+          inventory=[{"name":o.name,"type":o.type,"data_name":getattr(o.data,"name",None),
+                      "bounds":bounds(o) if o.type=="MESH" else None} for o in imported]
+          cube_like=[]
+          for item in inventory:
+              b=item.get("bounds")
+              if item["type"]=="MESH" and b and b["vertices"]==8:
+                  dims=[round(b["max"][i]-b["min"][i],5) for i in range(3)]
+                  if dims==[2.0,2.0,2.0]: cube_like.append(item)
+          report={"source":"assets/TF_char_main.fbx","scene_initialized":"factory_empty",
+                  "objects_after_import":len(imported),"mesh_count":len(meshes),
+                  "inventory":inventory,"cube_like_meshes":cube_like,
+                  "cube_mesh_names":[o.name for o in meshes if o.name.casefold()=="cube"],
+                  "waist_bag_low_present":any(o.name=="bag_low_" for o in meshes),
+                  "redundant_bag_low_display_present":any(o.name=="bag_low_display" for o in meshes),
+                  "source_modified":False,
+                  "conclusion":"SOURCE_CONTAINS_CUBE_LIKE_MESH" if cube_like else "NO_DEFAULT_CUBE_IMPORTED_FROM_SOURCE"}
+          with open("empty-scene-audit/output/TF_Char_Empty_Scene_Audit.json","w") as f: json.dump(report,f,indent=2)
+          # Render only imported character geometry; camera and lights are added after inventory.
+          if not meshes: raise RuntimeError("No mesh objects imported")
+          allpts=[p for ob in meshes for p in [ob.matrix_world @ v.co for v in ob.data.vertices]]
+          lo=Vector([min(p[k] for p in allpts) for k in range(3)])
+          hi=Vector([max(p[k] for p in allpts) for k in range(3)])
+          center=(lo+hi)*0.5; h=max(hi.z-lo.z,0.1); scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          def render_view(name, location, up_axis="Y"):
+              bpy.ops.object.camera_add(location=location)
+              cam=bpy.context.object; cam.data.type="ORTHO"; cam.data.ortho_scale=h*1.18
+              cam.rotation_euler=(center-cam.location).to_track_quat("-Z",up_axis).to_euler()
+              scene.camera=cam
+              for loc,power,size in [((center.x+h*.7,center.y-h*.8,hi.z+h*.3),1500,h*.8),
+                                     ((center.x-h*.6,center.y+h*.5,hi.z+h*.1),900,h*.7)]:
+                  bpy.ops.object.light_add(type="AREA",location=loc)
+                  light=bpy.context.object; light.data.energy=power; light.data.shape="DISK"; light.data.size=size
+                  light.rotation_euler=(center-light.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath=os.path.abspath("empty-scene-audit/output/"+name)
+              bpy.ops.render.render(write_still=True)
+              for ob in list(scene.objects):
+                  if ob.type in {"CAMERA","LIGHT"}: bpy.data.objects.remove(ob,do_unlink=True)
+          render_view("TF_Char_EmptyScene_Front.png",(center.x,center.y-h*3,center.z))
+          render_view("TF_Char_EmptyScene_Side.png",(center.x+h*3,center.y,center.z))
+          print("EMPTY_SCENE_SOURCE_AUDIT",json.dumps({"objects":len(imported),"meshes":len(meshes),
+                "cube_like_meshes":len(cube_like),"conclusion":report["conclusion"]}))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python empty-scene-audit/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-empty-scene-audit
+          path: empty-scene-audit/output/
+          if-no-files-found: error
+          retention-days: 14

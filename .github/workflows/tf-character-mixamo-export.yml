@@ -1,0 +1,80 @@
+name: Prepare TF Character Mixamo Upload FBX
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-mixamo-export.yml
+      - assets/TF_char_main.fbx
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Prepare clean Mixamo upload candidate
+        run: |
+          set -euo pipefail
+          mkdir -p mixamo-export/output
+          cat > mixamo-export/prepare.py <<'PY'
+          import bpy, os, json
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes:
+              raise RuntimeError("No mesh objects found in source FBX")
+          names=[o.name for o in meshes]
+          forbidden=[o.name for o in bpy.context.scene.objects if o.type in {"EMPTY","LIGHT","CAMERA","ARMATURE"}]
+          # Keep only original mesh objects; no generated rig, cube, camera, or light.
+          for o in list(bpy.context.scene.objects):
+              if o.type!="MESH":
+                  bpy.data.objects.remove(o,do_unlink=True)
+          if any(o.name.lower()=="cube" for o in bpy.context.scene.objects):
+              raise RuntimeError("Unexpected Cube object remains")
+          bpy.ops.object.select_all(action="DESELECT")
+          for o in meshes:
+              o.select_set(True)
+          bpy.context.view_layer.objects.active=meshes[0]
+          out=os.path.abspath("mixamo-export/output/TF_Char_Mixamo_Upload.fbx")
+          bpy.ops.export_scene.fbx(filepath=out, use_selection=True, object_types={"MESH"},
+              apply_unit_scale=False, apply_scale_options="FBX_SCALE_NONE",
+              use_mesh_modifiers=False, mesh_smooth_type="OFF",
+              use_tspace=False, add_leaf_bones=False, bake_anim=False,
+              path_mode="COPY", embed_textures=True, axis_forward="-Z", axis_up="Y")
+          report={
+            "source":"assets/TF_char_main.fbx",
+            "output":"TF_Char_Mixamo_Upload.fbx",
+            "mesh_object_count":len(meshes),
+            "mesh_objects":names,
+            "non_mesh_objects_removed":forbidden,
+            "cube_present":False,
+            "armature_exported":False,
+            "mesh_objects_joined":False,
+            "materials_preserved_in_scene":True,
+            "source_modified":False,
+            "transforms_applied":False,
+            "note":"Unrigged FBX candidate. Original geometry and separate mesh objects retained. Upload to Mixamo and inspect its auto-rig preview before accepting."
+          }
+          with open("mixamo-export/output/TF_Char_Mixamo_Upload_Report.json","w") as f:
+              json.dump(report,f,indent=2)
+          print("MIXAMO_EXPORT_READY",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python mixamo-export/prepare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-mixamo-upload
+          path: mixamo-export/output/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,99 @@
+name: TF Character Anatomical Mesh Audit
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-anatomy-audit.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  anatomy-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Audit character mesh anatomy without modifying source
+        run: |
+          set -euo pipefail
+          mkdir -p anatomy-audit/output
+          cat > anatomy-audit/audit.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          records=[]
+          all_points=[]
+          for ob in bpy.context.scene.objects:
+              if ob.type!="MESH" or ob.name.casefold()=="cube":
+                  continue
+              world_corners=[ob.matrix_world @ Vector(c) for c in ob.bound_box]
+              lo=[min(p[i] for p in world_corners) for i in range(3)]
+              hi=[max(p[i] for p in world_corners) for i in range(3)]
+              center=[(lo[i]+hi[i])*0.5 for i in range(3)]
+              all_points.extend(world_corners)
+              parent=list(range(len(ob.data.vertices)))
+              def find(x):
+                  while parent[x]!=x:
+                      parent[x]=parent[parent[x]]
+                      x=parent[x]
+                  return x
+              for edge in ob.data.edges:
+                  a,b=edge.vertices
+                  ra,rb=find(a),find(b)
+                  if ra!=rb: parent[ra]=rb
+              groups={}
+              for vertex in ob.data.vertices:
+                  groups.setdefault(find(vertex.index),[]).append(ob.matrix_world @ vertex.co)
+              components=[]
+              for idx,verts in enumerate(sorted(groups.values(),key=len,reverse=True)):
+                  clo=[min(p[i] for p in verts) for i in range(3)]
+                  chi=[max(p[i] for p in verts) for i in range(3)]
+                  components.append({"component":idx+1,"vertices":len(verts),"bounds_world":{"min":clo,"max":chi,"center":[(clo[i]+chi[i])*0.5 for i in range(3)]}})
+              records.append({
+                "connected_component_count":len(components),
+                "largest_components":components[:20],
+                "object_name":ob.name,
+                "mesh_data_name":ob.data.name,
+                "vertices":len(ob.data.vertices),
+                "polygons":len(ob.data.polygons),
+                "dimensions_world":list(ob.dimensions),
+                "bounds_world":{"min":lo,"max":hi,"center":center},
+                "material_slots":[s.material.name if s.material else None for s in ob.material_slots],
+                "vertex_groups":[g.name for g in ob.vertex_groups],
+                "parent":ob.parent.name if ob.parent else None
+              })
+          if not records:
+              raise RuntimeError("No character mesh objects found")
+          lo=[min(p[i] for p in all_points) for i in range(3)]
+          hi=[max(p[i] for p in all_points) for i in range(3)]
+          report={
+            "source":"assets/TF_char_main.fbx",
+            "source_modified":False,
+            "mesh_joining":False,
+            "mesh_object_count":len(records),
+            "overall_bounds_world":{"min":lo,"max":hi,"center":[(lo[i]+hi[i])*0.5 for i in range(3)],"height_z":hi[2]-lo[2]},
+            "meshes":records,
+            "status":"ANATOMICAL_MESH_INVENTORY_READY_JOINT_MAPPING_NOT_YET_APPLIED"
+          }
+          with open("anatomy-audit/output/TF_Char_Anatomy_Audit.json","w") as f:
+              json.dump(report,f,indent=2)
+          print("ANATOMY_AUDIT:",json.dumps({"mesh_object_count":len(records),"overall_bounds_world":report["overall_bounds_world"],"mesh_names":[r["object_name"] for r in records]}))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python anatomy-audit/audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-anatomical-mesh-audit
+          path: anatomy-audit/output/TF_Char_Anatomy_Audit.json
+          if-no-files-found: error
+          retention-days: 14

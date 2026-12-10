@@ -1,0 +1,39 @@
+name: Setup pinned Blender 4.2.23
+description: Install a verified Blender build and Python inspection dependencies with a reusable download cache
+runs:
+  using: composite
+  steps:
+    - name: Install Blender runtime dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y curl ca-certificates xz-utils python3-numpy python3-pil libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+        echo "PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-}" >> "$GITHUB_ENV"
+    - name: Restore Blender 4.2.23 archive cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/blender-cache
+        key: blender-4.2.23-linux-x64-${{ runner.os }}-v1
+        save-always: true
+    - name: Download, verify, and install pinned Blender 4.2.23
+      shell: bash
+      run: |
+        set -euo pipefail
+        BASE="https://mirror.blender.org/release/Blender4.2"
+        ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
+        CACHE_DIR="$RUNNER_TEMP/blender-cache"
+        DEST="$RUNNER_TEMP/blender-pinned"
+        mkdir -p "$CACHE_DIR" "$DEST"
+        if [ ! -s "$CACHE_DIR/$ARCHIVE" ]; then
+          curl -fL --retry 3 --retry-delay 2 "$BASE/$ARCHIVE" -o "$CACHE_DIR/$ARCHIVE"
+        fi
+        curl -fL --retry 3 --retry-delay 2 "$BASE/blender-4.2.23.sha256" -o "$CACHE_DIR/$ARCHIVE.sha256"
+        cd "$CACHE_DIR"
+        grep -F "  $ARCHIVE" "$ARCHIVE.sha256" | sha256sum -c -
+        tar -xJf "$ARCHIVE" -C "$DEST"
+        BLENDER_BIN="$DEST/blender-4.2.23-linux-x64/blender"
+        test -x "$BLENDER_BIN"
+        echo "$(dirname "$BLENDER_BIN")" >> "$GITHUB_PATH"
+        "$BLENDER_BIN" --version
+        "$BLENDER_BIN" -b --python-expr "import bpy; print('PINNED_BLENDER_READY:', bpy.app.version_string); assert bpy.app.version[:2] == (4,2)"

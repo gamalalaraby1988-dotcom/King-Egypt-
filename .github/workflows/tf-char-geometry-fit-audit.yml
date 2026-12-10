@@ -1,0 +1,151 @@
+name: TF Char Geometry Fit Audit (No Rig Changes)
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - assets/TF_char_main.fbx
+      - .github/workflows/tf-char-geometry-fit-audit.yml
+      - .github/actions/setup-blender/action.yml
+permissions:
+  contents: read
+jobs:
+  geometry-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Install Blender
+        uses: ./.github/actions/setup-blender
+      - name: Analyze source geometry and render front/side guides
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-geometry-audit
+          cat > tf-char-geometry-audit/audit.py <<'PY'
+          import bpy, os, json, math
+          import bmesh
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if not os.path.isfile(src): raise RuntimeError("Missing source FBX: "+src)
+          # Start from a truly empty scene: Blender's startup Cube is not part of the FBX.
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"): bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"): bpy.ops.wm.fbx_import(filepath=src)
+          else: raise RuntimeError("Blender FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No mesh objects imported")
+          # Measure evaluated world-space vertices; never edit source geometry.
+          records=[]; allv=[]
+          for ob in meshes:
+            pts=[ob.matrix_world @ v.co for v in ob.data.vertices]
+            if not pts: continue
+            allv.extend(pts)
+            records.append({"object":ob.name,"vertices":len(pts),"materials":[s.material.name if s.material else None for s in ob.material_slots],
+              "bounds":{"min":[min(p[i] for p in pts) for i in range(3)],"max":[max(p[i] for p in pts) for i in range(3)]}})
+          lo=Vector([min(p[i] for p in allv) for i in range(3)])
+          hi=Vector([max(p[i] for p in allv) for i in range(3)])
+          height=hi.z-lo.z
+          if height<=1e-6: raise RuntimeError("Character has no measurable vertical extent")
+          body=next((o for o in meshes if o.name.casefold()=="body_low" or o.name.casefold().startswith("body_low.")),None)
+          if body is None: raise RuntimeError("Expected body_low mesh not found; refusing to guess landmarks")
+          bodypts=[body.matrix_world @ v.co for v in body.data.vertices]
+          # Inspect connected surface islands to distinguish limbs/torso without guessing.
+          bm=bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
+          unseen=set(bm.verts); components=[]
+          while unseen:
+            seed=unseen.pop(); stack=[seed]; comp=[seed]
+            while stack:
+              v=stack.pop()
+              for e in v.link_edges:
+                n=e.other_vert(v)
+                if n in unseen:
+                  unseen.remove(n); stack.append(n); comp.append(n)
+            pts=[body.matrix_world @ v.co for v in comp]
+            components.append({"vertices":len(comp),"bounds":{"min":[min(p[i] for p in pts) for i in range(3)],"max":[max(p[i] for p in pts) for i in range(3)]}})
+          bm.free()
+          components.sort(key=lambda x:x["vertices"],reverse=True)
+          # Geometry-derived cross sections. These are measurement guides only,
+          # not inferred joint locations or an armature.
+          slices=[]
+          for k in range(1,100):
+            z=lo.z+height*k/100.0
+            band=max(height*0.004,1e-5)
+            ps=[p for p in bodypts if abs(p.z-z)<=band]
+            if len(ps)<4: continue
+            slices.append({"z":z,"count":len(ps),
+              "x_min":min(p.x for p in ps),"x_max":max(p.x for p in ps),
+              "y_min":min(p.y for p in ps),"y_max":max(p.y for p in ps),
+              "x_center":(min(p.x for p in ps)+max(p.x for p in ps))/2,
+              "y_center":(min(p.y for p in ps)+max(p.y for p in ps))/2})
+          if len(slices)<8: raise RuntimeError("Insufficient body_low cross-sections for reliable visual audit")
+          report={"source":src,"source_mesh_count":len(meshes),"source_objects":records,
+            "character_bounds":{"min":list(lo),"max":list(hi),"height":height,
+              "width":hi.x-lo.x,"depth":hi.y-lo.y},
+            "body_low_connected_components":components,"body_low_component_count":len(components),
+            "body_low_slice_count":len(slices),"body_low_slices":slices,
+            "status":"MEASUREMENTS_ONLY_NO_ARMATURE_NO_WEIGHTS_NO_SOURCE_EDITS"}
+          out="tf-char-geometry-audit"
+          with open(out+"/geometry_report.json","w") as f: json.dump(report,f,indent=2)
+          # Render the unchanged imported meshes in orthographic front and side views.
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_WORKBENCH"
+          scene.display.shading.light="STUDIO"
+          scene.display.shading.color_type="MATERIAL"
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
+          scene.render.resolution_x=1200; scene.render.resolution_y=1600; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          center=(lo+hi)/2
+          def aim(obj, target):
+            obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+          def render_view(name,axis):
+            # Guides are separate, temporary curve objects and are not part of the FBX.
+            guides=[]
+            for s in slices:
+              z=s["z"]
+              if axis=="front":
+                a=Vector((s["x_min"],s["y_center"],z)); b=Vector((s["x_max"],s["y_center"],z))
+                c=Vector((s["x_center"],s["y_center"],z))
+              else:
+                a=Vector((s["x_center"],s["y_min"],z)); b=Vector((s["x_center"],s["y_max"],z))
+                c=Vector((s["x_center"],s["y_center"],z))
+              cu=bpy.data.curves.new("measurement_guide","CURVE"); cu.dimensions="3D"; cu.bevel_depth=max(height*0.0008,0.0005); cu.bevel_resolution=1
+              sp=cu.splines.new("POLY"); sp.points.add(1)
+              sp.points[0].co=(*a,1); sp.points[1].co=(*b,1)
+              ob=bpy.data.objects.new("TEMP_MEASURE_GUIDE",cu); scene.collection.objects.link(ob); guides.append(ob)
+              # Small center marker.
+              cu2=bpy.data.curves.new("center_marker","CURVE"); cu2.dimensions="3D"; cu2.bevel_depth=max(height*0.0015,0.0008)
+              sp2=cu2.splines.new("POLY"); sp2.points.add(1)
+              delta=Vector((height*0.008,0,0)) if axis=="front" else Vector((0,height*0.008,0))
+              sp2.points[0].co=(*(c-delta),1); sp2.points[1].co=(*(c+delta),1)
+              ob2=bpy.data.objects.new("TEMP_CENTER_MARKER",cu2); scene.collection.objects.link(ob2); guides.append(ob2)
+            cam_data=bpy.data.cameras.new("AuditCamera"); cam=bpy.data.objects.new("AuditCamera",cam_data); scene.collection.objects.link(cam)
+            if axis=="front":
+              cam.location=(center.x,lo.y-height*2.5,center.z); aim(cam,center); cam.data.ortho_scale=max(height*1.18,(hi.x-lo.x)*1.35)
+            else:
+              cam.location=(lo.x-height*2.5,center.y,center.z); aim(cam,center); cam.data.ortho_scale=max(height*1.18,(hi.y-lo.y)*1.35)
+            cam.data.type="ORTHO"; scene.camera=cam
+            scene.render.filepath=os.path.abspath(out+"/"+name+".png")
+            bpy.ops.render.render(write_still=True)
+            bpy.data.objects.remove(cam,do_unlink=True)
+            for g in guides:
+              datablock=g.data
+              bpy.data.objects.remove(g,do_unlink=True)
+              if datablock.users==0: bpy.data.curves.remove(datablock)
+          render_view("front_geometry_measurements","front")
+          render_view("side_geometry_measurements","side")
+          print("AUDIT_RESULT:",json.dumps({"mesh_count":len(meshes),"body_slices":len(slices),"height":height,"status":report["status"]}))
+          PY
+          blender -b --python-exit-code 1 --python tf-char-geometry-audit/audit.py
+      - name: Upload geometry audit images and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-geometry-fit-audit
+          path: tf-char-geometry-audit/
+          if-no-files-found: error
+          retention-days: 14

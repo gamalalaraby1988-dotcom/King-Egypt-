@@ -1,0 +1,124 @@
+name: TF Character Anatomical Mesh Audit
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-anatomical-mesh-audit.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mesh-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Check out original texture archives
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+          path: texture-source
+      - name: Install archive utility and inspect archive contents
+        run: |
+          set -euo pipefail
+          if ! command -v 7z >/dev/null 2>&1 && ! command -v 7zz >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y 7zip
+          fi
+          SEVENZIP="$(command -v 7z || command -v 7zz)"
+          test -s "texture-source/assets/TF_char_Textures.7z"
+          test -s "texture-source/assets/TF_char_Textures 2.7z"
+          mkdir -p audit/textures/one audit/textures/two
+          "$SEVENZIP" x -y "texture-source/assets/TF_char_Textures.7z" "-oaudit/textures/one"
+          "$SEVENZIP" x -y "texture-source/assets/TF_char_Textures 2.7z" "-oaudit/textures/two"
+      - name: Analyze original mesh anatomy without modifying assets
+        run: |
+          set -euo pipefail
+          mkdir -p audit/output
+          cat > audit/mesh_audit.py <<'PY'
+          import bpy, os, json, csv, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No source meshes imported")
+          records=[]
+          csv_path="audit/output/vertex_distribution.csv"
+          with open(csv_path,"w",newline="") as f:
+              w=csv.writer(f)
+              w.writerow(["object","vertex_index","world_x","world_y","world_z","z_fraction","x_fraction"])
+              allpts=[]
+              for ob in meshes:
+                  bpy.context.view_layer.update()
+                  coords=[ob.matrix_world @ v.co for v in ob.data.vertices]
+                  if not coords: continue
+                  lo=Vector(tuple(min(p[i] for p in coords) for i in range(3)))
+                  hi=Vector(tuple(max(p[i] for p in coords) for i in range(3)))
+                  dim=hi-lo
+                  center=(lo+hi)*0.5
+                  mats=[s.material.name if s.material else None for s in ob.material_slots]
+                  rec={"object":ob.name,"vertices":len(ob.data.vertices),"polygons":len(ob.data.polygons),
+                       "world_bounds_min":list(lo),"world_bounds_max":list(hi),
+                       "world_dimensions":list(dim),"world_center":list(center),
+                       "materials":mats,"uv_layers":[u.name for u in ob.data.uv_layers]}
+                  records.append(rec)
+                  for v,p in zip(ob.data.vertices,coords):
+                      zf=(p.z-lo.z)/dim.z if abs(dim.z)>1e-9 else 0
+                      xf=(p.x-lo.x)/dim.x if abs(dim.x)>1e-9 else 0
+                      w.writerow([ob.name,v.index,round(p.x,6),round(p.y,6),round(p.z,6),round(zf,5),round(xf,5)])
+                      if ob.name.casefold() not in ("cube",): allpts.append(p)
+          lo=Vector(tuple(min(p[i] for p in allpts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in allpts) for i in range(3)))
+          height=hi.z-lo.z
+          # A 20-band vertical/lateral occupancy profile of body-like meshes.
+          profiles={}
+          for ob in meshes:
+              if not any(k in ob.name.casefold() for k in ("body","head","shirt","pant")): continue
+              coords=[ob.matrix_world @ v.co for v in ob.data.vertices]
+              if not coords: continue
+              omin=min(p.z for p in coords); omax=max(p.z for p in coords)
+              bins=[]
+              for i in range(20):
+                  low=omin+(omax-omin)*i/20
+                  high=omin+(omax-omin)*(i+1)/20
+                  pts=[p for p in coords if low <= p.z < high or (i==19 and p.z<=high)]
+                  bins.append({"band":i,"z_min":round(low,6),"z_max":round(high,6),
+                               "vertex_count":len(pts),
+                               "x_min":round(min((p.x for p in pts),default=0),6),
+                               "x_max":round(max((p.x for p in pts),default=0),6),
+                               "x_mean":round(sum(p.x for p in pts)/len(pts),6) if pts else None,
+                               "y_mean":round(sum(p.y for p in pts)/len(pts),6) if pts else None})
+              profiles[ob.name]=bins
+          report={"source":src,"source_modified":False,"mesh_count":len(meshes),
+                  "character_bounds_min":list(lo),"character_bounds_max":list(hi),
+                  "character_height":height,"objects":records,"vertical_profiles":profiles,
+                  "purpose":"Read-only anatomical geometry audit; no rig, mesh, material, UV, or source-file edits."}
+          with open("audit/output/anatomical-mesh-report.json","w") as f: json.dump(report,f,indent=2)
+          with open("audit/output/anatomical-mesh-report.txt","w") as f:
+              f.write("READ-ONLY TF CHARACTER ANATOMICAL MESH AUDIT\n")
+              f.write("Source modified: NO\n")
+              f.write("Mesh count: %d\nCharacter height: %.6f\n"%(len(meshes),height))
+              for r in records:
+                  f.write("\n%s: vertices=%d polygons=%d center=%s dimensions=%s materials=%s\n"%
+                          (r["object"],r["vertices"],r["polygons"],r["world_center"],r["world_dimensions"],r["materials"]))
+              f.write("\nVertical profiles are in anatomical-mesh-report.json and vertex_distribution.csv.\n")
+          print("ANATOMICAL_MESH_AUDIT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python audit/mesh_audit.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-anatomical-mesh-audit
+          path: audit/output/
+          if-no-files-found: error
+          retention-days: 14

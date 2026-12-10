@@ -1,0 +1,284 @@
+name: Inspect and Extract Horus Gas Station
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/extract-horus-gas-station.yml
+      - assets/Horus gas station.7z
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  inspect-and-extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Install archive and preview tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full blender python3-pil python3-numpy assimp-utils libegl1 libgl1 libxrender1 libxi6 libxkbcommon0
+
+      - name: Verify, extract and inspect source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Horus gas station.7z"
+          OUT="$RUNNER_TEMP/horus_gas_station_extracted"
+          REPORT="$RUNNER_TEMP/horus_gas_station_inspection.md"
+          mkdir -p "$OUT"
+          test -f "$ARCHIVE"
+          {
+            echo "# Horus Gas Station — source inspection"
+            echo
+            echo "- Archive: $ARCHIVE"
+            echo "- Archive size: $(stat -c%s "$ARCHIVE") bytes"
+            echo "- SHA-256: $(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
+            echo
+            echo "## Archive integrity"
+          } > "$REPORT"
+          7z t "$ARCHIVE" | tee -a "$REPORT"
+          7z x "$ARCHIVE" "-o$OUT" -y
+          {
+            echo
+            echo "## Extracted inventory"
+            find "$OUT" -type f -printf '%P | %s bytes\n' | sort
+            echo
+            echo "## File type counts"
+            find "$OUT" -type f | awk -F. 'NF>1 {print tolower($NF)}' | sort | uniq -c | sort -nr
+            echo
+            echo "## Geometry summary"
+          } | tee -a "$REPORT"
+          python3 - "$OUT" "$REPORT" <<'PY'
+          import sys, pathlib, struct
+          root=pathlib.Path(sys.argv[1]); report=pathlib.Path(sys.argv[2])
+          rows=[]
+          for p in sorted(root.rglob('*')):
+              if not p.is_file(): continue
+              ext=p.suffix.lower()
+              if ext=='.obj':
+                  text=p.read_text(errors='replace')
+                  v=sum(1 for x in text.splitlines() if x.startswith('v '))
+                  f=sum(1 for x in text.splitlines() if x.startswith('f '))
+                  rows.append(f"- {p.relative_to(root)}: OBJ, {v} vertices, {f} polygon faces")
+              elif ext=='.glb':
+                  try:
+                      b=p.read_bytes()
+                      magic,version,length=struct.unpack_from('<4sII',b,0)
+                      rows.append(f"- {p.relative_to(root)}: GLB v{version}, {length} bytes, header {'valid' if magic==b'glTF' else 'invalid'}")
+                  except Exception as e: rows.append(f"- {p.relative_to(root)}: GLB header read error: {e}")
+              elif ext in ('.fbx','.gltf','.blend','.dae','.3ds','.stl','.usd','.usdz'):
+                  rows.append(f"- {p.relative_to(root)}: {ext[1:].upper()} source file, {p.stat().st_size} bytes")
+          report.write_text(report.read_text()+'\n'.join(rows)+'\n',encoding='utf-8')
+          if not any(p.suffix.lower() in ('.obj','.fbx','.glb','.gltf','.blend','.dae','.stl') for p in root.rglob('*') if p.is_file()):
+              print("No Blender-previewable geometry format found; archive inspection still completed.")
+          PY
+
+      - name: Render supported 3D source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/horus_gas_station_extracted"
+          PREVIEW="$RUNNER_TEMP/horus_gas_station_previews"
+          mkdir -p "$PREVIEW"
+          python3 - "$OUT" "$PREVIEW" <<'PY'
+          import pathlib,sys,subprocess,os
+          root=pathlib.Path(sys.argv[1]); preview=pathlib.Path(sys.argv[2])
+          supported={'.obj','.fbx','.glb','.gltf','.blend','.stl','.dae'}
+          files=[p for p in sorted(root.rglob('*')) if p.is_file() and p.suffix.lower() in supported]
+          converted=[]
+          conversion_dir=preview/'converted_for_preview'; conversion_dir.mkdir(exist_ok=True)
+          for src in files:
+              if src.suffix.lower()=='.fbx':
+                  dst=conversion_dir/(src.stem+'.glb')
+                  try:
+                      result=subprocess.run(['assimp','export',str(src),str(dst),'-f','glb2'],check=True,timeout=180,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+                      if dst.exists() and dst.stat().st_size>0:
+                          converted.append(dst)
+                          (conversion_dir/'conversion-log.txt').write_text(result.stdout or 'FBX converted to GLB for preview.')
+                  except Exception as e:
+                      (conversion_dir/'CONVERSION_FAILED.txt').write_text(str(e)+'\\n'+(getattr(e,'stdout','') or ''))
+          files.extend(converted)
+          if not files:
+              (preview/'PREVIEW_STATUS.txt').write_text('No supported 3D geometry file found for Blender rendering. See inspection report for all extracted files.\n')
+              raise SystemExit(0)
+          script=preview/'render_asset.py'
+          script.write_text(r'''
+          import bpy,sys,os,math
+          from mathutils import Vector
+          src,out=sys.argv[-2],sys.argv[-1]
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          ext=os.path.splitext(src)[1].lower()
+          if ext=='.obj':
+              if hasattr(bpy.ops.wm,'obj_import'): bpy.ops.wm.obj_import(filepath=src)
+              else: bpy.ops.import_scene.obj(filepath=src)
+          elif ext=='.fbx': bpy.ops.import_scene.fbx(filepath=src)
+          elif ext in ('.glb','.gltf'): bpy.ops.import_scene.gltf(filepath=src)
+          elif ext=='.blend': bpy.ops.wm.open_mainfile(filepath=src)
+          elif ext=='.stl':
+              if hasattr(bpy.ops.wm,'stl_import'): bpy.ops.wm.stl_import(filepath=src)
+              else: bpy.ops.import_mesh.stl(filepath=src)
+          elif ext=='.dae': bpy.ops.wm.collada_import(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not meshes: raise RuntimeError('No mesh geometry imported')
+          bpy.context.view_layer.update()
+          # Exclude oversized, nearly-flat ground/base meshes from camera framing only.
+          # Keep every mesh in the scene so the complete asset remains visible.
+          bounds=[]
+          for o in meshes:
+              corners=[o.matrix_world@Vector(c) for c in o.bound_box]
+              olo=Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+              ohi=Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+              ext=ohi-olo
+              bounds.append((o,olo,ohi,ext))
+          # Robustly frame the main station cluster instead of letting detached,
+          # oversized FBX helper meshes determine the camera scale.
+          centers=[(b[1]+b[2])*.5 for b in bounds]
+          median_center=Vector(tuple(sorted(float(p[i]) for p in centers)[len(centers)//2] for i in range(3)))
+          ranked=sorted((float((p-median_center).length) for p in centers))
+          radius_limit=max(25000.0, ranked[int((len(ranked)-1)*0.90)]*1.15)
+          framing=[]
+          for item in bounds:
+              ext=item[3]; center=(item[1]+item[2])*.5
+              max_dim=max(float(ext.x),float(ext.y),float(ext.z))
+              if (center-median_center).length <= radius_limit and max_dim <= 30000.0:
+                  framing.append(item)
+          if not framing: framing=bounds
+          # Hide detached/outlier pieces in preview only; preserve all source geometry.
+          hidden_preview=[]
+          framing_ids={id(item[0]) for item in framing}
+          for item in bounds:
+              if id(item[0]) not in framing_ids:
+                  item[0].hide_render=True
+                  hidden_preview.append(item[0].name)
+          lo=Vector(tuple(min(b[1][i] for b in framing) for i in range(3)))
+          hi=Vector(tuple(max(b[2][i] for b in framing) for i in range(3)))
+          center=(lo+hi)*.5; span=max((hi-lo).length,1.0)
+          scene=bpy.context.scene; scene.render.engine='BLENDER_WORKBENCH'
+          scene.display.shading.light='STUDIO'; scene.display.shading.color_type='MATERIAL'
+          scene.display.shading.show_shadows=True; scene.display.shading.show_cavity=True
+          scene.display.shading.background_type='WORLD'; scene.world=bpy.data.worlds.new('PreviewWorld') if scene.world is None else scene.world; scene.world.color=(0.08,0.09,0.11)
+          scene.render.resolution_x=1000; scene.render.resolution_y=750; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          camdata=bpy.data.cameras.new('InspectionCamera'); cam=bpy.data.objects.new('InspectionCamera',camdata)
+          scene.collection.objects.link(cam); scene.camera=cam; camdata.type='ORTHO'; camdata.ortho_scale=span*1.45; camdata.clip_start=max(span*0.00001,0.001); camdata.clip_end=span*20
+          for name,direction in [('front',Vector((0,-3,1.1))),('side',Vector((3,-3,.8))),('rear',Vector((0,3,1))),('top',Vector((0,0,4)))]:
+              cam.location=center+direction.normalized()*span*2.5
+              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+              scene.render.filepath=os.path.join(out,name+'.png')
+              bpy.ops.render.render(write_still=True)
+          (open(os.path.join(out,'render-report.txt'),'w')).write(
+              'Source: '+src+'\nMesh objects: '+str(len(meshes))+
+              '\nMaterials: '+str(len(bpy.data.materials))+
+              '\nDimensions: '+str(tuple(round(x,3) for x in (hi-lo)))+
+              '\nHidden from preview only (source preserved): '+str(hidden_preview)+'\n')
+          # Build a centered, game-scale GLB from the station cluster.
+          # Only render outliers are omitted; the original FBX archive remains untouched.
+          from mathutils import Matrix
+          for obj in list(meshes):
+              if obj.name in hidden_preview:
+                  bpy.data.objects.remove(obj, do_unlink=True)
+          bpy.context.view_layer.update()
+          # Normalize invalid FBX material values before glTF export.
+          for material in bpy.data.materials:
+              if material.use_nodes and material.node_tree:
+                  for node in material.node_tree.nodes:
+                      if node.type=='BSDF_PRINCIPLED':
+                          node.inputs['Roughness'].default_value=max(0.0,min(1.0,float(node.inputs['Roughness'].default_value)))
+                          node.inputs['Metallic'].default_value=max(0.0,min(1.0,float(node.inputs['Metallic'].default_value)))
+          game_scale=0.00042
+          offset=Matrix.Translation(-center)
+          scale_matrix=Matrix.Scale(game_scale,4)
+          runtime_meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          for obj in runtime_meshes:
+              obj.matrix_world=scale_matrix @ offset @ obj.matrix_world
+          bpy.ops.object.select_all(action='DESELECT')
+          for obj in runtime_meshes: obj.select_set(True)
+          if runtime_meshes:
+              bpy.context.view_layer.objects.active=runtime_meshes[0]
+              runtime_path=os.path.join(out,'horus_gas_station_runtime.glb')
+              bpy.ops.export_scene.gltf(filepath=runtime_path,export_format='GLB',use_selection=True,export_apply=True,export_yup=True)
+              with open(os.path.join(out,'runtime-model-report.txt'),'w') as report:
+                  report.write('Runtime GLB created from main station cluster.\\n')
+                  report.write('Meshes: '+str(len(runtime_meshes))+'\\n')
+                  report.write('Scale applied: '+str(game_scale)+'\\n')
+                  report.write('Target dimensions in metres: '+str(tuple(round(float(x)*game_scale,3) for x in (hi-lo)))+'\\n')
+          ''')
+          for i,p in enumerate(files):
+              target=preview/(f'asset_{i+1:02d}'); target.mkdir()
+              cmd=['blender','-b','-t','2','--python-exit-code','1','--python',str(script),'--',str(p),str(target)]
+              try:
+                  env=os.environ.copy()
+                  env['PYTHONPATH']='/usr/lib/python3/dist-packages'+(os.pathsep+env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+                  subprocess.run(cmd,check=True,timeout=240,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=env)
+                  (target/'source-file.txt').write_text(str(p))
+              except Exception as e:
+                  (target/'RENDER_FAILED.txt').write_text(str(e)+'\\n'+(getattr(e,'stdout','') or ''))
+          if not any(preview.glob('asset_*/front.png')):
+              (preview/'PREVIEW_STATUS.txt').write_text(
+                  'No supported asset rendered successfully. Extracted source and failure details are still uploaded for inspection.\\n'
+              )
+              print('WARNING: no preview rendered; preserving extracted files and continuing to artifact upload.')
+          PY
+
+      - name: Build and commit normalized in-game station model
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/horus_gas_station_previews/asset_02/horus_gas_station_runtime.glb"
+          test -s "$SOURCE"
+          mkdir -p assets/models
+          cp "$SOURCE" assets/models/horus-gas-station.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/horus-gas-station.glb
+          if git diff --cached --quiet; then
+            echo "Runtime station model is already current."
+          else
+            git commit -m "Add normalized Horus gas station runtime model"
+            git fetch origin feature/expanded-city-master-plan
+            git rebase origin/feature/expanded-city-master-plan
+            git push origin HEAD:feature/expanded-city-master-plan
+          fi
+
+      - name: Build preview contact sheet
+        run: |
+          python3 - "$RUNNER_TEMP/horus_gas_station_previews" <<'PY'
+          from PIL import Image,ImageDraw
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1]); tiles=[]
+          for folder in sorted(p.glob('asset_*')):
+              for view in ('front','side','rear','top'):
+                  f=folder/(view+'.png')
+                  if f.exists():
+                      im=Image.open(f).convert('RGB'); im.thumbnail((480,360))
+                      tile=Image.new('RGB',(500,400),(28,30,34)); tile.paste(im,((500-im.width)//2,5))
+                      ImageDraw.Draw(tile).text((12,375),folder.name+' / '+view.upper(),fill='white')
+                      tiles.append(tile)
+          if tiles:
+              cols=2; rows=(len(tiles)+cols-1)//cols
+              sheet=Image.new('RGB',(cols*500,rows*400),(20,22,26))
+              for i,t in enumerate(tiles): sheet.paste(t,((i%cols)*500,(i//cols)*400))
+              sheet.save(p/'horus-gas-station-contact-sheet.png')
+          PY
+
+      - name: Upload extracted source, report and previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-gas-station-source-inspection-and-previews
+          path: |
+            ${{ runner.temp }}/horus_gas_station_extracted/
+            ${{ runner.temp }}/horus_gas_station_inspection.md
+            ${{ runner.temp }}/horus_gas_station_previews/
+          if-no-files-found: error
+          retention-days: 14
+
+# Automatic inspection retry trigger: 2026-12-06

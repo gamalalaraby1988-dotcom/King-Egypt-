@@ -1,0 +1,83 @@
+name: TF Character Remove Verified Blocker
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-remove-verified-blocker.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  remove_blocker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+          token: ${{ github.token }}
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Preserve original and remove only verified stray Cube
+        run: |
+          set -euo pipefail
+          mkdir -p blocker-clean/output
+          cp assets/TF_char_main.fbx blocker-clean/output/TF_char_main_ORIGINAL_BACKUP.fbx
+          cat > blocker-clean/remove.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          ob=bpy.data.objects.get("Cube")
+          if ob is None or ob.type!="MESH":
+              raise RuntimeError("Expected independent mesh object named Cube not found; refusing changes")
+          dims=list(ob.dimensions)
+          verts=len(ob.data.vertices)
+          faces=len(ob.data.polygons)
+          center=list(ob.matrix_world.translation)
+          if verts!=8 or faces!=6 or any(abs(d-2.0)>0.01 for d in dims) or any(abs(c)>0.01 for c in center):
+              raise RuntimeError(f"Cube does not match audited blocker signature: verts={verts}, faces={faces}, dims={dims}, center={center}; refusing changes")
+          bpy.data.objects.remove(ob, do_unlink=True)
+          out=os.path.abspath("blocker-clean/output/TF_char_main_CLEANED.fbx")
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.export_scene.fbx(filepath=out, use_selection=True, add_leaf_bones=False, bake_anim=False, apply_unit_scale=True)
+          # Re-import export in a clean scene and assert blocker absent and key meshes preserved.
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=out)
+          else:
+              bpy.ops.wm.fbx_import(filepath=out)
+          names={o.name for o in bpy.context.scene.objects}
+          required={"body_low","head_low","pant_low_","shirt_low","shirt_low_fishnet","bag_low_","boot_low","boot_low_2"}
+          missing=sorted(required-names)
+          if "Cube" in names or missing:
+              raise RuntimeError(f"Validation failed: cube_present={'Cube' in names}, missing={missing}")
+          with open("blocker-clean/output/REMOVAL_REPORT.json","w") as f:
+              json.dump({"removed_object":"Cube","verified_signature":{"vertices":verts,"polygons":faces,"dimensions_world":dims,"center_world":center},"preserved_required_meshes":sorted(required),"cube_absent_after_reimport":True,"source_backup":"TF_char_main_ORIGINAL_BACKUP.fbx"},f,indent=2)
+          print("VERIFIED_BLOCKER_REMOVED",json.dumps({"removed":"Cube","preserved":sorted(required)}))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python blocker-clean/remove.py
+      - name: Upload original backup and validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-original-backup-and-clean-report
+          path: |
+            blocker-clean/output/TF_char_main_ORIGINAL_BACKUP.fbx
+            blocker-clean/output/REMOVAL_REPORT.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Replace FBX on experiment branch only
+        run: |
+          set -euo pipefail
+          cp blocker-clean/output/TF_char_main_CLEANED.fbx assets/TF_char_main.fbx
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/TF_char_main.fbx
+          git commit -m "Remove verified stray blocker cube from TF character source"
+          git push origin HEAD:experiment/tf-char-anatomical-mesh-audit

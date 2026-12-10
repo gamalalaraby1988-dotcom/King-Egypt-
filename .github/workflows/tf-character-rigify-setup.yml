@@ -1,0 +1,200 @@
+name: TF Character Rigify Human Meta-Rig Setup
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-character-rigify-setup.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rigify-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Enable and verify bundled Rigify add-on
+        run: |
+          set -euo pipefail
+          blender -b --python-exit-code 1 --python-expr "import bpy; bpy.ops.preferences.addon_enable(module='rigify'); import rigify; print('RIGIFY_READY', rigify.__file__); assert hasattr(bpy.ops.object, 'armature_human_metarig_add')"
+      - name: Build fitted Human Meta-Rig review file
+        run: |
+          set -euo pipefail
+          mkdir -p rigify-review/output
+          cat > rigify-review/build_metarig.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          # Add-on activation must happen in this same Blender process.
+          bpy.ops.preferences.addon_enable(module="rigify")
+          import rigify
+          print("RIGIFY_READY_IN_BUILD_PROCESS", rigify.__file__)
+          if not hasattr(bpy.ops.object, "armature_human_metarig_add"):
+              raise RuntimeError("Rigify Human Meta-Rig operator is not registered")
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+              bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=src)
+          else:
+              raise RuntimeError("FBX importer unavailable")
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()!="cube"]
+          if not meshes:
+              raise RuntimeError("No character mesh objects found")
+          points=[]
+          for ob in meshes:
+              for corner in ob.bound_box:
+                  points.append(ob.matrix_world @ Vector(corner))
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center=(lo+hi)*0.5
+          height=hi.z-lo.z
+          if height<=0:
+              raise RuntimeError("Invalid character height")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          if not meta or meta.type!="ARMATURE":
+              raise RuntimeError("Rigify Human Meta-Rig operator did not create an armature")
+          meta.name="TF_CHAR_RIGIFY_HUMAN_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=meta.data.edit_bones
+          rig_pts=[Vector(v) for b in bones for v in (b.head,b.tail)]
+          rig_lo=min(v.z for v in rig_pts); rig_hi=max(v.z for v in rig_pts)
+          rig_height=rig_hi-rig_lo
+          if rig_height<=0:
+              raise RuntimeError("Rigify metarig has invalid dimensions")
+          scale=height/rig_height
+          for b in bones:
+              b.head=(b.head-Vector((0,0,rig_lo)))*scale
+              b.tail=(b.tail-Vector((0,0,rig_lo)))*scale
+              b.head.x += center.x
+              b.tail.x += center.x
+              b.head.y += center.y
+              b.tail.y += center.y
+              b.head.z += lo.z
+              b.tail.z += lo.z
+          bpy.ops.object.mode_set(mode="OBJECT")
+          # Keep the character meshes visible for anatomical review.
+          # Display the metarig as a wire overlay in front of the mesh.
+          for ob in meshes:
+              ob.hide_render=False
+              ob.hide_set(False)
+          for ob in bpy.context.scene.objects:
+              if ob.type=="MESH" and ob.name.casefold()=="cube":
+                  ob.hide_render=True
+                  ob.hide_set(True)
+          meta.show_in_front=True
+          meta.data.display_type="WIRE"
+          bpy.context.view_layer.objects.active=meta
+          meta.select_set(True)
+          out=os.path.abspath("rigify-review/output/TF_char_Rigify_Human_MetaRig.blend")
+          bpy.ops.wm.save_as_mainfile(filepath=out)
+          report={
+            "source":"assets/TF_char_main.fbx",
+            "source_modified":False,
+            "source_meshes_kept_separate":True,
+            "mesh_joining":False,
+            "rigify_extension_loaded":True,
+            "rig_type":"Rigify Human Meta-Rig",
+            "metarig_name":meta.name,
+            "character_bounds":{"min":list(lo),"max":list(hi),"height":height},
+            "metarig_uniform_scale":scale,
+            "metarig_position_fit":"height and overall center only",
+            "skin_weights_created":False,
+            "control_rig_generated":False,
+            "status":"RIGIFY_METARIG_CREATED_PROPORTION_FIT_AND_VISUAL_REVIEW_REQUIRED"
+          }
+          with open("rigify-review/output/rigify-report.json","w") as f:
+              json.dump(report,f,indent=2)
+          # Create temporary renderable bone guides for front/side review.
+          from mathutils import Vector
+          guide_mat=bpy.data.materials.new("REVIEW_RIG_GUIDE")
+          guide_mat.diffuse_color=(0.95,0.18,0.035,1.0)
+          guide_mat.use_nodes=True
+          guide_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(0.95,0.18,0.035,1.0)
+          guide_mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value=0.55
+          guide_collection=bpy.data.collections.new("TEMP_REVIEW_BONE_GUIDES")
+          bpy.context.scene.collection.children.link(guide_collection)
+          for bone in meta.data.bones:
+              a=meta.matrix_world @ bone.head_local
+              b=meta.matrix_world @ bone.tail_local
+              curve=bpy.data.curves.new("guide_"+bone.name,"CURVE")
+              curve.dimensions="3D"
+              curve.bevel_depth=max(height*0.0025,0.002)
+              curve.bevel_resolution=2
+              spline=curve.splines.new("POLY")
+              spline.points.add(1)
+              spline.points[0].co=(*a,1)
+              spline.points[1].co=(*b,1)
+              obj=bpy.data.objects.new("guide_"+bone.name,curve)
+              guide_collection.objects.link(obj)
+              obj.data.materials.append(guide_mat)
+          # Small spheres make joint locations readable.
+          joint_mesh=bpy.data.meshes.new("review_joint_mesh")
+          for bone in meta.data.bones:
+              for p in (meta.matrix_world @ bone.head_local, meta.matrix_world @ bone.tail_local):
+                  bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=max(height*0.004,0.003), location=p)
+                  joint=bpy.context.object
+                  joint.name="review_joint"
+                  for coll in list(joint.users_collection): coll.objects.unlink(joint)
+                  guide_collection.objects.link(joint)
+                  joint.data.materials.append(guide_mat)
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900
+          scene.render.resolution_y=1400
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          scene.world.color=(0.12,0.12,0.12)
+          # Camera and soft lights for two orthographic inspection angles.
+          bpy.ops.object.camera_add()
+          cam=bpy.context.object
+          cam.name="TEMP_REVIEW_CAMERA"
+          scene.camera=cam
+          cam.data.type="ORTHO"
+          cam.data.ortho_scale=height*1.18
+          def point_camera(obj,target):
+              obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+          bpy.ops.object.light_add(type="AREA", location=(center.x+height*0.55,center.y-height*0.65,hi.z+height*0.35))
+          key=bpy.context.object
+          key.data.energy=1800
+          key.data.shape="DISK"
+          key.data.size=height*0.8
+          point_camera(key,center)
+          bpy.ops.object.light_add(type="AREA", location=(center.x-height*0.5,center.y+height*0.4,hi.z*0.7))
+          fill=bpy.context.object
+          fill.data.energy=900
+          fill.data.size=height*0.7
+          point_camera(fill,center)
+          # Front view: looking from negative Y toward the character.
+          cam.location=(center.x,center.y-height*3.0,center.z)
+          point_camera(cam,center)
+          scene.render.filepath=os.path.abspath("rigify-review/output/TF_Char_Rigify_Front.png")
+          bpy.ops.render.render(write_still=True)
+          # Side view: looking from positive X.
+          cam.location=(center.x+height*3.0,center.y,center.z)
+          point_camera(cam,center)
+          scene.render.filepath=os.path.abspath("rigify-review/output/TF_Char_Rigify_Side.png")
+          bpy.ops.render.render(write_still=True)
+          # Remove temporary render-only guides/camera/lights from the saved review blend.
+          for ob in list(guide_collection.objects):
+              bpy.data.objects.remove(ob,do_unlink=True)
+          bpy.data.collections.remove(guide_collection)
+          for ob in (cam,key,fill):
+              if ob and ob.name in bpy.data.objects: bpy.data.objects.remove(ob,do_unlink=True)
+          print("RIGIFY_SETUP_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python rigify-review/build_metarig.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-rigify-human-metarig-review
+          path: rigify-review/output/
+          if-no-files-found: error
+          retention-days: 14
