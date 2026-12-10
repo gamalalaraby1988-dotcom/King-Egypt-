@@ -55,6 +55,9 @@ jobs:
           if len(armatures)!=1: raise RuntimeError("EXPECTED_ONE_DONOR_ARMATURE")
           rig=armatures[0]
           if not rig.data.bones: raise RuntimeError("DONOR_ARMATURE_EMPTY")
+          # Convert donor Y-up coordinates to TF Char Z-up before fitting.
+          rig.rotation_euler[0]=math.radians(90.0)
+          bpy.context.view_layer.update()
           # Remove donor meshes and non-armature props (including any FBX Cube),
           # preserving only the donor armature and its animation data.
           for o in list(bpy.context.scene.objects):
@@ -122,7 +125,8 @@ jobs:
           render_view("front_donor_fit","front")
           render_view("side_donor_fit","side")
           report={
-            "status":"SCALED_BOUNDS_PREVIEW_ONLY_NOT_RIGGED",
+            "status":"AXIS_CONVERTED_SCALED_BOUNDS_PREVIEW_ONLY_NOT_RIGGED",
+            "donor_axis_conversion":"Y-up to Z-up: +90 degrees around X",
             "tf_source":"assets/TF_char_main.fbx",
             "donor_source":"feature/expanded-city-master-plan:assets/Start Walking.fbx",
             "tf_meshes":[o.name for o in tf_meshes],
