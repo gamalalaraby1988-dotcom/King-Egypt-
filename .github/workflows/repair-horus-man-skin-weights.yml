@@ -125,7 +125,7 @@ jobs:
           deps=bpy.context.evaluated_depsgraph_get()
           base=body.evaluated_get(deps).to_mesh()
           base_co=np.empty((len(base.vertices),3),dtype=np.float32)
-          base.foreach_get("co",base_co.ravel())
+          base.vertices.foreach_get("co",base_co.ravel())
           body.evaluated_get(deps).to_mesh_clear()
           if target:
               target.rotation_mode="XYZ"
@@ -134,7 +134,7 @@ jobs:
           deps=bpy.context.evaluated_depsgraph_get()
           moved=body.evaluated_get(deps).to_mesh()
           moved_co=np.empty((len(moved.vertices),3),dtype=np.float32)
-          moved.foreach_get("co",moved_co.ravel())
+          moved.vertices.foreach_get("co",moved_co.ravel())
           body.evaluated_get(deps).to_mesh_clear()
           displacement=float(np.linalg.norm(moved_co-base_co,axis=1).max()) if len(moved_co)==len(base_co) else 0.0
           report={
