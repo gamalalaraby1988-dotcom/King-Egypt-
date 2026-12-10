@@ -22,19 +22,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y blender p7zip-full unzip python3-numpy libegl1 libgl1 libgl1-mesa-dri
-          mkdir -p fit/source
-          # The OBJ references its texture inside the nested JPEG archive.
-          TEXZIP="$(find fit/source -type f -iname '*.zip' -print -quit)"
-          if [ -n "$TEXZIP" ]; then
-            mkdir -p fit/source/RedDressSecretAgent.fbm
-            unzip -o "$TEXZIP" -d fit/source/RedDressSecretAgent.fbm
-          fi
       - name: Import sources, remove FBX meshes, fit rig height and prepare preview files
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p fit/output fit/source
           7z x -y assets/RedDressSecretAgent.7z -ofit/source
+          # Extract bundled texture archive only after the source archive is unpacked.
+          while IFS= read -r TEXZIP; do
+            unzip -o "$TEXZIP" -d "$(dirname "$TEXZIP")/RedDressSecretAgent.fbm"
+          done < <(find fit/source -type f -iname '*.zip' -print)
+          find fit/source -type f \( -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) -print
           OBJ="$(find fit/source -type f -iname '*.obj' -print -quit)"
           test -n "$OBJ"
           export MODEL_OBJ="$OBJ"
@@ -85,6 +83,19 @@ jobs:
           rmin,rmax,rdims=bone_bounds(rig)
           if rdims[2] <= 1e-6 or bdims[2] <= 1e-6:
               raise RuntimeError('INVALID_BODY_OR_RIG_HEIGHT')
+          # Select the upright Z rotation that best aligns the rig's horizontal
+          # footprint with the character before fitting its height.
+          candidates=[]
+          for angle in (0.0, math.pi/2, -math.pi/2, math.pi):
+              rig.rotation_euler=(0.0,0.0,angle)
+              bpy.context.view_layer.update()
+              _,_,dims=bone_bounds(rig)
+              err=abs(dims[0]-bdims[0])/max(bdims[0],1e-6)+abs(dims[1]-bdims[1])/max(bdims[1],1e-6)
+              candidates.append((err,angle,dims))
+          _,best_angle,_=min(candidates,key=lambda item:item[0])
+          rig.rotation_euler=(0.0,0.0,best_angle)
+          bpy.context.view_layer.update()
+          rmin,rmax,rdims=bone_bounds(rig)
           # Preserve Mixamo proportions and remove imported FBX object scale.
           scale=bdims[2]/rdims[2]
           rig.scale=Vector((scale,scale,scale))
@@ -114,13 +125,40 @@ jobs:
             'source_action':rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
             'source_rig_dimensions_xyz':[round(x,6) for x in rdims],
             'height_scale_factor':round(scale,8),
+            'selected_z_rotation_degrees':round(math.degrees(best_angle),3),
             'fitted_rig_dimensions_xyz':[round(x,6) for x in rdims2],
+            'body_to_rig_xy_dimension_error':round(abs(rdims2[0]-bdims[0])/max(bdims[0],1e-6)+abs(rdims2[1]-bdims[1])/max(bdims[1],1e-6),6),
             'cube_or_sample_meshes_removed':True,
             'source_files_modified':False,
             'skin_weights_created':False,
             'game_project_modified':False
           }
           with open('fit/output/fit-report.json','w') as f: json.dump(report,f,indent=2)
+          # Render a useful inspection image with the fitted rig visible through the body.
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=1280
+          scene.render.resolution_y=720
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.camera=None
+          cam_data=bpy.data.cameras.new('PreviewCamera')
+          cam=bpy.data.objects.new('PreviewCamera',cam_data)
+          scene.collection.objects.link(cam)
+          cam.location=body_center+Vector((1.8,-2.8,1.5))
+          direction=body_center-cam.location
+          cam.rotation_euler=direction.to_track_quat('-Z','Y').to_euler()
+          cam.data.lens=55
+          scene.camera=cam
+          light_data=bpy.data.lights.new('PreviewKey','AREA')
+          light=bpy.data.objects.new('PreviewKey',light_data)
+          scene.collection.objects.link(light)
+          light.location=body_center+Vector((1.5,-2.0,2.5))
+          light.data.energy=700
+          light.data.shape='DISK'
+          light.data.size=4
+          light.rotation_euler=(body_center-light.location).to_track_quat('-Z','Y').to_euler()
+          scene.render.filepath=os.path.abspath('fit/output/RedDress_Rig_Fit_Preview.png')
+          bpy.ops.render.render(write_still=True)
           # Save a working preview only; originals remain untouched.
           bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('fit/output/RedDress_StartWalking_FittedPreview.blend'))
           bpy.ops.object.select_all(action='DESELECT')
@@ -132,6 +170,7 @@ jobs:
           blender -b -t 2 --python-exit-code 1 --python fit/fit.py
           test -s fit/output/fit-report.json
           test -s fit/output/RedDress_StartWalking_FittedPreview.fbx
+          test -s fit/output/RedDress_Rig_Fit_Preview.png
       - uses: actions/upload-artifact@v4
         with:
           name: reddress-start-walking-fitted-preview
