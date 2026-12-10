@@ -1,0 +1,46 @@
+name: TF Char Recover Original Textures
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/tf-char-recover-original-textures.yml"
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+          path: project
+      - name: Checkout texture source branch
+        uses: actions/checkout@v4
+        with:
+          ref: character-preview-
+          path: texture-source
+      - name: Recover both texture sets
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/tf-char-recovered"
+          mkdir -p "$OUT/TF_char_Textures" "$OUT/TF_char_Textures_2"
+          cp -av "texture-source/home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/." "$OUT/TF_char_Textures/"
+          cp -av "texture-source/home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures 2/." "$OUT/TF_char_Textures_2/"
+          {
+            echo "TF Char original texture recovery"
+            echo "Source branch: character-preview-"
+            echo "Target: Meshy experiment only; no source model changed."
+            echo
+            echo "Recovered files:"
+            find "$OUT" -type f -printf '%P (%s bytes)\n' | sort
+          } > "$OUT/RECOVERY_REPORT.txt"
+          test -s "$OUT/TF_char_Textures/shirt_fn_color.png"
+          test -s "$OUT/TF_char_Textures_2/body_low-color_.png"
+          cd "$RUNNER_TEMP"
+          zip -qr tf-char-original-textures-recovered.zip tf-char-recovered
+      - name: Upload recovered textures
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-original-textures-recovered
+          path: ${{ runner.temp }}/tf-char-original-textures-recovered.zip
+          if-no-files-found: error
