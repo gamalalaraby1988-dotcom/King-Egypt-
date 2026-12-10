@@ -28,10 +28,14 @@ jobs:
           cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb audit_input/meshy_donor.glb
           test -s assets/TF_char_main.fbx
 
-      - name: Install Blender
+      - name: Install Blender 4.2 LTS
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get install -y wget xz-utils
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+          /opt/blender/blender --version
 
       - name: Audit original FBX and Meshy GLB without modifying either
         run: |
@@ -92,7 +96,7 @@ jobs:
           with open(out,"w") as f: json.dump(report,f,indent=2)
           print(json.dumps(report,indent=2))
           PY
-          PYTHONPATH=/usr/lib/python3/dist-packages:$PYTHONPATH blender --background --factory-startup --python audit.py
+          /opt/blender/blender --background --factory-startup --python audit.py
           test -s audit_output/tf_char_meshy_compatibility.json
 
       - name: Upload read-only audit report
