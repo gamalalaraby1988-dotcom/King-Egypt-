@@ -1,0 +1,147 @@
+name: TF Char Donor Rig Fit Preview (No Binding)
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - ".github/workflows/tf-char-donor-rig-fit-preview.yml"
+permissions:
+  contents: read
+jobs:
+  donor-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+          fetch-depth: 0
+      - name: Fetch donor FBX from development branch without changing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin feature/expanded-city-master-plan
+          git show origin/feature/expanded-city-master-plan:"assets/Start Walking.fbx" > /tmp/Start_Walking.fbx
+          test -s /tmp/Start_Walking.fbx
+      - name: Install Blender
+        uses: ./.github/actions/setup-blender
+      - name: Build scaled donor skeleton preview over TF Char
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-donor-preview/output
+          cat > tf-char-donor-preview/preview.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          def clear_scene():
+              bpy.ops.object.select_all(action="SELECT")
+              bpy.ops.object.delete(use_global=False)
+          clear_scene()
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          tf_src=os.path.abspath("assets/TF_char_main.fbx")
+          donor_src="/tmp/Start_Walking.fbx"
+          if not os.path.isfile(tf_src): raise RuntimeError("TF_CHAR_SOURCE_MISSING")
+          bpy.ops.import_scene.fbx(filepath=tf_src)
+          tf_meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not tf_meshes: raise RuntimeError("TF_CHAR_HAS_NO_MESHES")
+          tf_pts=[o.matrix_world @ v.co for o in tf_meshes for v in o.data.vertices]
+          lo=Vector([min(p[i] for p in tf_pts) for i in range(3)])
+          hi=Vector([max(p[i] for p in tf_pts) for i in range(3)])
+          char_h=hi.z-lo.z
+          if char_h<=1e-6: raise RuntimeError("INVALID_TF_CHAR_HEIGHT")
+          tf_center=(lo+hi)*0.5
+          bpy.ops.import_scene.fbx(filepath=donor_src)
+          armatures=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          if len(armatures)!=1: raise RuntimeError("EXPECTED_ONE_DONOR_ARMATURE")
+          rig=armatures[0]
+          if not rig.data.bones: raise RuntimeError("DONOR_ARMATURE_EMPTY")
+          # Remove donor meshes and non-armature props (including any FBX Cube),
+          # preserving only the donor armature and its animation data.
+          for o in list(bpy.context.scene.objects):
+              if o is rig or o in tf_meshes: continue
+              if o.type!="MESH" or o not in tf_meshes:
+                  if o.parent is rig and o.type=="ARMATURE": continue
+                  bpy.data.objects.remove(o,do_unlink=True)
+          bpy.context.view_layer.update()
+          bone_pts=[]
+          for b in rig.data.bones:
+              bone_pts.extend([rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local])
+          rlo=Vector([min(p[i] for p in bone_pts) for i in range(3)])
+          rhi=Vector([max(p[i] for p in bone_pts) for i in range(3)])
+          rig_h=rhi.z-rlo.z
+          if rig_h<=1e-6: raise RuntimeError("DONOR_RIG_NOT_Z_UP_OR_INVALID_BOUNDS")
+          scale=char_h/rig_h
+          rig.scale=(scale,scale,scale)
+          bpy.context.view_layer.update()
+          # Align the donor skeleton's full-height bounds to the character bounds.
+          now=[]
+          for b in rig.data.bones:
+              now.extend([rig.matrix_world @ b.head_local,rig.matrix_world @ b.tail_local])
+          nlo=Vector([min(p[i] for p in now) for i in range(3)])
+          rig.location.x += tf_center.x-(min(p.x for p in now)+max(p.x for p in now))*0.5
+          rig.location.y += tf_center.y-(min(p.y for p in now)+max(p.y for p in now))*0.5
+          rig.location.z += lo.z-nlo.z
+          bpy.context.view_layer.update()
+          # Convert bone segments into temporary renderable curves, keeping the armature untouched.
+          segments=[]
+          for b in rig.data.bones:
+              a=rig.matrix_world @ b.head_local
+              z=rig.matrix_world @ b.tail_local
+              segments.append((b.name,tuple(a),tuple(z)))
+          curves=[]
+          for name,a,z in segments:
+              cu=bpy.data.curves.new("PREVIEW_BONE","CURVE"); cu.dimensions="3D"
+              cu.bevel_depth=max(char_h*0.0015,0.0007); cu.bevel_resolution=2
+              sp=cu.splines.new("POLY"); sp.points.add(1)
+              sp.points[0].co=(*a,1); sp.points[1].co=(*z,1)
+              ob=bpy.data.objects.new("PREVIEW_BONE_"+name,cu); bpy.context.scene.collection.objects.link(ob)
+              curves.append(ob)
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_WORKBENCH"
+          scene.display.shading.light="STUDIO"
+          scene.display.shading.color_type="MATERIAL"
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
+          scene.render.resolution_x=1200; scene.render.resolution_y=1600; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          center=tf_center
+          def aim(obj,target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+          def render_view(label,axis):
+              camdata=bpy.data.cameras.new("PreviewCamera")
+              cam=bpy.data.objects.new("PreviewCamera",camdata); scene.collection.objects.link(cam)
+              if axis=="front":
+                  cam.location=(center.x,lo.y-char_h*2.8,center.z); aim(cam,center)
+                  camdata.ortho_scale=max(char_h*1.18,(hi.x-lo.x)*1.35)
+              else:
+                  cam.location=(lo.x-char_h*2.8,center.y,center.z); aim(cam,center)
+                  camdata.ortho_scale=max(char_h*1.18,(hi.y-lo.y)*1.35)
+              camdata.type="ORTHO"; scene.camera=cam
+              scene.render.filepath=os.path.abspath("tf-char-donor-preview/output/"+label+".png")
+              bpy.ops.render.render(write_still=True)
+              bpy.data.objects.remove(cam,do_unlink=True); bpy.data.cameras.remove(camdata)
+          render_view("front_donor_fit","front")
+          render_view("side_donor_fit","side")
+          report={
+            "status":"SCALED_BOUNDS_PREVIEW_ONLY_NOT_RIGGED",
+            "tf_source":"assets/TF_char_main.fbx",
+            "donor_source":"feature/expanded-city-master-plan:assets/Start Walking.fbx",
+            "tf_meshes":[o.name for o in tf_meshes],
+            "donor_bone_count":len(rig.data.bones),
+            "donor_action":rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
+            "character_height":char_h,"donor_height_before_scale":rig_h,
+            "uniform_scale_factor":scale,
+            "donor_bounds_after_fit":{"min":[min(p[i] for p in [rig.matrix_world @ b.head_local for b in rig.data.bones]+[rig.matrix_world @ b.tail_local for b in rig.data.bones]) for i in range(3)],
+              "max":[max(p[i] for p in [rig.matrix_world @ b.head_local for b in rig.data.bones]+[rig.matrix_world @ b.tail_local for b in rig.data.bones]) for i in range(3)]},
+            "source_files_modified":False,"mesh_binding_created":False,"weights_created":False,
+            "warning":"Uniform height/center fit only. Joint fit and arm pose have not been approved or applied."
+          }
+          with open("tf-char-donor-preview/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("DONOR_PREVIEW_REPORT="+json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-char-donor-preview/preview.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-donor-rig-fit-preview
+          path: tf-char-donor-preview/output/
+          if-no-files-found: error
+          retention-days: 14
