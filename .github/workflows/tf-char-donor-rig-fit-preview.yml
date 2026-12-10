@@ -84,7 +84,11 @@ jobs:
           rig_h=rhi.z-rlo.z
           if rig_h<=1e-6: raise RuntimeError("DONOR_RIG_NOT_Z_UP_OR_INVALID_BOUNDS")
           scale=char_h/rig_h
-          rig.scale=(scale,scale,scale)
+          # FBX import may already carry a non-unit object scale (commonly 0.01).
+          # Multiply the existing scale; replacing it would discard that conversion
+          # and expand the armature by 100x.
+          donor_base_scale=rig.scale.copy()
+          rig.scale=(donor_base_scale.x*scale,donor_base_scale.y*scale,donor_base_scale.z*scale)
           bpy.context.view_layer.update()
           # Align the donor skeleton's full-height bounds to the character bounds.
           now=[]
@@ -146,6 +150,8 @@ jobs:
             "donor_action":rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
             "character_height":char_h,"donor_height_before_scale":rig_h,
             "uniform_scale_factor":scale,
+            "donor_import_scale_before_fit":list(donor_base_scale),
+            "donor_scale_after_fit":list(rig.scale),
             "donor_bounds_after_fit":{"min":[min(p[i] for p in [rig.matrix_world @ b.head_local for b in rig.data.bones]+[rig.matrix_world @ b.tail_local for b in rig.data.bones]) for i in range(3)],
               "max":[max(p[i] for p in [rig.matrix_world @ b.head_local for b in rig.data.bones]+[rig.matrix_world @ b.tail_local for b in rig.data.bones]) for i in range(3)]},
             "source_files_modified":False,"mesh_binding_created":False,"weights_created":False,
