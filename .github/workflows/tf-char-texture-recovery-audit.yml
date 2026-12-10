@@ -1,0 +1,89 @@
+name: TF Char original texture recovery audit
+
+on:
+  push:
+    branches:
+      - experiment/tf-char-anatomical-mesh-audit
+    paths:
+      - .github/workflows/tf-char-texture-recovery-audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+
+      - name: Install Blender 4.2 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget xz-utils libegl1 libgl1 libx11-6 libxext6 libxrender1
+          wget -q https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender
+          /opt/blender/blender --version
+
+      - name: Find source textures and extract only packed images
+        shell: bash
+        run: |
+          mkdir -p texture_recovery/packed
+          git ls-files > /tmp/tracked_files.txt
+          cat > /tmp/recover_textures.py <<'PY'
+          import bpy, os, json
+          root=os.getcwd()
+          out=os.path.join(root,"texture_recovery","packed")
+          os.makedirs(out,exist_ok=True)
+          bpy.ops.wm.open_mainfile(filepath=os.path.join(root,"assets","TF_char_main.blend"))
+          expected=set()
+          image_rows=[]
+          for im in bpy.data.images:
+              if im.source != "FILE":
+                  continue
+              expected.add(os.path.basename(bpy.path.abspath(im.filepath) or im.name))
+              row={"name":im.name,"filepath":im.filepath,"packed":bool(im.packed_file),
+                   "width":int(im.size[0]),"height":int(im.size[1]),"saved_file":None}
+              if im.packed_file:
+                  safe="".join(c if c.isalnum() or c in "._-" else "_" for c in im.name)
+                  ext=os.path.splitext(im.filepath or im.name)[1] or ".png"
+                  target=os.path.join(out,safe+ext)
+                  im.filepath_raw=target
+                  if ext.lower() in (".png",".jpg",".jpeg",".tga",".tif",".tiff",".bmp"):
+                      im.file_format={".jpg":"JPEG",".jpeg":"JPEG",".tif":"TIFF",".tiff":"TIFF"}.get(ext.lower(),ext[1:].upper())
+                  im.save()
+                  row["saved_file"]=os.path.relpath(target,root)
+              image_rows.append(row)
+          tracked=[x.strip() for x in open("/tmp/tracked_files.txt",encoding="utf-8") if x.strip()]
+          by_base={}
+          for path in tracked:
+              by_base.setdefault(os.path.basename(path).lower(),[]).append(path)
+          matches={}
+          missing=[]
+          for name in sorted(expected):
+              found=by_base.get(name.lower(),[])
+              if found: matches[name]=found
+              else: missing.append(name)
+          report={"source_blend":"assets/TF_char_main.blend",
+                  "tracked_texture_filename_matches":matches,
+                  "missing_from_git_tracked_files":missing,
+                  "blend_images":image_rows,
+                  "source_files_modified":False}
+          with open(os.path.join(root,"texture_recovery","texture_recovery_report.json"),"w") as f:
+              json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          /opt/blender/blender --background --factory-startup --python /tmp/recover_textures.py
+          test -s texture_recovery/texture_recovery_report.json
+
+      - name: Upload texture recovery audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-texture-recovery-audit
+          path: texture_recovery/
+          if-no-files-found: error
