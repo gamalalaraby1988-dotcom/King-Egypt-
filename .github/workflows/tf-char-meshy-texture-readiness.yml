@@ -1,0 +1,76 @@
+name: TF Char Meshy Texture Projection Readiness
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/tf-char-meshy-texture-readiness.yml"
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+      - uses: actions/checkout@v4
+        with:
+          ref: character-preview-
+          path: texture-source
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Inspect source and donor meshes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tf-readiness/textures"
+          cp assets/TF_char_main.blend "$RUNNER_TEMP/tf-readiness/"
+          cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb "$RUNNER_TEMP/tf-readiness/"
+          cp texture-source/home/runner/work/_temp/character-preview/textures/TF_char_Textures/TF_char_Textures/*.png "$RUNNER_TEMP/tf-readiness/textures/"
+          cp texture-source/home/runner/work/_temp/character-preview/textures/TF_char_Textures_2/TF_char_Textures\ 2/*.png "$RUNNER_TEMP/tf-readiness/textures/"
+          cat > "$RUNNER_TEMP/inspect.py" <<'PY'
+          import bpy, json, os
+          from mathutils import Vector
+          root=os.environ["OUTDIR"]
+          def snapshot(path, mode):
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              if mode=="blend": bpy.ops.wm.open_mainfile(filepath=path)
+              else: bpy.ops.import_scene.gltf(filepath=path)
+              out={"file":os.path.basename(path),"objects":[]}
+              for o in bpy.context.scene.objects:
+                  if o.type!="MESH": continue
+                  deps=o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+                  mesh=deps.to_mesh()
+                  bb=[o.matrix_world @ Vector(c) for c in o.bound_box]
+                  dims=[round(max(v[i] for v in bb)-min(v[i] for v in bb),4) for i in range(3)]
+                  out["objects"].append({"name":o.name,"vertices":len(mesh.vertices),"polygons":len(mesh.polygons),"uv_layers":[u.name for u in mesh.uv_layers],"materials":[m.name if m else None for m in o.data.materials],"dimensions":dims})
+                  deps.to_mesh_clear()
+              return out
+          blend=os.path.join(root,"TF_char_main.blend")
+          glb=os.path.join(root,"Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb")
+          report={"original":snapshot(blend,"blend"),"meshy":snapshot(glb,"glb")}
+          with open(os.path.join(root,"readiness.json"),"w") as f: json.dump(report,f,indent=2)
+          PY
+          OUTDIR="$RUNNER_TEMP/tf-readiness" blender -b --python "$RUNNER_TEMP/inspect.py"
+          python - <<'PY'
+          from PIL import Image,ImageOps,ImageDraw
+          import glob,os,math
+          files=glob.glob(os.environ["OUTDIR"]+"/textures/*.png")
+          thumbs=[]
+          for p in files:
+              im=Image.open(p).convert("RGB"); im.thumbnail((320,240))
+              tile=Image.new("RGB",(340,280),"white"); tile.paste(im,((340-im.width)//2,8))
+              ImageDraw.Draw(tile).text((8,252),os.path.basename(p),fill="black")
+              thumbs.append(tile)
+          cols=3; rows=math.ceil(len(thumbs)/cols)
+          sheet=Image.new("RGB",(cols*340,rows*280),(210,210,210))
+          for i,im in enumerate(thumbs): sheet.paste(im,((i%cols)*340,(i//cols)*280))
+          sheet.save(os.environ["OUTDIR"]+"/texture_contact_sheet.jpg",quality=90)
+          PY
+        env:
+          OUTDIR: ${{ runner.temp }}/tf-readiness
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-meshy-texture-readiness
+          path: ${{ runner.temp }}/tf-readiness
+          if-no-files-found: error
