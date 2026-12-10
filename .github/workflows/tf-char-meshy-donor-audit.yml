@@ -61,8 +61,8 @@ jobs:
                         "location":vec(o.location),
                         "rotation_euler_degrees":vec([v*57.2957795 for v in o.rotation_euler]),
                         "scale":vec(o.scale),
-                        "world_bounds_min":vec([min((o.matrix_world @ Vector(c))[i] for c in [(-1,-1,-1),(-1,-1,1),(-1,1,-1),(-1,1,1),(1,-1,-1),(1,-1,1),(1,1,-1),(1,1,1)]) for i in range(3)]),
-                        "world_bounds_max":vec([max((o.matrix_world @ Vector(c))[i] for c in [(-1,-1,-1),(-1,-1,1),(-1,1,-1),(-1,1,1),(1,-1,-1),(1,-1,1),(1,1,-1),(1,1,1)]) for i in range(3)]),
+                        "world_bounds_min":vec([min((o.matrix_world @ Vector(c))[i] for c in o.bound_box) for i in range(3)]),
+                        "world_bounds_max":vec([max((o.matrix_world @ Vector(c))[i] for c in o.bound_box) for i in range(3)]),
                         "vertex_groups":[g.name for g in o.vertex_groups],
                         "parent":o.parent.name if o.parent else None,
                         "armature_modifiers":[m.object.name if m.object else None for m in o.modifiers if m.type=="ARMATURE"]})
