@@ -99,21 +99,40 @@ jobs:
           rig.location.y += tf_center.y-(min(p.y for p in now)+max(p.y for p in now))*0.5
           rig.location.z += lo.z-nlo.z
           bpy.context.view_layer.update()
-          # Convert bone segments into temporary renderable curves, keeping the armature untouched.
+          # Render the main skeleton as temporary solid cylinders and joint spheres.
+          # This is visualization only: no mesh binding, weights, or exported rig changes.
+          preview_col=bpy.data.collections.new("PREVIEW_BONES")
+          scene=bpy.context.scene
+          scene.collection.children.link(preview_col)
+          mat=bpy.data.materials.new("Preview_Bone_Gold")
+          mat.diffuse_color=(0.95,0.12,0.025,1.0)
+          mat.use_nodes=True
+          mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value=(0.95,0.12,0.025,1.0)
+          mat.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value=(0.95,0.12,0.025,1.0)
+          mat.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value=0.8
+          key_names=("Hips","Spine","Neck","Head","Shoulder","Arm","ForeArm","Hand","UpLeg","Leg","Foot","ToeBase")
           segments=[]
           for b in rig.data.bones:
+              if not b.use_deform or not any(k in b.name for k in key_names): continue
+              if any(k in b.name for k in ("Thumb","Index","Middle","Ring","Pinky","End")): continue
               a=rig.matrix_world @ b.head_local
               z=rig.matrix_world @ b.tail_local
-              segments.append((b.name,tuple(a),tuple(z)))
-          curves=[]
+              if (z-a).length < char_h*0.008: continue
+              segments.append((b.name,a,z))
+          joint_points={}
           for name,a,z in segments:
-              cu=bpy.data.curves.new("PREVIEW_BONE","CURVE"); cu.dimensions="3D"
-              cu.bevel_depth=max(char_h*0.0015,0.0007); cu.bevel_resolution=2
-              sp=cu.splines.new("POLY"); sp.points.add(1)
-              sp.points[0].co=(*a,1); sp.points[1].co=(*z,1)
-              ob=bpy.data.objects.new("PREVIEW_BONE_"+name,cu); bpy.context.scene.collection.objects.link(ob)
-              curves.append(ob)
-          scene=bpy.context.scene
+              mid=(a+z)*0.5
+              bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=char_h*0.008, depth=(z-a).length, location=mid)
+              ob=bpy.context.object; ob.name="PREVIEW_BONE_"+name
+              ob.rotation_euler=(z-a).to_track_quat("Z","Y").to_euler()
+              for col in list(ob.users_collection): col.objects.unlink(ob)
+              preview_col.objects.link(ob); ob.data.materials.append(mat)
+              for p in (a,z): joint_points[tuple(round(float(v),5) for v in p)]=p.copy()
+          for i,p in enumerate(joint_points.values()):
+              bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=char_h*0.014, location=p)
+              ob=bpy.context.object; ob.name="PREVIEW_JOINT_%03d"%i
+              for col in list(ob.users_collection): col.objects.unlink(ob)
+              preview_col.objects.link(ob); ob.data.materials.append(mat)
           scene.render.engine="BLENDER_WORKBENCH"
           scene.display.shading.light="STUDIO"
           scene.display.shading.color_type="MATERIAL"
