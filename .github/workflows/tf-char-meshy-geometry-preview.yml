@@ -11,8 +11,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: experiment/tf-char-anatomical-mesh-audit
-      - name: Install Blender
-        run: sudo apt-get update && sudo apt-get install -y blender libegl1 libgl1 libgl1-mesa-dri
+      - name: Install Blender and GLTF dependencies
+        run: sudo apt-get update && sudo apt-get install -y blender libegl1 libgl1 libgl1-mesa-dri python3-numpy
       - name: Compare geometry and render orthographic previews
         env:
           OUTDIR: ${{ runner.temp }}/tf-geometry-preview
@@ -22,19 +22,23 @@ jobs:
           cp assets/TF_char_main.blend "$OUTDIR/"
           cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb "$OUTDIR/"
           cat > "$RUNNER_TEMP/preview.py" <<'PY'
-          import bpy, os, json, math
+          import sys
+          sys.path.append('/usr/lib/python3/dist-packages')
+          import bpy, os, json
           from mathutils import Vector
           root=os.environ["OUTDIR"]
           def prepare(path, kind, tag):
               bpy.ops.wm.read_factory_settings(use_empty=True)
-              if kind=="blend": bpy.ops.wm.open_mainfile(filepath=path)
-              else: bpy.ops.import_scene.gltf(filepath=path)
-              deps=bpy.context.evaluated_depsgraph_get()
+              if kind=="blend":
+                  bpy.ops.wm.open_mainfile(filepath=path)
+              else:
+                  bpy.ops.import_scene.gltf(filepath=path)
               meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
               corners=[]
               for o in meshes:
                   corners += [o.matrix_world @ Vector(c) for c in o.bound_box]
-              if not corners: raise RuntimeError("No mesh geometry: "+tag)
+              if not corners:
+                  raise RuntimeError("No mesh geometry: "+tag)
               lo=Vector([min(v[i] for v in corners) for i in range(3)])
               hi=Vector([max(v[i] for v in corners) for i in range(3)])
               center=(lo+hi)/2
@@ -43,7 +47,8 @@ jobs:
                       "dimensions":list(dims),"mesh_objects":[
                        {"name":o.name,"vertices":len(o.data.vertices),
                         "dimensions":list(o.dimensions),"location":list(o.location),
-                        "materials":[m.name if m else None for m in o.data.materials]}
+                        "materials":[m.name if m else None for m in o.data.materials],
+                        "uv_layers":[u.name for u in o.data.uv_layers]}
                        for o in meshes]}
               scene=bpy.context.scene
               scene.render.engine='BLENDER_WORKBENCH'
@@ -51,18 +56,18 @@ jobs:
               scene.display.shading.color_type='MATERIAL'
               scene.display.shading.show_shadows=True
               scene.display.shading.show_cavity=True
-              scene.render.resolution_x=900; scene.render.resolution_y=900
+              scene.render.resolution_x=900
+              scene.render.resolution_y=900
               scene.render.resolution_percentage=100
               scene.render.image_settings.file_format='PNG'
-              scene.camera=None
               cam_data=bpy.data.cameras.new("PreviewCamera")
-              cam=bpy.data.objects.new("PreviewCamera",cam_data); scene.collection.objects.link(cam)
-              scene.camera=cam; cam.data.type='ORTHO'; cam.data.ortho_scale=max(dims)*1.35
-              # Character assumed upright along Z. Front view looks along +Y.
-              views=[("front",Vector((0,-1,0)),Vector((0,0,1))),
-                     ("back",Vector((0,1,0)),Vector((0,0,1))),
-                     ("side",Vector((1,0,0)),Vector((0,0,1)))]
-              for name,direction,up in views:
+              cam=bpy.data.objects.new("PreviewCamera",cam_data)
+              scene.collection.objects.link(cam)
+              scene.camera=cam
+              cam.data.type='ORTHO'
+              cam.data.ortho_scale=max(dims)*1.35
+              views=[("front",Vector((0,-1,0))),("back",Vector((0,1,0))),("side",Vector((1,0,0)))]
+              for name,direction in views:
                   cam.location=center+direction*(max(dims)*3+1)
                   cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
                   scene.render.filepath=os.path.join(root,f"{tag}_{name}.png")
@@ -74,6 +79,8 @@ jobs:
               json.dump({"original":original,"meshy":meshy},f,indent=2)
           PY
           LIBGL_ALWAYS_SOFTWARE=1 OUTDIR="$OUTDIR" blender -b --python "$RUNNER_TEMP/preview.py"
+          test -s "$OUTDIR/geometry_comparison.json"
+          for view in front back side; do test -s "$OUTDIR/meshy_${view}.png"; done
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-original-meshy-geometry-preview
