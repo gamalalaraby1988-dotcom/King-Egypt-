@@ -33,6 +33,9 @@ jobs:
                   bpy.ops.wm.open_mainfile(filepath=path)
               else:
                   bpy.ops.import_scene.gltf(filepath=path)
+                  if kind=="glb-rest":
+                      for arm in [o for o in bpy.context.scene.objects if o.type=="ARMATURE"]:
+                          arm.data.pose_position="REST"
               meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
               corners=[]
               for o in meshes:
@@ -74,13 +77,18 @@ jobs:
                   bpy.ops.render.render(write_still=True)
               return report
           original=prepare(os.path.join(root,"TF_char_main.blend"),"blend","original")
-          meshy=prepare(os.path.join(root,"Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb"),"glb","meshy")
+          meshy_path=os.path.join(root,"Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb")
+          meshy=prepare(meshy_path,"glb","meshy")
+          meshy_rest=prepare(meshy_path,"glb-rest","meshy_rest")
           with open(os.path.join(root,"geometry_comparison.json"),"w") as f:
-              json.dump({"original":original,"meshy":meshy},f,indent=2)
+              json.dump({"original":original,"meshy":meshy,"meshy_rest":meshy_rest},f,indent=2)
           PY
           LIBGL_ALWAYS_SOFTWARE=1 OUTDIR="$OUTDIR" blender -b --python "$RUNNER_TEMP/preview.py"
           test -s "$OUTDIR/geometry_comparison.json"
-          for view in front back side; do test -s "$OUTDIR/meshy_${view}.png"; done
+          for view in front back side; do
+            test -s "$OUTDIR/meshy_${view}.png"
+            test -s "$OUTDIR/meshy_rest_${view}.png"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-original-meshy-geometry-preview
