@@ -88,3 +88,5 @@ jobs:
           name: tf-char-simple-rig-check
           path: audit/
           if-no-files-found: warn
+
+# FBX importer now supplies Blender 5 file collection explicitly.
