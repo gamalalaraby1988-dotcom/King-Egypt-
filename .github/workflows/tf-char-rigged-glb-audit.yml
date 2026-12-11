@@ -17,7 +17,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
       - name: Inspect rigged GLB
         run: |
           mkdir -p audit
@@ -75,6 +75,7 @@ jobs:
           if report["mesh_with_uv"] == 0: raise SystemExit("No UV maps found")
           PY
           blender -b --python audit_glb.py
+          test -s audit/tf_char_rigged_glb_audit.json
       - name: Upload audit report
         if: always()
         uses: actions/upload-artifact@v4
