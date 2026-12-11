@@ -23,21 +23,32 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
-      - name: Restore cached Blender package downloads
+      - name: Restore cached Blender 4.5 LTS archive
         uses: actions/cache@v4
         with:
-          path: /var/cache/apt/archives
-          key: ${{ runner.os }}-blender-apt-v1
+          path: ~/.cache/blender/blender-4.5.17-linux-x64.tar.xz
+          key: ${{ runner.os }}-blender-4.5.17-linux-x64
 
-      - name: Install Blender
+      - name: Install Blender 4.5 LTS
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender python3-numpy
+          sudo apt-get install -y --no-install-recommends curl xz-utils
+          mkdir -p ~/.cache/blender "$RUNNER_TEMP/blender-install"
+          ARCHIVE="$HOME/.cache/blender/blender-4.5.17-linux-x64.tar.xz"
+          if [ ! -s "$ARCHIVE" ]; then
+            curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$ARCHIVE"
+          fi
+          tar -xJf "$ARCHIVE" -C "$RUNNER_TEMP/blender-install"
+          BLENDER_DIR="$(find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"
+          echo "$BLENDER_DIR" >> "$GITHUB_PATH"
+          echo "$BLENDER_DIR" > "$RUNNER_TEMP/blender_install_path.txt"
 
-      - name: Verify NumPy is visible to Blender
+      - name: Verify Blender version and bundled NumPy
         run: |
-          python3 -c "import numpy; print('System NumPy:', numpy.__version__)"
-          blender --background --factory-startup --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
+          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_install_path.txt")"
+          "$BLENDER_DIR/blender" --version
+          "$BLENDER_DIR/blender" --background --factory-startup --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
 
       - name: Extract model and texture files to temporary runner workspace
         shell: bash
