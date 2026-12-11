@@ -1,0 +1,89 @@
+name: TF Char Simple Rig Compatibility Check
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-char-simple-rig-check.yml
+  workflow_dispatch:
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development assets read-only
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: project
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+      - name: Compare original rig with ready walking FBX
+        run: |
+          mkdir -p audit
+          cat > compare.py <<'PY'
+          import bpy, json, os
+          root = os.path.abspath("project/assets")
+          targets = {
+            "original_rigged_glb": os.path.join(root, "TF_char_main_original_textured-rigged.glb"),
+            "ready_walking_fbx": os.path.join(root, "Start Walking.fbx"),
+          }
+          report = {}
+          for key, path in targets.items():
+              if not os.path.isfile(path):
+                  report[key] = {"error": "file missing", "path": path}
+                  continue
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              if path.lower().endswith(".glb"):
+                  result = bpy.ops.import_scene.gltf(filepath=path)
+              else:
+                  result = bpy.ops.import_scene.fbx(filepath=path)
+              if 'FINISHED' not in result:
+                  report[key] = {"error": "import failed"}
+                  continue
+              armatures = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+              meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+              actions = list(bpy.data.actions)
+              bones = []
+              for a in armatures:
+                  bones.extend([b.name for b in a.data.bones])
+              report[key] = {
+                "file": os.path.basename(path),
+                "size_bytes": os.path.getsize(path),
+                "mesh_count": len(meshes),
+                "armature_count": len(armatures),
+                "armatures": [{"name": a.name, "bone_count": len(a.data.bones)} for a in armatures],
+                "bone_names": bones,
+                "action_count": len(actions),
+                "actions": [{"name": a.name, "frames": [float(a.frame_range[0]), float(a.frame_range[1])]} for a in actions],
+                "weighted_mesh_count": sum(1 for o in meshes if any(len(v.groups) for v in o.data.vertices)),
+                "uv_mesh_count": sum(1 for o in meshes if len(o.data.uv_layers) > 0)
+              }
+          left = set(report.get("original_rigged_glb", {}).get("bone_names", []))
+          right = set(report.get("ready_walking_fbx", {}).get("bone_names", []))
+          report["compatibility"] = {
+            "exact_common_bone_names": len(left & right),
+            "original_bone_count": len(left),
+            "walking_bone_count": len(right),
+            "common_bones": sorted(left & right),
+            "only_original": sorted(left - right),
+            "only_walking": sorted(right - left),
+            "likely_direct_match": bool(left and right and left == right)
+          }
+          with open("audit/tf_char_simple_rig_check.json", "w") as f:
+              json.dump(report, f, indent=2)
+          print(json.dumps(report, indent=2))
+          if "error" in report.get("original_rigged_glb", {}):
+              raise SystemExit("Original character GLB could not be inspected")
+          if "error" in report.get("ready_walking_fbx", {}):
+              raise SystemExit("Start Walking FBX could not be inspected")
+          PY
+          blender -b --python compare.py
+          test -s audit/tf_char_simple_rig_check.json
+      - name: Upload compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-simple-rig-check
+          path: audit/
+          if-no-files-found: warn
