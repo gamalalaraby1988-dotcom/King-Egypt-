@@ -1,0 +1,143 @@
+name: TF Char Original Fully Textured GLB Export
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/tf-char-original-to-textured-glb.yml"
+jobs:
+  export-original:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/tf-char-anatomical-mesh-audit
+          path: project
+      - name: Checkout original texture source
+        uses: actions/checkout@v4
+        with:
+          ref: character-preview-
+          path: texture-source
+      - name: Install Blender and preview dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1 libgl1-mesa-dri python3-numpy
+      - name: Export original Blender character to GLB with embedded textures
+        shell: bash
+        env:
+          OUT: ${{ runner.temp }}/tf-char-original-glb
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          cp project/assets/TF_char_main.blend "$OUT/TF_char_main.blend"
+          find texture-source/home/runner/work/_temp/character-preview/textures -type f -iname '*.png' -exec cp -v {} "$OUT/" \;
+          cat > "$RUNNER_TEMP/export_original.py" <<'PY'
+          import bpy, os, json, glob
+          from pathlib import Path
+          root=Path(os.environ["OUT"])
+          source=root/"TF_char_main.blend"
+          bpy.ops.wm.open_mainfile(filepath=str(source))
+          texture_files={}
+          for p in root.glob("*.png"):
+              texture_files.setdefault(p.name.lower(), []).append(p)
+          image_report=[]
+          for img in bpy.data.images:
+              if img.source in {'GENERATED','VIEWER'}:
+                  continue
+              name=Path(bpy.path.abspath(img.filepath)).name.lower() if img.filepath else img.name.lower()
+              candidates=texture_files.get(name, [])
+              if not candidates:
+                  candidates=texture_files.get(img.name.lower(), [])
+              if candidates:
+                  chosen=candidates[0]
+                  img.filepath=str(chosen)
+                  img.reload()
+              image_report.append({
+                  "name":img.name,
+                  "filepath":img.filepath,
+                  "exists":bool(img.has_data),
+                  "size":[int(img.size[0]),int(img.size[1])]
+              })
+          # Preserve all original character mesh parts and their material assignments.
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not meshes:
+              raise RuntimeError("Original Blender file contains no mesh objects")
+          bpy.ops.object.select_all(action='DESELECT')
+          for o in meshes:
+              o.select_set(True)
+          bpy.context.view_layer.objects.active=meshes[0]
+          # Pack every image that has data so the GLB is self-contained.
+          bpy.ops.file.pack_all()
+          out=root/"TF_char_main_original_textured.glb"
+          result=bpy.ops.export_scene.gltf(
+              filepath=str(out),
+              export_format='GLB',
+              use_selection=True,
+              export_materials='EXPORT',
+              export_image_format='AUTO',
+              export_keep_originals=True,
+              export_texcoords=True,
+              export_normals=True,
+              export_tangents=True,
+              export_skins=True,
+              export_animations=True
+          )
+          if 'FINISHED' not in result or not out.exists() or out.stat().st_size < 10000:
+              raise RuntimeError("GLB export did not produce a valid-sized file: "+str(result))
+          report={
+              "source":source.name,
+              "output":out.name,
+              "output_bytes":out.stat().st_size,
+              "mesh_objects":[{"name":o.name,"vertices":len(o.data.vertices),
+                               "materials":[m.name if m else None for m in o.data.materials],
+                               "uv_layers":[u.name for u in o.data.uv_layers]} for o in meshes],
+              "images":image_report,
+              "textures_found":len(texture_files),
+              "export_result":list(result)
+          }
+          (root/"export_report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+          LIBGL_ALWAYS_SOFTWARE=1 OUT="$OUT" blender -b --python "$RUNNER_TEMP/export_original.py"
+      - name: Validate exported GLB materials and embedded images
+        shell: bash
+        env:
+          OUT: ${{ runner.temp }}/tf-char-original-glb
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/validate_glb.py" <<'PY'
+          import bpy, os, json
+          from pathlib import Path
+          root=Path(os.environ["OUT"])
+          glb=root/"TF_char_main_original_textured.glb"
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=str(glb))
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          materials=[m for m in bpy.data.materials if m]
+          images=[i for i in bpy.data.images if i.source not in {'GENERATED','VIEWER'}]
+          report={
+            "mesh_count":len(meshes),
+            "material_count":len(materials),
+            "image_count":len(images),
+            "meshes":[{"name":o.name,"vertices":len(o.data.vertices),
+                       "materials":[m.name if m else None for m in o.data.materials]} for o in meshes],
+            "images":[{"name":i.name,"packed":bool(i.packed_file),"has_data":bool(i.has_data),
+                       "size":[int(i.size[0]),int(i.size[1])]} for i in images]
+          }
+          (root/"glb_validation.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          if not meshes: raise SystemExit("GLB validation failed: no meshes")
+          if not materials: raise SystemExit("GLB validation failed: no materials")
+          if not images: raise SystemExit("GLB validation failed: no embedded images")
+          if any(not i.has_data for i in images): raise SystemExit("GLB validation failed: image without data")
+          PY
+          LIBGL_ALWAYS_SOFTWARE=1 OUT="$OUT" blender -b --python "$RUNNER_TEMP/validate_glb.py"
+          test -s "$OUT/TF_char_main_original_textured.glb"
+          test -s "$OUT/export_report.json"
+          test -s "$OUT/glb_validation.json"
+      - name: Upload self-contained original GLB and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-original-fully-textured-glb
+          path: ${{ runner.temp }}/tf-char-original-glb/
+          if-no-files-found: error
