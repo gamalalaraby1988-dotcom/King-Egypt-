@@ -1,0 +1,84 @@
+name: TF Char Rigged GLB Audit
+on:
+  push:
+    branches: [experiment/tf-char-anatomical-mesh-audit]
+    paths:
+      - .github/workflows/tf-char-rigged-glb-audit.yml
+  workflow_dispatch:
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch asset
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: project
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Inspect rigged GLB
+        run: |
+          mkdir -p audit
+          cat > audit_glb.py <<'PY'
+          import bpy, json, os, sys
+          path = os.path.abspath("project/assets/TF_char_main_original_textured-rigged.glb")
+          if not os.path.isfile(path):
+              raise SystemExit("Target GLB missing from development branch")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          result = bpy.ops.import_scene.gltf(filepath=path)
+          if 'FINISHED' not in result:
+              raise SystemExit("Blender GLB import failed")
+          meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+          armatures = [o for o in bpy.context.scene.objects if o.type == 'ARMATURE']
+          actions = list(bpy.data.actions)
+          materials = list(bpy.data.materials)
+          images = list(bpy.data.images)
+          mesh_details = []
+          for o in meshes:
+              mesh_details.append({
+                "name": o.name,
+                "vertices": len(o.data.vertices),
+                "polygons": len(o.data.polygons),
+                "materials": [m.name if m else None for m in o.data.materials],
+                "uv_layers": len(o.data.uv_layers),
+                "vertex_groups": len(o.vertex_groups),
+                "armature_modifiers": [m.object.name for m in o.modifiers if m.type == 'ARMATURE' and m.object]
+              })
+          armature_details = []
+          for a in armatures:
+              armature_details.append({
+                "name": a.name, "bones": len(a.data.bones),
+                "deform_bones": sum(1 for b in a.data.bones if b.use_deform)
+              })
+          image_details = [{"name": i.name, "size": list(i.size), "packed": bool(i.packed_file)} for i in images]
+          report = {
+            "file": path, "file_size_bytes": os.path.getsize(path),
+            "meshes": mesh_details, "mesh_count": len(meshes),
+            "armatures": armature_details, "armature_count": len(armatures),
+            "actions": [{"name": a.name, "frames": list(a.frame_range)} for a in actions],
+            "action_count": len(actions),
+            "materials": [m.name for m in materials], "material_count": len(materials),
+            "images": image_details, "image_count": len(images),
+            "skinned_meshes": sum(1 for o in meshes if any(m.type == 'ARMATURE' for m in o.modifiers)),
+            "weighted_meshes": sum(1 for o in meshes if any(len(v.groups) for v in o.data.vertices)),
+            "mesh_with_uv": sum(1 for o in meshes if len(o.data.uv_layers) > 0)
+          }
+          os.makedirs("audit", exist_ok=True)
+          with open("audit/tf_char_rigged_glb_audit.json", "w") as f: json.dump(report, f, indent=2)
+          print(json.dumps(report, indent=2))
+          if not meshes: raise SystemExit("No meshes found")
+          if not armatures: raise SystemExit("No armature found in rigged GLB")
+          if report["skinned_meshes"] == 0 or report["weighted_meshes"] == 0:
+              raise SystemExit("Armature exists but meshes are not skinned/weighted")
+          if report["mesh_with_uv"] == 0: raise SystemExit("No UV maps found")
+          PY
+          blender -b --python audit_glb.py
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-rigged-glb-audit
+          path: audit/
+          if-no-files-found: warn
