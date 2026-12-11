@@ -32,11 +32,12 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
 
-      - name: Install NumPy into Blender's bundled Python
+      - name: Verify NumPy is visible to Blender
         run: |
-          blender --background --factory-startup --python-expr "import sys, subprocess; subprocess.check_call([sys.executable, '-m', 'ensurepip', '--upgrade']); subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--no-cache-dir', 'numpy'])"
+          python3 -c "import numpy; print('System NumPy:', numpy.__version__)"
+          blender --background --factory-startup --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
 
       - name: Extract model and texture files to temporary runner workspace
         shell: bash
