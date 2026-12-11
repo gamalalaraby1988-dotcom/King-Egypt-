@@ -104,6 +104,8 @@ jobs:
           scene.render.filepath = str(out / "front.png")
           scene.render.image_settings.color_depth = "8"
           scene.render.film_transparent = False
+          if scene.world is None:
+              scene.world = bpy.data.worlds.new("Preview_World")
           scene.world.color = (0.055, 0.055, 0.055)
           # Neutral studio lighting, leaving imported materials and textures intact.
           def area_light(name, location, energy, size):
