@@ -1,0 +1,105 @@
+name: Inspect Blender ZIP archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - assets/Blender.zip
+      - .github/workflows/inspect-blender-archive.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch with Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Inspect ZIP without extracting files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, pathlib, hashlib, csv
+          from collections import Counter
+
+          archive = pathlib.Path("assets/Blender.zip")
+          if not archive.is_file():
+              raise SystemExit("ERROR: assets/Blender.zip was not downloaded by Git LFS.")
+          report = []
+          inventory = []
+          def add(value=""):
+              report.append(str(value))
+
+          digest = hashlib.sha256()
+          with archive.open("rb") as stream:
+              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                  digest.update(chunk)
+
+          add("# Blender.zip — automatic archive inspection")
+          add("")
+          add(f"- Archive: {archive}")
+          add(f"- Compressed size: {archive.stat().st_size:,} bytes")
+          add(f"- SHA-256: {digest.hexdigest()}")
+          add("- Extraction: NOT performed; original archive left unchanged.")
+          add("")
+
+          try:
+              with zipfile.ZipFile(archive) as z:
+                  bad = z.testzip()
+                  files = [item for item in z.infolist() if not item.is_dir()]
+                  extensions = Counter(pathlib.PurePosixPath(item.filename).suffix.lower() or "[no extension]" for item in files)
+                  total_uncompressed = sum(item.file_size for item in files)
+                  add(f"- ZIP integrity: {'PASS' if bad is None else 'FAIL — ' + bad}")
+                  add(f"- File count: {len(files):,}")
+                  add(f"- Total uncompressed size: {total_uncompressed:,} bytes")
+                  add("")
+                  add("## File type summary")
+                  for ext, count in extensions.most_common():
+                      add(f"- {ext}: {count}")
+                  add("")
+                  add("## Archive inventory")
+                  for item in files:
+                      inventory.append((item.filename, item.file_size, item.compress_size))
+                      add(f"- `{item.filename}` — {item.file_size:,} bytes")
+                  add("")
+                  add("## 3D asset candidates")
+                  candidates = [item for item in files if pathlib.PurePosixPath(item.filename).suffix.lower() in {".blend", ".fbx", ".obj", ".mtl", ".glb", ".gltf", ".dae", ".stl", ".usd", ".usdz", ".abc", ".png", ".jpg", ".jpeg", ".tga", ".webp", ".exr", ".hdr"}]
+                  if candidates:
+                      for item in candidates:
+                          add(f"- `{item.filename}` ({item.file_size:,} bytes)")
+                  else:
+                      add("- No common Blender/3D model or texture extensions found.")
+                  add("")
+                  add("## Assessment")
+                  add("- This is an archive inventory and integrity check only.")
+                  add("- No files were extracted, imported into Blender, modified, or added to the game.")
+                  add("- Visual quality, rigging, materials, and compatibility require a later targeted review.")
+                  if bad is not None:
+                      raise SystemExit(f"ZIP integrity check failed at: {bad}")
+          except zipfile.BadZipFile as exc:
+              raise SystemExit(f"Invalid ZIP archive: {exc}")
+
+          pathlib.Path("blender-archive-report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+          with open("blender-archive-inventory.csv", "w", newline="", encoding="utf-8") as stream:
+              writer = csv.writer(stream)
+              writer.writerow(["path", "uncompressed_bytes", "compressed_bytes"])
+              writer.writerows(inventory)
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-zip-inspection
+          path: |
+            blender-archive-report.md
+            blender-archive-inventory.csv
+          if-no-files-found: error
+          retention-days: 14
