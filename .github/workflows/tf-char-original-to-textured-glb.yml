@@ -41,6 +41,21 @@ jobs:
           for p in root.glob("*.png"):
               texture_files.setdefault(p.name.lower(), []).append(p)
           image_report=[]
+          aliases={
+              "body_normal":"body_normal_.png",
+              "body_normal.png":"body_normal_.png",
+              "hair_color":"hair_color.png",
+              "hair_color.png":"hair_color.png",
+              "hair_normal":"hair_normal.png",
+              "lowerbody_color":"lowerbody_color.png",
+              "lowerbody_normal":"lowerbody_normal.png",
+              "shirt_normal":"shirt_normal.png",
+              "shirt_fn_alpha":"shirt_fn_alpha.png",
+              "shirt_fn_color":"shirt_fn_color.png",
+              "bag_low-color":"bag_low-color.png",
+              "bag_low-normal":"bag_low-normal.png",
+              "body_low-color_":"body_low-color_.png",
+          }
           for img in bpy.data.images:
               if img.source in {'GENERATED','VIEWER'}:
                   continue
@@ -48,6 +63,10 @@ jobs:
               candidates=texture_files.get(name, [])
               if not candidates:
                   candidates=texture_files.get(img.name.lower(), [])
+              if not candidates:
+                  alias=aliases.get(img.name.lower()) or aliases.get(Path(name).stem)
+                  if alias:
+                      candidates=texture_files.get(alias.lower(), [])
               if candidates:
                   chosen=candidates[0]
                   img.filepath=str(chosen)
@@ -73,7 +92,7 @@ jobs:
               if img.source in {'GENERATED','VIEWER'}:
                   continue
               fp=bpy.path.abspath(img.filepath) if img.filepath else ""
-              if fp and not os.path.isfile(fp):
+              if fp and not os.path.isfile(fp) and not img.packed_file:
                   missing.append({"name":img.name,"filepath":fp})
                   # Remove broken external reference so it cannot abort packing/export.
                   bpy.data.images.remove(img, do_unlink=True)
@@ -81,7 +100,7 @@ jobs:
               if img.source in {'GENERATED','VIEWER'}:
                   continue
               fp=bpy.path.abspath(img.filepath) if img.filepath else ""
-              if fp and os.path.isfile(fp):
+              if fp and os.path.isfile(fp) and not img.packed_file:
                   img.pack()
           out=root/"TF_char_main_original_textured.glb"
           result=bpy.ops.export_scene.gltf(
@@ -145,7 +164,8 @@ jobs:
           if not meshes: raise SystemExit("GLB validation failed: no meshes")
           if not materials: raise SystemExit("GLB validation failed: no materials")
           if not images: raise SystemExit("GLB validation failed: no embedded images")
-          if any(not i.has_data for i in images): raise SystemExit("GLB validation failed: image without data")
+          # GLB embeds images as bufferViews; packed_file is the reliable check after re-import.
+          if any(not i.packed_file for i in images): raise SystemExit("GLB validation failed: image not embedded")
           PY
           LIBGL_ALWAYS_SOFTWARE=1 OUT="$OUT" blender -b --python "$RUNNER_TEMP/validate_glb.py"
           test -s "$OUT/TF_char_main_original_textured.glb"
