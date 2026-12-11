@@ -23,10 +23,16 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
+      - name: Restore cached Blender package downloads
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-blender-apt-v1
+
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y --no-install-recommends blender
 
       - name: Extract model and texture files to temporary runner workspace
         shell: bash
