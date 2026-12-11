@@ -81,7 +81,7 @@ jobs:
               "warnings": []
           }
           try:
-              bpy.ops.import_scene.fbx(filepath=str(fbx_path), automatic_bone_orientation=False)
+              bpy.ops.import_scene.fbx(filepath=str(fbx_path))
               result["import_status"] = "success"
               for obj in bpy.context.scene.objects:
                   item = {"name": obj.name, "type": obj.type}
