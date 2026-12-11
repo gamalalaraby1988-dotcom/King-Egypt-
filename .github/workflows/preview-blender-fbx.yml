@@ -1,0 +1,166 @@
+name: Preview Blender FBX model
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - assets/Blender.zip
+      - .github/workflows/preview-blender-fbx.yml
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout development branch with Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Restore Blender 4.5.17 archive
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/blender/blender-4.5.17-linux-x64.tar.xz
+          key: ${{ runner.os }}-blender-4.5.17-linux-x64
+
+      - name: Install Blender 4.5.17
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils
+          mkdir -p ~/.cache/blender "$RUNNER_TEMP/blender-install"
+          ARCHIVE="$HOME/.cache/blender/blender-4.5.17-linux-x64.tar.xz"
+          if [ ! -s "$ARCHIVE" ]; then
+            curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$ARCHIVE"
+          fi
+          tar -xJf "$ARCHIVE" -C "$RUNNER_TEMP/blender-install"
+          BLENDER_DIR="$(find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"
+          echo "$BLENDER_DIR" > "$RUNNER_TEMP/blender_dir.txt"
+
+      - name: Extract FBX and textures only
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, pathlib, os
+          archive = pathlib.Path("assets/Blender.zip")
+          target = pathlib.Path(os.environ["RUNNER_TEMP"]) / "preview_source"
+          target.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              candidates = [i for i in z.infolist() if not i.is_dir() and pathlib.PurePosixPath(i.filename).suffix.lower() in {".fbx", ".bmp", ".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff"}]
+              fbxs = [i for i in candidates if pathlib.PurePosixPath(i.filename).suffix.lower() == ".fbx"]
+              if not fbxs:
+                  raise SystemExit("No FBX found in assets/Blender.zip")
+              for item in candidates:
+                  z.extract(item, target)
+              (target / "fbx_path.txt").write_text(str(target / fbxs[0].filename), encoding="utf-8")
+              print("Extracted image/model files:", len(candidates))
+              print("FBX:", fbxs[0].filename)
+          PY
+
+      - name: Import and render four read-only views
+        shell: bash
+        run: |
+          set -euo pipefail
+          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_dir.txt")"
+          FBX_PATH="$(cat "$RUNNER_TEMP/preview_source/fbx_path.txt")"
+          mkdir -p preview-output
+          cat > "$RUNNER_TEMP/render_preview.py" <<'PY'
+          import bpy, sys, os, json, math
+          from pathlib import Path
+          from mathutils import Vector
+          args = sys.argv[sys.argv.index("--") + 1:]
+          fbx = Path(args[0])
+          out = Path("preview-output")
+          out.mkdir(exist_ok=True)
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(fbx))
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("FBX imported but contains no mesh objects")
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+          minimum = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+          maximum = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+          center = (minimum + maximum) / 2
+          dimensions = maximum - minimum
+          span = max(dimensions.x, dimensions.y, dimensions.z, 0.1)
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 1100
+          scene.render.resolution_y = 1100
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.render.resolution_percentage = 100
+          scene.render.filepath = str(out / "front.png")
+          scene.render.image_settings.color_depth = "8"
+          scene.render.film_transparent = False
+          scene.world.color = (0.055, 0.055, 0.055)
+          # Neutral studio lighting, leaving imported materials and textures intact.
+          def area_light(name, location, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = location
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+          area_light("Preview_Key", center + Vector((span*1.8, -span*2.2, span*2.5)), 1800, span*1.5)
+          area_light("Preview_Fill", center + Vector((-span*2, -span, span*0.8)), 1000, span*1.8)
+          area_light("Preview_Rim", center + Vector((span*0.5, span*2, span*1.8)), 1400, span*1.2)
+          cam_data = bpy.data.cameras.new("Preview_Camera")
+          cam = bpy.data.objects.new("Preview_Camera", cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 1.35
+          cam_data.lens = 50
+          directions = {
+              "front": Vector((0, -1, 0.15)),
+              "back": Vector((0, 1, 0.15)),
+              "side": Vector((1, 0, 0.15)),
+              "top": Vector((0, 0, 1))
+          }
+          # FBX forward conventions vary; these are neutral inspection angles.
+          for name, direction in directions.items():
+              cam.location = center + direction.normalized() * span * 3.5
+              cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
+              scene.render.filepath = str(out / f"{name}.png")
+              bpy.ops.render.render(write_still=True)
+          report = {
+              "blender": bpy.app.version_string,
+              "fbx": fbx.name,
+              "object_count": len([o for o in scene.objects if o.type not in {"LIGHT", "CAMERA"}]),
+              "mesh_count": len(meshes),
+              "armatures": [{"name": o.name, "bones": len(o.data.bones)} for o in scene.objects if o.type == "ARMATURE"],
+              "materials": len(bpy.data.materials),
+              "images": len(bpy.data.images),
+              "actions": len(bpy.data.actions),
+              "bounds": {"min": list(minimum), "max": list(maximum), "dimensions": list(dimensions)},
+              "cube_objects": [o.name for o in scene.objects if o.type == "MESH" and "cube" in o.name.lower()],
+              "rendered_views": ["front.png", "back.png", "side.png", "top.png"],
+              "read_only": True
+          }
+          (out / "preview-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+          "$BLENDER_DIR/blender" --background --factory-startup --python "$RUNNER_TEMP/render_preview.py" -- "$FBX_PATH"
+
+      - name: Upload preview images and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-fbx-four-view-preview
+          path: preview-output/
+          if-no-files-found: error
+          retention-days: 14
