@@ -1,3 +1,4 @@
+# Read-only ZIP inventory workflow; no archive files are extracted or modified.
 name: Inspect Blender ZIP archive
 
 on:
