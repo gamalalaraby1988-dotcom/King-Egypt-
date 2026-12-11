@@ -37,6 +37,7 @@ jobs:
               if path.lower().endswith(".glb"):
                   result = bpy.ops.import_scene.gltf(filepath=path)
               else:
+                  bpy.ops.preferences.addon_enable(module="io_scene_fbx")
                   result = bpy.ops.import_scene.fbx(filepath=path)
               if 'FINISHED' not in result:
                   report[key] = {"error": "import failed"}
