@@ -66,8 +66,23 @@ jobs:
           for o in meshes:
               o.select_set(True)
           bpy.context.view_layer.objects.active=meshes[0]
-          # Pack every image that has data so the GLB is self-contained.
-          bpy.ops.file.pack_all()
+          # Remove stale non-character/external image references that are absent from the recovered source set.
+          # Keep every recovered character image and pack it into the exported GLB.
+          missing=[]
+          for img in list(bpy.data.images):
+              if img.source in {'GENERATED','VIEWER'}:
+                  continue
+              fp=bpy.path.abspath(img.filepath) if img.filepath else ""
+              if fp and not os.path.isfile(fp):
+                  missing.append({"name":img.name,"filepath":fp})
+                  # Remove broken external reference so it cannot abort packing/export.
+                  bpy.data.images.remove(img, do_unlink=True)
+          for img in bpy.data.images:
+              if img.source in {'GENERATED','VIEWER'}:
+                  continue
+              fp=bpy.path.abspath(img.filepath) if img.filepath else ""
+              if fp and os.path.isfile(fp):
+                  img.pack()
           out=root/"TF_char_main_original_textured.glb"
           result=bpy.ops.export_scene.gltf(
               filepath=str(out),
@@ -93,6 +108,7 @@ jobs:
                                "uv_layers":[u.name for u in o.data.uv_layers]} for o in meshes],
               "images":image_report,
               "textures_found":len(texture_files),
+              "missing_external_images_removed":missing,
               "export_result":list(result)
           }
           (root/"export_report.json").write_text(json.dumps(report,indent=2))
