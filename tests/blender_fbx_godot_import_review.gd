@@ -1,6 +1,6 @@
 extends SceneTree
 
-const MODEL_PATH := "res://assets/review/blender_candidate.fbx"
+const MODEL_PATH := "res://assets/review/blender_candidate.glb"
 
 func _initialize() -> void:
     call_deferred("_run")
