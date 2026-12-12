@@ -73,6 +73,75 @@ jobs:
           # Keep the original FBX out of Godot's project scan; this test validates the Blender-converted GLB.
           rm -f assets/review/blender_candidate.fbx
 
+      - name: Render four views of the exact GLB candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/preview
+          cat > /tmp/render_glb_preview.py <<'PY'
+          import bpy
+          from mathutils import Vector
+          from pathlib import Path
+          import json, sys
+          glb = Path(sys.argv[sys.argv.index("--") + 1])
+          out = Path("artifacts/preview")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=str(glb))
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("Converted GLB contains no mesh objects")
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+          hi = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+          center = (lo + hi) * 0.5
+          dims = hi - lo
+          span = max(dims.x, dims.y, dims.z, 0.1)
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 1100
+          scene.render.resolution_y = 1100
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          if scene.world is None:
+              scene.world = bpy.data.worlds.new("PreviewWorld")
+          scene.world.color = (0.06, 0.06, 0.06)
+          def light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+          light("Key", (1.8,-2.2,2.5), 1700, span*1.5)
+          light("Fill", (-2,-1,0.8), 900, span*1.8)
+          light("Rim", (0.5,2,1.8), 1200, span*1.2)
+          cam_data = bpy.data.cameras.new("InspectionCamera")
+          cam = bpy.data.objects.new("InspectionCamera", cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 1.35
+          views = {"front":(0,-1,0.15), "back":(0,1,0.15), "side":(1,0,0.15), "top":(0,0,1)}
+          for name, direction in views.items():
+              direction = Vector(direction).normalized()
+              cam.location = center + direction * span * 3.5
+              cam.rotation_euler = (center - cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath = str(out / (name + ".png"))
+              bpy.ops.render.render(write_still=True)
+          (out / "preview-report.json").write_text(json.dumps({
+              "source": glb.name, "mesh_count": len(meshes),
+              "materials": len(bpy.data.materials), "images": len(bpy.data.images),
+              "views": list(views), "bounds_dimensions": list(dims),
+              "note": "Rendered from the exact GLB candidate imported by Godot; read-only."
+          }, indent=2))
+          print("GLB_PREVIEW_RENDERED", list(views))
+          PY
+          "$BLENDER_BIN" -b --factory-startup --python /tmp/render_glb_preview.py -- "$GITHUB_WORKSPACE/assets/review/blender_candidate.glb"
+
       - name: Create isolated minimal Godot review project
         shell: bash
         run: |
