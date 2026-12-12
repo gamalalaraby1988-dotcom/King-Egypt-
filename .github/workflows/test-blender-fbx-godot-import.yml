@@ -1,0 +1,83 @@
+name: Test Blender FBX import in Godot (read only)
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - '.github/workflows/test-blender-fbx-godot-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract original FBX to isolated review folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "assets/Blender.zip"
+          mkdir -p /tmp/blender-source assets/review artifacts
+          unzip -p "assets/Blender.zip" "Blender/blender.Fbx" > /tmp/blender-source/blender.Fbx
+          test -s /tmp/blender-source/blender.Fbx
+          cp /tmp/blender-source/blender.Fbx assets/review/blender_candidate.fbx
+          sha256sum /tmp/blender-source/blender.Fbx | tee artifacts/source-sha256.txt
+          echo "Original archive was read only; candidate copy exists only in this CI workspace."
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Import candidate FBX into Godot editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-fbx-import.log"
+          set +e
+          "$GODOT" --headless --editor --path . --quit 2>&1 | tee "$LOG"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Could not load' "$LOG"; then
+            echo "Godot editor import reported an error."
+            exit 1
+          fi
+          grep -Ei 'blender_candidate|FBX' "$LOG" > artifacts/godot-import-log-matches.txt || true
+
+      - name: Inspect imported scene, skeleton, animations, and materials
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          LOG="/tmp/godot-fbx-contract.log"
+          set +e
+          "$GODOT" --headless --path . --script res://tests/blender_fbx_godot_import_review.gd 2>&1 | tee "$LOG"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ] || ! grep -q 'BLENDER_FBX_GODOT_IMPORT status=passed' "$LOG"; then
+            echo "Godot FBX import contract failed."
+            exit 1
+          fi
+          cp "$LOG" artifacts/godot-fbx-import-report.txt
+
+      - name: Upload read-only Godot import report
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-fbx-godot-import-review
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
