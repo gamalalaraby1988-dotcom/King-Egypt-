@@ -1,0 +1,175 @@
+name: TF Character Shirt and Head UV Mapping Audit
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/tf-character-shirt-head-uv-audit.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  uv-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Reuse Blender or install pinned fallback
+        run: |
+          set -euo pipefail
+          if ! command -v blender >/dev/null 2>&1; then
+            BASE="https://mirror.blender.org/release/Blender4.2"
+            ARCHIVE="blender-4.2.23-linux-x64.tar.xz"
+            mkdir -p "$RUNNER_TEMP/blender-pinned"
+            cd "$RUNNER_TEMP/blender-pinned"
+            curl -fL --retry 3 "$BASE/$ARCHIVE" -o "$ARCHIVE"
+            tar -xJf "$ARCHIVE"
+            echo "$RUNNER_TEMP/blender-pinned/blender-4.2.23-linux-x64" >> "$GITHUB_PATH"
+          fi
+          blender --version
+      - name: Check out original character texture archive branch
+        uses: actions/checkout@v4
+        with:
+          ref: inspect-free-zip
+          path: texture-source
+      - name: Extract original character textures
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y 7zip
+          mkdir -p uv-audit/textures
+          7z x -y "texture-source/assets/TF_char_Textures.7z" "-ouv-audit/textures"
+          7z x -y "texture-source/assets/TF_char_Textures 2.7z" "-ouv-audit/textures"
+          find uv-audit/textures -type f | sort
+          mkdir -p uv-audit/output/original-textures
+          # Preserve every extracted texture file and its subdirectory, including TGA/TIF/WEBP formats.
+          cp -a uv-audit/textures/. uv-audit/output/original-textures/
+          echo "EXTRACTED_TEXTURE_FILES:"
+          find uv-audit/output/original-textures -type f -printf '%P (%s bytes)\\n' | sort
+      - name: Audit shirt and head UV coordinates without changing source assets
+        run: |
+          set -euo pipefail
+          mkdir -p uv-audit/output
+          cat > uv-audit/audit_uv.py <<'PY'
+          import bpy, os, json, math
+          from collections import defaultdict
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+            bpy.ops.import_scene.fbx(filepath=src)
+          elif hasattr(bpy.ops.wm,"fbx_import"):
+            bpy.ops.wm.fbx_import(filepath=src)
+          else:
+            raise RuntimeError("No FBX import operator available")
+          # Diagnostic inventory of every imported mesh and its material slots.
+          inventory=[]
+          for ob in bpy.context.scene.objects:
+            if ob.type != "MESH": continue
+            mats=[slot.material.name if slot.material else None for slot in ob.material_slots]
+            inventory.append({"object":ob.name,"vertices":len(ob.data.vertices),
+              "polygons":len(ob.data.polygons),"materials":mats,
+              "name_matches_headwear":any(k in ob.name.casefold() for k in ("head","hat","cap","hood","helmet","cover","turban"))})
+          os.makedirs("uv-audit/output",exist_ok=True)
+          with open("uv-audit/output/all-mesh-material-inventory.json","w") as f:
+            json.dump(inventory,f,indent=2)
+          print("ALL_MESH_MATERIAL_INVENTORY:",json.dumps(inventory))
+          targets={"shirt_low","shirt_low_fishnet","head_low","hair"}
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold() in targets]
+          found={o.name.casefold() for o in meshes}
+          missing=targets-found
+          if missing: raise RuntimeError("Expected source meshes missing: "+str(sorted(missing)))
+          report=[]
+          for ob in meshes:
+            me=ob.data
+            uv=me.uv_layers.active
+            if uv is None: raise RuntimeError("No active UV layer on "+ob.name)
+            W=1600; H=1600; pad=40
+            def xy(co):
+              return (pad+float(co.x)*(W-2*pad), H-pad-float(co.y)*(H-2*pad))
+            lines=[]
+            for poly in me.polygons:
+              coords=[xy(uv.data[li].uv) for li in poly.loop_indices]
+              if len(coords)<3: continue
+              pts=" ".join("%.2f,%.2f"%p for p in coords)
+              mat=ob.material_slots[poly.material_index].material if poly.material_index<len(ob.material_slots) else None
+              matname=mat.name if mat else "NO_MATERIAL"
+              # Distinct line colors make material islands separable in the diagnostic.
+              stroke="#d62728" if matname=="Skirt" else "#1f77b4" if matname=="Fishnet" else "#2ca02c"
+              lines.append('<polygon points="%s" fill="none" stroke="%s" stroke-width="0.7"/>'%(pts,stroke))
+            svg='''<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d"><rect width="100%%" height="100%%" fill="#fff"/><rect x="%d" y="%d" width="%d" height="%d" fill="none" stroke="#888"/>%s</svg>'''%(W,H,W,H,pad,pad,W-2*pad,H-2*pad,"".join(lines))
+            safe=ob.name.replace("/","_")
+            with open("uv-audit/output/"+safe+"_uv.svg","w") as f: f.write(svg)
+            mats=[]
+            for i,slot in enumerate(ob.material_slots):
+              mat=slot.material
+              mats.append({"slot":i,"material":mat.name if mat else None})
+            bymat=defaultdict(int)
+            for poly in me.polygons:
+              idx=poly.material_index
+              name=ob.material_slots[idx].material.name if idx<len(ob.material_slots) and ob.material_slots[idx].material else "NO_MATERIAL"
+              bymat[name]+=len(poly.loop_indices)
+            coords=[uv.data[li].uv[:] for poly in me.polygons for li in poly.loop_indices]
+            report.append({"object":ob.name,"vertex_count":len(me.vertices),"polygon_count":len(me.polygons),
+              "uv_layer":uv.name,"uv_bounds":[min(p[0] for p in coords),min(p[1] for p in coords),max(p[0] for p in coords),max(p[1] for p in coords)],
+              "material_slots":mats,"uv_loop_count_by_material":dict(bymat),"svg":safe+"_uv.svg"})
+          with open("uv-audit/output/uv-material-audit.json","w") as f: json.dump(report,f,indent=2)
+          print("UV_AUDIT_COMPLETE:",json.dumps(report))
+          print("SOURCE_ASSETS_MODIFIED: false")
+          PY
+          blender -b -t 2 --python-exit-code 1 --python uv-audit/audit_uv.py
+      - name: Render untouched original character for headwear identification
+        run: |
+          set -euo pipefail
+          cat > uv-audit/render_original.py <<'PY'
+          import bpy, os, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          if hasattr(bpy.ops.import_scene,"fbx"):
+            bpy.ops.import_scene.fbx(filepath=src)
+          else:
+            bpy.ops.wm.fbx_import(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No mesh objects imported")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)/2
+          span=max((hi-lo).length,1.0)
+          def aim(obj,target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
+          bpy.ops.object.camera_add(location=center+Vector((span*1.8,-span*2.6,span*1.0)))
+          cam=bpy.context.object; cam.data.type='ORTHO'; cam.data.ortho_scale=max((hi-lo).z*1.35,(hi-lo).x*1.35,span*0.8); aim(cam,center)
+          scene=bpy.context.scene; scene.camera=cam
+          for loc,power,size in [((span,-span,span*2),1800,span*1.2),((-span,-span,span),1100,span),((0,span,span*1.4),1400,span)]:
+            bpy.ops.object.light_add(type='AREA',location=center+Vector(loc)); light=bpy.context.object; light.data.energy=power; light.data.shape='DISK'; light.data.size=size; aim(light,center)
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=1400; scene.render.resolution_y=1400; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
+          if scene.world is None:
+            scene.world=bpy.data.worlds.new("World")
+          scene.world.color=(0.12,0.12,0.12)
+          scene.render.filepath=os.path.abspath('uv-audit/output/original-character-front.png')
+          bpy.ops.render.render(write_still=True)
+          # A second profile view makes headwear silhouette easier to distinguish.
+          cam.location=center+Vector((span*2.8,0,span*0.75)); aim(cam,center)
+          scene.render.filepath=os.path.abspath('uv-audit/output/original-character-side.png')
+          bpy.ops.render.render(write_still=True)
+          print('ORIGINAL_CHARACTER_RENDERED; SOURCE_ASSETS_MODIFIED: false')
+          PY
+          blender -b -t 2 --python-exit-code 1 --python uv-audit/render_original.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-shirt-head-uv-audit
+          path: uv-audit/output/
+          if-no-files-found: error
+          retention-days: 14
+
+# Diagnostic only: never edits or replaces the original FBX or texture archives.
+
+# The UV audit checks the original shirt, fishnet, and head meshes only.
+# No material, UV coordinate, source mesh, or source texture is modified.

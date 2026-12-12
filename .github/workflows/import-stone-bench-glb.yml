@@ -1,0 +1,60 @@
+name: Import Stone Bench GLB
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/import-stone-bench-glb.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import-stone-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download verified stone bench deliverable
+        uses: actions/download-artifact@v4
+        with:
+          name: stone-bench-glb-deliverable
+          path: incoming
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 48155803452
+      - name: Extract GLB and verify binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          outer="$(find incoming -maxdepth 1 -type f -name '*.zip' -print -quit)"
+          test -n "$outer"
+          mkdir -p extracted assets/models
+          unzip -q "$outer" -d extracted
+          test -s extracted/stone-bench.glb
+          python3 - <<'PY'
+          import struct, os
+          p = "extracted/stone-bench.glb"
+          with open(p, "rb") as f:
+              header = f.read(12)
+          magic, version, length = struct.unpack("<4sII", header)
+          assert magic == b"glTF" and version == 2 and length == os.path.getsize(p)
+          print("Verified GLB v2:", os.path.getsize(p), "bytes")
+          PY
+          cp extracted/stone-bench.glb assets/models/stone-bench.glb
+      - name: Commit asset to development branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/stone-bench.glb
+          if git diff --cached --quiet; then
+            echo "Stone bench asset is already present."
+            exit 0
+          fi
+          git commit -m "Add verified stone bench GLB asset"
+          git push origin HEAD:feature/expanded-city-master-plan

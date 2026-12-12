@@ -1,0 +1,176 @@
+name: Preview villa04 royal white and gold materials
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/preview-villa04-royal-materials.yml
+      - assets/villa04.FBX
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  royal-material-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Install Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          mkdir -p "$RUNNER_TEMP/blender-install"
+          curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender-install"
+          find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit > "$RUNNER_TEMP/blender_dir.txt"
+
+      - name: Create separate royal-material test renders
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p villa04-royal-preview
+          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_dir.txt")"
+          cat > "$RUNNER_TEMP/royal_preview.py" <<'PY'
+          import bpy, json
+          from pathlib import Path
+          from mathutils import Vector
+
+          source = Path("assets/villa04.FBX").resolve()
+          out = Path("villa04-royal-preview")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(source))
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("No mesh geometry imported from villa04.FBX")
+
+          palette = {
+              "stone": (0.82, 0.78, 0.67, 1.0),
+              "gold": (0.72, 0.48, 0.16, 1.0),
+              "glass": (0.16, 0.28, 0.34, 1.0),
+              "wood": (0.19, 0.11, 0.055, 1.0),
+              "green": (0.10, 0.22, 0.10, 1.0),
+              "roof": (0.36, 0.20, 0.12, 1.0)
+          }
+          replacement = {}
+          for old in list(bpy.data.materials):
+              name = old.name.lower()
+              color = tuple(old.diffuse_color)
+              if "0023" in name or "0025" in name:
+                  key = "gold"
+              elif "0027" in name:
+                  key = "wood"
+              elif "0029" in name or "0026" in name:
+                  key = "glass"
+              elif "0003" in name or "0005" in name or "0006" in name:
+                  key = "green" if color[1] > color[0] else "stone"
+              elif "0009" in name:
+                  key = "roof"
+              else:
+                  key = "stone"
+              mat = bpy.data.materials.new("ROYAL_PREVIEW_" + key + "_" + old.name)
+              mat.diffuse_color = palette[key]
+              mat.use_nodes = True
+              bs = mat.node_tree.nodes.get("Principled BSDF")
+              bs.inputs["Base Color"].default_value = palette[key]
+              bs.inputs["Roughness"].default_value = 0.34 if key == "gold" else (0.22 if key == "glass" else 0.72)
+              if key == "gold":
+                  bs.inputs["Metallic"].default_value = 0.72
+              if key == "glass":
+                  bs.inputs["Metallic"].default_value = 0.28
+              replacement[old.name] = mat
+
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  if slot.material and slot.material.name in replacement:
+                      slot.material = replacement[slot.material.name]
+              if not obj.material_slots:
+                  fallback = bpy.data.materials.new("ROYAL_PREVIEW_stone_unassigned")
+                  fallback.diffuse_color = palette["stone"]
+                  fallback.use_nodes = True
+                  fallback.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = palette["stone"]
+                  obj.data.materials.append(fallback)
+
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center = (lo + hi) / 2
+          dims = hi - lo
+          span = max(dims.x, dims.y, dims.z, 0.1)
+
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 1200
+          scene.render.resolution_y = 900
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = 0.0
+          scene.world = bpy.data.worlds.new("Royal Preview World")
+          scene.world.color = (0.20, 0.20, 0.20)
+
+          def add_light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+          add_light("Key", (1.8,-2.2,2.5), 450, 2.0)
+          add_light("Fill", (-2,-1,1), 220, 2.5)
+          add_light("Rim", (0.5,2,1.8), 300, 2.0)
+
+          cam_data = bpy.data.cameras.new("Royal Preview Camera")
+          cam = bpy.data.objects.new("Royal Preview Camera", cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 1.55
+          views = {
+              "front": Vector((0,-1,0.18)),
+              "back": Vector((0,1,0.18)),
+              "side": Vector((1,0,0.18)),
+              "top": Vector((0,0,1))
+          }
+          for view, direction in views.items():
+              cam.location = center + direction.normalized() * span * 3.8
+              cam.rotation_euler = (center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath = str((out / (view + ".png")).resolve())
+              bpy.ops.render.render(write_still=True)
+
+          report = {
+              "source": "assets/villa04.FBX",
+              "source_sha256": __import__("hashlib").sha256(source.read_bytes()).hexdigest(),
+              "mesh_count": len(meshes),
+              "bounds_dimensions": [round(v, 6) for v in dims],
+              "material_strategy": "preview-only white limestone, gold accents, dark wood and tinted glass",
+              "source_file_modified": False,
+              "game_scenes_modified": False,
+              "views": ["front.png", "back.png", "side.png", "top.png"]
+          }
+          (out/"report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+          "$BLENDER_DIR/blender" --background --factory-startup --python "$RUNNER_TEMP/royal_preview.py"
+
+      - name: Upload royal-material preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: villa04-royal-white-gold-preview
+          path: villa04-royal-preview/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,61 @@
+name: Inspect Asphalt032 Road Texture
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - "Asphalt032_1K-JPG.zip"
+      - ".github/workflows/inspect-asphalt032.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-texture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Extract and inspect texture maps
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s Asphalt032_1K-JPG.zip
+          mkdir -p /tmp/asphalt032
+          unzip -q Asphalt032_1K-JPG.zip -d /tmp/asphalt032
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("/tmp/asphalt032")
+          files = sorted(p for p in root.rglob("*") if p.is_file())
+          lines = ["Asphalt032_1K-JPG inspection", f"Files found: {len(files)}", ""]
+          for p in files:
+              lines.append(f"{p.relative_to(root)} | {p.stat().st_size} bytes")
+          names = " ".join(p.name.lower() for p in files)
+          lines += ["", "Map detection:"]
+          for label, keys in {
+              "Albedo/BaseColor": ("color", "albedo", "diff"),
+              "Normal": ("normal", "nor"),
+              "Roughness": ("rough",),
+              "AmbientOcclusion": ("ao", "occlusion"),
+              "Displacement/Height": ("disp", "height"),
+          }.items():
+              found = [p.name for p in files if any(k in p.name.lower() for k in keys)]
+              lines.append(f"{label}: {', '.join(found) if found else 'not detected by filename'}")
+          Path("asphalt032-inspection.txt").write_text("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload inspection report and extracted maps
+        uses: actions/upload-artifact@v4
+        with:
+          name: asphalt032-texture-inspection
+          path: |
+            asphalt032-inspection.txt
+            /tmp/asphalt032/**
+          if-no-files-found: error
+          retention-days: 14

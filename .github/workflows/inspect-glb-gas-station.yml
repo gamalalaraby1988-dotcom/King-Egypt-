@@ -1,0 +1,181 @@
+name: Inspect GLB Gas Station Asset
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - "assets/models/horus_gas_station/GLBGasStation.glb"
+      - ".github/workflows/inspect-glb-gas-station.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-and-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch and download Git LFS objects
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Install Blender and render dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy
+
+      - name: Verify the real GLB file and inspect its container
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL="assets/models/horus_gas_station/GLBGasStation.glb"
+          test -s "$MODEL"
+          if head -c 120 "$MODEL" | grep -q "git-lfs"; then
+            echo "Git LFS pointer was checked out instead of the actual model."
+            exit 1
+          fi
+          file "$MODEL"
+          python3 - "$MODEL" "$RUNNER_TEMP/gas-station-inspection.md" <<'PY'
+          import sys, struct, json, hashlib, pathlib
+          p=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2])
+          data=p.read_bytes()
+          if len(data)<20: raise SystemExit("GLB is too small to contain a valid header")
+          magic,version,total=struct.unpack_from("<4sII",data,0)
+          if magic!=b"glTF": raise SystemExit(f"Invalid GLB magic: {magic!r}")
+          if version!=2: raise SystemExit(f"Expected GLB version 2, got {version}")
+          if total!=len(data): raise SystemExit(f"GLB length mismatch: header={total}, actual={len(data)}")
+          length,kind=struct.unpack_from("<II",data,12)
+          if kind!=0x4E4F534A: raise SystemExit("First GLB chunk is not JSON")
+          doc=json.loads(data[20:20+length].decode("utf-8").rstrip(" \0"))
+          asset=doc.get("asset",{})
+          meshes=doc.get("meshes",[])
+          nodes=doc.get("nodes",[])
+          materials=doc.get("materials",[])
+          images=doc.get("images",[])
+          textures=doc.get("textures",[])
+          accessors=doc.get("accessors",[])
+          lines=[
+            "# GLB Gas Station — read-only inspection",
+            "",
+            f"- File: {p}",
+            f"- File size: {len(data):,} bytes",
+            f"- SHA-256: {hashlib.sha256(data).hexdigest()}",
+            f"- GLB version: {version}",
+            f"- glTF asset version: {asset.get('version','unknown')}",
+            f"- Generator: {asset.get('generator','not specified')}",
+            f"- Meshes: {len(meshes)}",
+            f"- Nodes: {len(nodes)}",
+            f"- Materials: {len(materials)}",
+            f"- Textures: {len(textures)}",
+            f"- Embedded images: {len(images)}",
+            f"- Accessors: {len(accessors)}",
+            "",
+            "## Mesh inventory",
+          ]
+          for i,m in enumerate(meshes):
+            prims=m.get("primitives",[])
+            lines.append(f"- {i+1}. {m.get('name','(unnamed)')} — {len(prims)} primitive(s)")
+          lines += ["","## Material inventory"]
+          for i,m in enumerate(materials):
+            lines.append(f"- {i+1}. {m.get('name','(unnamed)')}")
+          out.write_text("\n".join(lines)+"\n",encoding="utf-8")
+          print("\n".join(lines))
+          PY
+
+      - name: Render front, top and three-quarter previews with Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/gas-station-preview
+          cat > "$RUNNER_TEMP/render_glb.py" <<'PY'
+          import bpy, sys, os, math
+          from mathutils import Vector
+          src, out = sys.argv[-2], sys.argv[-1]
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=src)
+          bpy.context.view_layer.update()
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes:
+              raise RuntimeError("GLB imported but contains no mesh objects")
+          corners=[]
+          for obj in meshes:
+              corners.extend([obj.matrix_world @ Vector(c) for c in obj.bound_box])
+          lo=Vector(tuple(min(v[i] for v in corners) for i in range(3)))
+          hi=Vector(tuple(max(v[i] for v in corners) for i in range(3)))
+          center=(lo+hi)*0.5
+          dims=hi-lo
+          span=max(float(dims.length),0.1)
+          scene=bpy.context.scene
+          # Use a physically lit engine so glTF base-color textures and PBR materials
+          # are visible in the preview instead of Workbench's flat gray appearance.
+          engine_ids={item.identifier for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}
+          eevee_engine=next((name for name in ("BLENDER_EEVEE_NEXT","BLENDER_EEVEE") if name in engine_ids),None)
+          if eevee_engine is None:
+              raise RuntimeError(f"No EEVEE render engine available; engines: {sorted(engine_ids)}")
+          scene.render.engine=eevee_engine
+          scene.render.resolution_x=1400
+          scene.render.resolution_y=1050
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.image_settings.color_mode="RGBA"
+          scene.render.film_transparent=False
+          scene.view_settings.view_transform="AgX" if "AgX" in [x.name for x in bpy.types.ColorManagedViewSettings.bl_rna.properties["view_transform"].enum_items] else "Standard"
+          world=bpy.data.worlds.new("InspectionWorld")
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.22,0.25,0.30,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.45
+          scene.world=world
+          # Large soft lights reveal the imported textures without changing the GLB.
+          def add_area(name, location, energy, size):
+              data=bpy.data.lights.new(name,"AREA")
+              data.energy=energy
+              data.shape="DISK"
+              data.size=size
+              obj=bpy.data.objects.new(name,data)
+              scene.collection.objects.link(obj)
+              obj.location=Vector(location)
+              obj.rotation_euler=(center-obj.location).to_track_quat("-Z","Y").to_euler()
+          add_area("KeyLight", center+Vector((span*1.4,-span*1.8,span*2.0)), span*span*5.0, span*0.9)
+          add_area("FillLight", center+Vector((-span*1.6,-span*0.5,span*1.0)), span*span*2.5, span*0.8)
+          add_area("RimLight", center+Vector((span*0.4,span*1.8,span*1.5)), span*span*3.0, span*0.7)
+          cam_data=bpy.data.cameras.new("InspectionCamera")
+          cam=bpy.data.objects.new("InspectionCamera",cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          cam_data.type="ORTHO"
+          cam_data.ortho_scale=max(float(max(dims.x,dims.y,dims.z))*1.55,1.0)
+          cam_data.lens=50
+          cam_data.clip_start=0.001
+          cam_data.clip_end=max(span*20,100)
+          views=[
+            ("front",Vector((0,-3,1.0))),
+            ("top",Vector((0,0,5))),
+            ("three-quarter",Vector((3,-4,2.2))),
+          ]
+          for name,direction in views:
+              cam.location=center+direction.normalized()*span*2.8
+              cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath=os.path.join(out,name+".png")
+              bpy.ops.render.render(write_still=True)
+          with open(os.path.join(out,"blender-report.txt"),"w") as f:
+              f.write("Read-only GLB preview; source file was not modified.\n")
+              f.write(f"Mesh objects: {len(meshes)}\n")
+              f.write(f"Materials loaded: {len(bpy.data.materials)}\n")
+              f.write(f"Dimensions (source units): {tuple(round(float(x),4) for x in dims)}\n")
+              f.write(f"Center (source units): {tuple(round(float(x),4) for x in center)}\n")
+          PY
+          xvfb-run -a blender -b -t 2 --python-exit-code 1 --python "$RUNNER_TEMP/render_glb.py" -- "assets/models/horus_gas_station/GLBGasStation.glb" "$PWD/artifacts/gas-station-preview"
+
+      - name: Upload inspection report and preview images
+        uses: actions/upload-artifact@v4
+        with:
+          name: glb-gas-station-read-only-inspection
+          path: |
+            ${{ runner.temp }}/gas-station-inspection.md
+            artifacts/gas-station-preview/
+          if-no-files-found: error
+          retention-days: 14

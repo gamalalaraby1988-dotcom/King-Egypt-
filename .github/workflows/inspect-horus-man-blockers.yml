@@ -1,0 +1,37 @@
+name: Inspect Horus Man Remaining Blocking Objects
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/inspect-horus-man-blockers.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect imported scene objects and geometry
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > inspect.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          bpy.ops.import_scene.gltf(filepath=os.path.abspath("assets/Horus Man.glb"))
+          rows=[]
+          for o in bpy.context.scene.objects:
+              if o.type=="MESH":
+                  pts=[o.matrix_world @ Vector(c) for c in o.bound_box]
+                  dims=[max(p[i] for p in pts)-min(p[i] for p in pts) for i in range(3)]
+                  rows.append({"name":o.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),"dimensions_xyz":[round(x,5) for x in dims],"location":[round(x,5) for x in o.location],"materials":[m.name if m else None for m in o.data.materials]})
+              else:
+                  rows.append({"name":o.name,"type":o.type,"location":[round(x,5) for x in o.location]})
+          print("HORUS_SCENE_OBJECT_INVENTORY="+json.dumps(rows,ensure_ascii=False))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python inspect.py

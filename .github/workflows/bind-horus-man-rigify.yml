@@ -1,0 +1,141 @@
+name: Bind Horus Man to Rigify Controls
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/bind-horus-man-rigify.yml"
+      - ".github/actions/setup-blender/action.yml"
+      - "assets/Horus Man.glb"
+permissions:
+  contents: read
+jobs:
+  bind-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Generate Rigify controls, bind weights and test a pose
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-rigify-bound/output
+          cat > horus-man-rigify-bound/build.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          meshes=[o for o in scene.objects if o.type=="MESH"]
+          body=next((o for o in meshes if o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
+          extras=[]
+          for ob in list(meshes):
+              if ob != body and ob.name=="Cube" and len(ob.data.vertices)==8:
+                  extras.append(ob.name); bpy.data.objects.remove(ob,do_unlink=True)
+          points=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center=(lo+hi)*0.5; height=hi.z-lo.z
+          if height<=0: raise RuntimeError("INVALID_BODY_HEIGHT")
+          bpy.ops.preferences.addon_enable(module="rigify")
+          if not hasattr(bpy.ops.object,"armature_human_metarig_add"):
+              raise RuntimeError("RIGIFY_HUMAN_METARIG_OPERATOR_MISSING")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          meta.name="HORUS_MAN_RIGIFY_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          eb=meta.data.edit_bones
+          pts=[Vector(v) for b in eb for v in (b.head,b.tail)]
+          rz0=min(v.z for v in pts); rz1=max(v.z for v in pts)
+          scale=height/(rz1-rz0)
+          for b in eb:
+              for attr in ("head","tail"):
+                  v=(getattr(b,attr)-Vector((0,0,rz0)))*scale
+                  v.x+=center.x; v.y+=center.y; v.z+=lo.z
+                  setattr(b,attr,v)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.ops.object.select_all(action="DESELECT")
+          meta.select_set(True); bpy.context.view_layer.objects.active=meta
+          bpy.ops.pose.rigify_generate()
+          rig=bpy.context.object
+          if not rig or rig.type!="ARMATURE" or rig==meta:
+              candidates=[o for o in scene.objects if o.type=="ARMATURE" and o!=meta]
+              rig=candidates[-1] if candidates else None
+          if rig is None: raise RuntimeError("RIGIFY_CONTROL_RIG_GENERATION_FAILED")
+          rig.name="HORUS_MAN_RIGIFY_CONTROLS"
+          # Parent the source mesh to the generated control rig with automatic weights.
+          bpy.ops.object.select_all(action="DESELECT")
+          body.select_set(True); rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bind_error=None; bound=False
+          try:
+              bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+              bound=(body.parent==rig and len(body.vertex_groups)>0)
+          except Exception as e:
+              bind_error=str(e)
+          # Keep original mesh object and materials; save a reviewable working copy.
+          rig.show_in_front=True
+          rig.data.display_type="STICK"
+          # Pose test: move a hand IK control slightly, render the deformed character,
+          # then restore the neutral pose before saving the production candidate.
+          pose_test=False; test_control=None
+          if bound:
+              candidates=["hand_ik.L","hand_ik.R","upper_arm_ik.L","upper_arm_ik.R"]
+              for n in candidates:
+                  pb=rig.pose.bones.get(n)
+                  if pb:
+                      test_control=n
+                      pb.location.x += 0.08
+                      bpy.context.view_layer.update()
+                      pose_test=True
+                      break
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1000; scene.render.resolution_y=1000
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("HorusBoundRigWorld") if scene.world is None else scene.world
+          scene.world=world; world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.025,0.03,0.045,1)
+          extent=max(hi[i]-lo[i] for i in range(3))
+          camd=bpy.data.cameras.new("HorusBoundRigCamera")
+          cam=bpy.data.objects.new("HorusBoundRigCamera",camd); scene.collection.objects.link(cam); scene.camera=cam
+          camd.type="ORTHO"; camd.ortho_scale=extent*1.35
+          cam.location=center+Vector((extent*.12,-extent*3.3,extent*.08))
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          for name,off,power in [("Key",(extent,-extent,extent*1.1),1000),("Fill",(-extent,-extent*.5,extent*.4),550)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=extent*.8
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob)
+              ob.location=center+Vector(off); ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+          preview=os.path.abspath("horus-man-rigify-bound/output/horus-man-rigify-bound-preview.png")
+          scene.render.filepath=preview
+          bpy.ops.render.render(write_still=True)
+          # Restore the test pose and update before saving.
+          if test_control:
+              rig.pose.bones[test_control].location.x -= 0.08
+              bpy.context.view_layer.update()
+          blend=os.path.abspath("horus-man-rigify-bound/output/horus-man-rigify-bound.blend")
+          bpy.ops.wm.save_as_mainfile(filepath=blend)
+          report={"source":"assets/Horus Man.glb","source_modified":False,
+            "body_mesh":body.name,"vertices":len(body.data.vertices),
+            "removed_cube_from_working_copy":extras,"rig":"Rigify Human Meta-Rig generated control rig",
+            "control_bone_count":len(rig.data.bones),"automatic_weights_bound":bound,
+            "vertex_group_count":len(body.vertex_groups),"pose_test_control":test_control,
+            "pose_test_performed":pose_test,"binding_error":bind_error,
+            "status":"BOUND_AND_POSE_TESTED" if bound and pose_test else ("BOUND_NO_IK_TEST" if bound else "BIND_FAILED")}
+          with open("horus-man-rigify-bound/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_BOUND_RIG_REPORT:",json.dumps(report))
+          if not bound: raise RuntimeError("AUTOMATIC_WEIGHT_BIND_FAILED: "+str(bind_error))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-rigify-bound/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-rigify-bound-review
+          path: horus-man-rigify-bound/output/
+          if-no-files-found: error
+          retention-days: 14

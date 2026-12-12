@@ -1,0 +1,99 @@
+name: Experimental TF Character Shoe Texture Inspection
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/experimental-tf-char-shoe-inspection.yml
+permissions:
+  contents: read
+jobs:
+  inspect-shoe-materials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Extract source texture archives
+        run: |
+          set -euo pipefail
+          if ! command -v 7z >/dev/null 2>&1 && ! command -v 7zz >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y 7zip
+          fi
+          SEVENZIP="$(command -v 7z || command -v 7zz)"
+          mkdir -p shoe-inspection/textures/TF_char_Textures shoe-inspection/textures/TF_char_Textures_2
+          "$SEVENZIP" x -y "assets/TF_char_Textures.7z" "-oshoe-inspection/textures/TF_char_Textures"
+          "$SEVENZIP" x -y "assets/TF_char_Textures 2.7z" "-oshoe-inspection/textures/TF_char_Textures_2"
+      - name: Install NumPy for Blender Python
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-numpy
+          blender -b --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
+      - name: Inspect imported mesh materials and UV assignments
+        run: |
+          set -euo pipefail
+          cat > shoe-inspection/inspect.py <<'PY'
+          import bpy, os, json
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          # Blender 5 uses the native wm.fbx_import operator.
+          if hasattr(bpy.ops.wm,"fbx_import"):
+            bpy.ops.wm.fbx_import(filepath=src)
+          else:
+            bpy.ops.import_scene.fbx(filepath=src)
+          roots=["shoe-inspection/textures/TF_char_Textures","shoe-inspection/textures/TF_char_Textures_2"]
+          byname={}
+          for root in roots:
+            for d,_,fs in os.walk(root):
+              for f in fs:
+                if f.lower().endswith((".png",".jpg",".jpeg",".tga",".bmp")):
+                  byname.setdefault(f.casefold(),os.path.abspath(os.path.join(d,f)))
+          for im in bpy.data.images:
+            if im.source not in {"FILE","TILED"}: continue
+            path=byname.get(os.path.basename(bpy.path.abspath(im.filepath)).casefold())
+            if path:
+              im.filepath=path
+              try: im.reload()
+              except: pass
+          report=[]
+          for ob in bpy.context.scene.objects:
+            if ob.type!="MESH": continue
+            me=ob.data
+            uv=me.uv_layers.active
+            mats=[]
+            for idx,slot in enumerate(ob.material_slots):
+              mat=slot.material
+              if not mat: continue
+              entry={"slot":idx,"material":mat.name,"faces":sum(1 for p in me.polygons if p.material_index==idx),"images":[]}
+              if mat.use_nodes:
+                for n in mat.node_tree.nodes:
+                  if n.type=="TEX_IMAGE" and n.image:
+                    entry["images"].append(os.path.basename(bpy.path.abspath(n.image.filepath)))
+              if uv:
+                polys=[p for p in me.polygons if p.material_index==idx]
+                coords=[uv.data[li].uv[:] for p in polys for li in p.loop_indices]
+                if coords:
+                  entry["uv_bounds"]=[min(v[0] for v in coords),min(v[1] for v in coords),max(v[0] for v in coords),max(v[1] for v in coords)]
+              mats.append(entry)
+            report.append({"object":ob.name,"vertices":len(me.vertices),"polygons":len(me.polygons),"materials":mats})
+          os.makedirs("shoe-inspection",exist_ok=True)
+          with open("shoe-inspection/material_uv_report.json","w") as f: json.dump(report,f,indent=2)
+          with open("shoe-inspection/material_uv_report.txt","w") as f:
+            for ob in report:
+              f.write("\nOBJECT: "+ob["object"]+" vertices="+str(ob["vertices"])+" polygons="+str(ob["polygons"])+"\n")
+              for m in ob["materials"]:
+                f.write("  SLOT "+str(m["slot"])+" "+m["material"]+" faces="+str(m["faces"])+" images="+str(m["images"])+" uv="+str(m.get("uv_bounds"))+"\n")
+          print(open("shoe-inspection/material_uv_report.txt").read())
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-inspection/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-shoe-material-uv-inspection
+          path: shoe-inspection/
+          if-no-files-found: error
+          retention-days: 14

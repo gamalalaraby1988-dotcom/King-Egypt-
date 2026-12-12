@@ -1,0 +1,138 @@
+name: Test Blender FBX import in Godot (read only)
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - '.github/workflows/test-blender-fbx-godot-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract original FBX to isolated review folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "assets/Blender.zip"
+          mkdir -p /tmp/blender-source assets/review artifacts
+          unzip -p "assets/Blender.zip" "Blender/blender.Fbx" > /tmp/blender-source/blender.Fbx
+          test -s /tmp/blender-source/blender.Fbx
+          cp /tmp/blender-source/blender.Fbx assets/review/blender_candidate.fbx
+          sha256sum /tmp/blender-source/blender.Fbx | tee artifacts/source-sha256.txt
+          echo "Original archive was read only; candidate copy exists only in this CI workspace."
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Install Blender 4.5 LTS for FBX conversion and Godot .blend scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          curl -fL --retry 3 "https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C /tmp
+          BLENDER="$RUNNER_TEMP/blender-install/blender-4.5.17-linux-x64/blender"
+          test -x "$BLENDER"
+          "$BLENDER" -b --python-expr "import bpy, numpy; print('Blender:', bpy.app.version_string); print('NumPy:', numpy.__version__)"
+          echo "BLENDER_BIN=$BLENDER" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          filesystem/import/blender/blender_path = "$BLENDER"
+          EOF
+          "$BLENDER" --version | head -1
+
+      - name: Convert isolated FBX to GLB with Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BLENDER_BIN" -b --factory-startup --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath='assets/review/blender_candidate.fbx'); bpy.ops.export_scene.gltf(filepath='assets/review/blender_candidate.glb', export_format='GLB', export_image_format='AUTO', export_apply=True)"
+          test -s assets/review/blender_candidate.glb
+          # Keep the original FBX out of Godot's project scan; this test validates the Blender-converted GLB.
+          rm -f assets/review/blender_candidate.fbx
+
+      - name: Create isolated minimal Godot review project
+        shell: bash
+        run: |
+          set -euo pipefail
+          REVIEW="/tmp/blender-fbx-godot-project"
+          mkdir -p "$REVIEW/assets"
+          cp assets/review/blender_candidate.glb "$REVIEW/assets/blender_candidate.glb"
+          cp tests/blender_fbx_godot_import_review.gd "$REVIEW/review.gd"
+          sed -i 's#res://assets/review/blender_candidate.glb#res://assets/blender_candidate.glb#' "$REVIEW/review.gd"
+          cat > "$REVIEW/project.godot" <<'EOF'
+          config_version=5
+
+          [application]
+          config/name="Blender FBX Read Only Review"
+
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          EOF
+          echo "Created a clean Godot project containing only the converted candidate and review script."
+
+      - name: Import converted candidate into isolated Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          REVIEW="/tmp/blender-fbx-godot-project"
+          LOG="/tmp/godot-fbx-import.log"
+          set +e
+          "$GODOT" --headless --editor --path "$REVIEW" --quit 2>&1 | tee "$LOG"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Could not load' "$LOG"; then
+            echo "Godot isolated candidate import reported an error."
+            exit 1
+          fi
+          grep -Ei 'blender_candidate|glTF|GLB' "$LOG" > artifacts/godot-import-log-matches.txt || true
+
+      - name: Inspect imported scene, skeleton, animations, and materials
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          REVIEW="/tmp/blender-fbx-godot-project"
+          LOG="/tmp/godot-fbx-contract.log"
+          set +e
+          "$GODOT" --headless --path "$REVIEW" --script res://review.gd 2>&1 | tee "$LOG"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ] || ! grep -q 'BLENDER_FBX_GODOT_IMPORT status=passed' "$LOG"; then
+            echo "Godot FBX import contract failed."
+            exit 1
+          fi
+          cp "$LOG" artifacts/godot-fbx-import-report.txt
+
+      - name: Upload read-only Godot import report
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-fbx-godot-import-review
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+# Re-run trigger after the isolated contract test script is committed.

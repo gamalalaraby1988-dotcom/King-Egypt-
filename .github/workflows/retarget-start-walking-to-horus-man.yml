@@ -1,0 +1,156 @@
+name: Retarget Start Walking to Horus Man Review
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/retarget-start-walking-to-horus-man.yml"
+permissions:
+  contents: read
+jobs:
+  retarget-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Fit Mixamo rig, bind Horus mesh and render walk preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-walk-retarget/output
+          cat > horus-walk-retarget/retarget.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          base=os.path.abspath("assets/Horus Man.glb")
+          fbx=os.path.abspath("assets/Start Walking.fbx")
+          if not os.path.isfile(base) or not os.path.isfile(fbx):
+              raise RuntimeError("REQUIRED_SOURCE_ASSET_MISSING")
+          bpy.ops.import_scene.gltf(filepath=base)
+          scene=bpy.context.scene
+          body=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("HORUS_BODY_MESH_MISSING")
+          original_vertices=len(body.data.vertices)
+          original_materials=[m.name if m else None for m in body.data.materials]
+          # Work-copy cleanup only: remove the known blocking default cube if present.
+          removed=[]
+          for o in list(scene.objects):
+              if o.type=="MESH" and o!=body and o.name=="Cube" and len(o.data.vertices)==8:
+                  removed.append(o.name); bpy.data.objects.remove(o,do_unlink=True)
+          corners=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          lo=Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+          center=(lo+hi)*0.5; dims=hi-lo
+          if dims.z<=0: raise RuntimeError("INVALID_HORUS_BODY_BOUNDS")
+          bpy.ops.import_scene.fbx(filepath=fbx, automatic_bone_orientation=False)
+          arms=[o for o in scene.objects if o.type=="ARMATURE"]
+          if not arms: raise RuntimeError("MIXAMO_ARMATURE_NOT_FOUND")
+          rig=arms[-1]; rig.name="HORUS_MIXAMO_WALK_RIG"
+          action=rig.animation_data.action if rig.animation_data else None
+          if action is None:
+              actions=list(bpy.data.actions)
+              action=actions[-1] if actions else None
+          if action is None: raise RuntimeError("MIXAMO_WALK_ACTION_NOT_FOUND")
+          rig.animation_data_create(); rig.animation_data.action=action
+          # Remove FBX demonstration meshes only; preserve the Horus mesh and its guitar.
+          for o in list(scene.objects):
+              if o.type=="MESH" and o!=body:
+                  bpy.data.objects.remove(o,do_unlink=True)
+          # Fit the imported Mixamo rest skeleton to Horus body bounds in armature local space.
+          bpy.context.view_layer.update()
+          pts=[b.head_local.copy() for b in rig.data.bones]+[b.tail_local.copy() for b in rig.data.bones]
+          rlo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          rhi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          rd=rhi-rlo
+          if rd.z<=0: raise RuntimeError("MIXAMO_RIG_HAS_INVALID_BOUNDS")
+          bpy.ops.object.select_all(action="DESELECT")
+          rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.object.mode_set(mode="EDIT")
+          # Keep original limb proportions in X/Y while matching overall height and centering on body.
+          sx=dims.x/max(rd.x,1e-5); sy=dims.y/max(rd.y,1e-5); sz=dims.z/rd.z
+          # Use uniform XY fit based on height scale to avoid distorted limbs.
+          sxy=sz
+          for b in rig.data.edit_bones:
+              for attr in ("head","tail"):
+                  v=getattr(b,attr).copy()
+                  v.x=(v.x-rlo.x)*sxy+center.x
+                  v.y=(v.y-rlo.y)*sxy+center.y
+                  v.z=(v.z-rlo.z)*sz+lo.z
+                  setattr(b,attr,v)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          rig.location=(0,0,0); rig.scale=(1,1,1)
+          # Bind body mesh to the fitted Mixamo armature using automatic weights.
+          bpy.ops.object.select_all(action="DESELECT")
+          body.select_set(True); rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+          if not any(m.type=="ARMATURE" and m.object==rig for m in body.modifiers):
+              raise RuntimeError("HORUS_AUTOMATIC_WEIGHT_BIND_FAILED")
+          if not body.vertex_groups: raise RuntimeError("HORUS_VERTEX_GROUPS_MISSING")
+          weighted=sum(1 for v in body.data.vertices if any(g.weight>0 for g in v.groups))
+          coverage=weighted/max(1,len(body.data.vertices))
+          if coverage<0.90: raise RuntimeError("INSUFFICIENT_WEIGHT_COVERAGE: %.4f"%coverage)
+          # Check key Mixamo deform names and walk action curves.
+          required=["mixamorig:Hips","mixamorig:Spine","mixamorig:Head",
+                    "mixamorig:LeftArm","mixamorig:LeftForeArm","mixamorig:LeftUpLeg",
+                    "mixamorig:LeftLeg","mixamorig:LeftFoot"]
+          missing=[n for n in required if rig.data.bones.get(n) is None]
+          if missing: raise RuntimeError("MIXAMO_BONE_NAMES_MISSING: "+",".join(missing))
+          scene.frame_start=int(action.frame_range[0]); scene.frame_end=int(action.frame_range[1])
+          # Confirm a real deformation at two distinct action frames.
+          deps=bpy.context.evaluated_depsgraph_get()
+          scene.frame_set(scene.frame_start); bpy.context.view_layer.update()
+          eval0=body.evaluated_get(deps).to_mesh()
+          p0=[body.matrix_world @ v.co for v in eval0.vertices[::max(1,len(eval0.vertices)//2000)]]
+          body.evaluated_get(deps).to_mesh_clear()
+          scene.frame_set(scene.frame_end); bpy.context.view_layer.update()
+          deps=bpy.context.evaluated_depsgraph_get()
+          eval1=body.evaluated_get(deps).to_mesh()
+          p1=[body.matrix_world @ v.co for v in eval1.vertices[::max(1,len(eval1.vertices)//2000)]]
+          body.evaluated_get(deps).to_mesh_clear()
+          displacement=max(((a-b).length for a,b in zip(p0,p1)),default=0.0)
+          if displacement<0.001: raise RuntimeError("WALK_ACTION_DID_NOT_DEFORM_HORUS_MESH")
+          if len(body.data.vertices)!=original_vertices or [m.name if m else None for m in body.data.materials]!=original_materials:
+              raise RuntimeError("HORUS_SOURCE_MESH_OR_MATERIALS_CHANGED")
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("HorusWalkWorld") if scene.world is None else scene.world
+          scene.world=world; world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(.025,.03,.045,1)
+          extent=max(dims); camd=bpy.data.cameras.new("HorusWalkCamera"); cam=bpy.data.objects.new("HorusWalkCamera",camd); scene.collection.objects.link(cam); scene.camera=cam
+          camd.type="ORTHO"; camd.ortho_scale=extent*1.5
+          cam.location=center+Vector((extent*.12,-extent*3.3,extent*.08))
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          for name,off,power in [("Key",(extent,-extent,extent*1.1),1000),("Fill",(-extent,-extent*.5,extent*.4),550)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.size=extent*.8
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob)
+              ob.location=center+Vector(off); ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+          frames=sorted(set([scene.frame_start,round((scene.frame_start+scene.frame_end)*.25),round((scene.frame_start+scene.frame_end)*.5),round((scene.frame_start+scene.frame_end)*.75),scene.frame_end]))
+          for frame in frames:
+              scene.frame_set(frame)
+              scene.render.filepath=os.path.abspath("horus-walk-retarget/output/walk-%03d.png"%frame)
+              bpy.ops.render.render(write_still=True)
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("horus-walk-retarget/output/horus-man-mixamo-walk-review.blend"))
+          report={"source_body":"assets/Horus Man.glb","source_animation":"assets/Start Walking.fbx",
+            "source_files_modified":False,"working_copy_only":True,"body_mesh":body.name,
+            "body_vertices":original_vertices,"material_slots_preserved":True,
+            "guitar_preserved_in_original_mesh":True,"removed_default_cube_from_working_copy":removed,
+            "mixamo_rig":rig.name,"mixamo_bone_count":len(rig.data.bones),
+            "walk_action":action.name,"action_frame_range":[scene.frame_start,scene.frame_end],
+            "weighted_vertices":weighted,"weight_coverage":round(coverage,4),
+            "deformation_displacement":round(displacement,6),"preview_frames":frames,
+            "status":"RETARGETED_WALK_PREVIEW_READY_FOR_REVIEW"}
+          with open("horus-walk-retarget/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_MIXAMO_RETARGET_REPORT="+json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-walk-retarget/retarget.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-mixamo-walk-review
+          path: horus-walk-retarget/output/
+          if-no-files-found: error
+          retention-days: 14

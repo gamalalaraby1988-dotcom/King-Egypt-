@@ -1,0 +1,113 @@
+name: Inspect TF Char Main Character Model
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/inspect-tf-char-main.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+      - assets/TF_char_main.obj
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-and-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender and inspection dependencies
+        uses: ./.github/actions/setup-blender
+      - name: Inspect FBX and OBJ, render original FBX character
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-preview
+          blender -b -t 2 --python-exit-code 1 --python-expr '
+          import bpy, os
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          objsrc=os.path.abspath("assets/TF_char_main.obj")
+          if not os.path.isfile(src): raise RuntimeError("FBX source missing: "+src)
+          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          bpy.ops.import_scene.fbx(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("FBX imported but contains no mesh objects")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)*0.5; dims=hi-lo; span=max(dims.length,1.0)
+          mats={m.name for o in meshes for m in o.data.materials if m}
+          verts=sum(len(o.data.vertices) for o in meshes)
+          polys=sum(len(o.data.polygons) for o in meshes)
+          armatures=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          report=[
+            "TF_char_main character inspection",
+            "Primary render source: assets/TF_char_main.fbx",
+            "OBJ companion exists: "+str(os.path.isfile(objsrc)),
+            "Mesh objects: "+str(len(meshes)),
+            "Vertices: "+str(verts),
+            "Polygons: "+str(polys),
+            "Dimensions (FBX units): "+", ".join(f"{v:.5f}" for v in dims),
+            "Materials: "+str(len(mats)),
+            "Material names: "+(", ".join(sorted(mats)) if mats else "None"),
+            "Armature objects: "+str(len(armatures)),
+            "Armature names: "+(", ".join(o.name for o in armatures) if armatures else "None"),
+            "Note: preview uses imported original FBX geometry/materials; source files are not modified."
+          ]
+          open("tf-char-preview/inspection-report.txt","w").write("\\n".join(report)+"\\n")
+          scene=bpy.context.scene
+          scene.render.engine="BLENDER_WORKBENCH"
+          scene.display.shading.light="STUDIO"
+          scene.display.shading.color_type="MATERIAL"
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
+          scene.display.shading.cavity_type="BOTH"
+          scene.render.resolution_x=1000; scene.render.resolution_y=1000; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("Character Studio") if not bpy.data.worlds else bpy.data.worlds[0]
+          scene.world=world; world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs[0].default_value=(0.10,0.12,0.16,1)
+          world.node_tree.nodes["Background"].inputs[1].default_value=0.8
+          def add_area(name,loc,power,size):
+            d=bpy.data.lights.new(name,"AREA"); d.energy=power; d.shape="DISK"; d.size=size
+            o=bpy.data.objects.new(name,d); scene.collection.objects.link(o); o.location=loc
+            o.rotation_euler=(center-o.location).to_track_quat("-Z","Y").to_euler()
+          add_area("Key",center+Vector((-span,-span,span*1.4)),1300,span)
+          add_area("Fill",center+Vector((span,-span*.3,span*.8)),850,span*.8)
+          add_area("Rim",center+Vector((0,span,span)),1000,span*.7)
+          cd=bpy.data.cameras.new("PreviewCamera"); cam=bpy.data.objects.new("PreviewCamera",cd)
+          scene.collection.objects.link(cam); scene.camera=cam; cd.type="ORTHO"; cd.ortho_scale=max(dims.x,dims.y,dims.z)*1.35
+          views=[("front",Vector((0,-1,.12))),("rear",Vector((0,1,.12))),("side",Vector((1,0,.12))),("three_quarter",Vector((1,-1,.35)))]
+          for name,direction in views:
+            cam.location=center+direction.normalized()*span*2.8
+            cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+            scene.render.filepath=os.path.abspath("tf-char-preview/"+name+".png")
+            bpy.ops.render.render(write_still=True)
+          '
+      - name: Build four-view contact sheet
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          p=Path("tf-char-preview")
+          sheet=Image.new("RGB",(1600,1660),(24,27,32))
+          for i,n in enumerate(("front","rear","side","three_quarter")):
+              im=Image.open(p/(n+".png")).convert("RGB")
+              im.thumbnail((790,790))
+              tile=Image.new("RGB",(800,830),(24,27,32))
+              tile.paste(im,((800-im.width)//2,4))
+              ImageDraw.Draw(tile).text((18,805),n.upper(),fill="white")
+              sheet.paste(tile,((i%2)*800,(i//2)*830))
+          sheet.save(p/"tf-char-main-four-view.png")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-main-character-inspection
+          path: tf-char-preview/
+          if-no-files-found: error
+          retention-days: 14

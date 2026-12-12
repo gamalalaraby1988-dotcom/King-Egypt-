@@ -32,11 +32,13 @@ var jet_ski_occupied := false
 var _jet_ski_unmount_pending := false
 var _jet_ski_saved_collision_layer := 1
 var _jet_ski_saved_collision_mask := 1
-const JET_SKI_LAUNCH_POSITION := Vector3(0.0, 0.34, 82.0)
+const JET_SKI_LAUNCH_POSITION := Vector3(0.0, 0.34, -514.0)
 const JET_SKI_BOARDING_RADIUS := 8.0
 var _scooter_saved_collision_layer := 1
 var _scooter_saved_collision_mask := 1
 var vehicle_occupied := false
+var _vehicle_current_seat_id := ""
+var _vehicle_local_seat_reservations: Dictionary = {}
 var _vehicle_key_was_down := false
 var _player_saved_collision_layer := 1
 var _player_saved_collision_mask := 1
@@ -44,19 +46,27 @@ var _last_safe_player_position := Vector3(0.0, 1.0, -42.0)
 var _initial_player_spawn_position := Vector3(0.0, 1.0, -42.0)
 var _initial_player_spawn_captured := false
 var _remote_player_views: Dictionary = {}
+var _shared_vehicle_views: Dictionary = {}
+var _online_shared_vehicle_key := ""
+var _online_shared_vehicle_seat := ""
+var _online_vehicle_request_pending := false
+var _online_driver_promotion_pending := false
 var _city_matchmaking_request: HTTPRequest
 var _pending_city_reservation_id := ""
 const PLAYER_RECOVERY_FALL_LIMIT := -3.0
-const CITY_SAFE_X_LIMIT := 155.0
-const CITY_SAFE_Z_MIN := -340.0
-const CITY_SAFE_Z_MAX := 180.0
+const CITY_SAFE_X_LIMIT := 280.0
+const CITY_SAFE_Z_MIN := -850.0
+const CITY_SAFE_Z_MAX := 600.0
 const INTERIOR_WORLD_POSITION := Vector3(1000.0, 0.0, 1000.0)
 
 func _ready() -> void:
 	if AuthoritativeGameServer.is_dedicated_server_requested():
 		_create_ground()
 		_create_city()
+		_create_circular_city_transport_network()
 		_create_approved_city_layout()
+		_build_approved_road_junctions()
+		_build_connected_access_chains()
 		_create_city_signage()
 		var local_player := get_node_or_null("Player")
 		if is_instance_valid(local_player):
@@ -68,7 +78,10 @@ func _ready() -> void:
 		return
 	_create_ground()
 	_create_city()
+	_create_circular_city_transport_network()
 	_create_approved_city_layout()
+	_build_approved_road_junctions()
+	_build_connected_access_chains()
 	_create_city_signage()
 	_create_mobile_hud()
 	var initial_player := get_node_or_null("Player") as CharacterBody3D
@@ -93,10 +106,236 @@ func _ready() -> void:
 	GameModeManager.online_connected.connect(_on_mode_connected)
 	AuthoritativeGameServer.authentication_completed.connect(_on_player_server_authenticated)
 	AuthoritativeGameServer.remote_players_received.connect(_on_remote_players_received)
+	AuthoritativeGameServer.shared_vehicles_received.connect(_on_shared_vehicles_received)
+	AuthoritativeGameServer.shared_vehicle_request_result.connect(_on_shared_vehicle_request_result_received)
 	AuthoritativeGameServer.jet_ski_mount_result_received.connect(_on_jet_ski_mount_result_received)
 	AuthoritativeGameServer.jet_ski_unmount_result_received.connect(_on_jet_ski_unmount_result_received)
 	AuthoritativeGameServer.jet_ski_authoritative_state_received.connect(_on_jet_ski_authoritative_state_received)
 	GameModeManager.online_disconnected.connect(_on_mode_disconnected)
+
+
+func _build_approved_road_junctions() -> void:
+	# Merge the three approved front approaches into their circular roads.
+	# Build and validate every union before removing any source mesh/collision.
+	var network := get_node_or_null("CircularCityTransportNetwork") as Node3D
+	var layout := get_node_or_null("ApprovedCityLayout") as Node3D
+	if network == null or layout == null:
+		push_error("Road junction builder requires both the circular network and approved city layout.")
+		return
+	var junction_specs := [
+		{
+			"id": "apartment_palace_1_front",
+			"access": "DualGateAccess_apartment_palace_1_FrontAsphalt",
+			"ring_segments": ["RoyalCircularRoad_R1_S12"]
+		},
+		{
+			"id": "royal_yacht_club_front",
+			"access": "DualGateAccess_royal_yacht_club_FrontAsphalt",
+			"ring_segments": ["RoyalCircularRoad_R2_S4", "RoyalCircularRoad_R2_S5"]
+		},
+		{
+			"id": "adventure_center_front",
+			"access": "DualGateAccess_adventure_center_FrontAsphalt",
+			"ring_segments": ["RoyalCircularRoad_R2_S12", "RoyalCircularRoad_R2_S13"]
+		},
+		{
+			"id": "fuel_station_access",
+			"access": "FuelStationAccessSpur",
+			"ring_segments": ["RoyalCircularRoad_R2_S14"],
+			"finish": Vector3(-183.52, 0.12, 57.00)
+		}
+	]
+	for spec in junction_specs:
+		var access := layout.get_node_or_null(str(spec["access"])) as MeshInstance3D
+		if access == null:
+			push_error("Road junction source approach is missing: " + str(spec["access"]))
+			continue
+		var start: Vector3 = access.get_meta("access_road_start")
+		var width := float(access.get_meta("access_road_width_m"))
+		var finish: Vector3
+		if spec.has("finish"):
+			finish = spec["finish"]
+		else:
+			var target_z := -55.0 + sqrt(pow(175.0 if str(spec["id"]) == "apartment_palace_1_front" else 215.0, 2.0) - pow(start.x, 2.0))
+			finish = Vector3(start.x, 0.12, target_z)
+		var delta := finish - start
+		if delta.length() <= 0.1:
+			push_error("Road junction approach has invalid extension length: " + str(spec["id"]))
+			continue
+		var merged: Array[PackedVector2Array] = []
+		var source_ring_meshes: Array[MeshInstance3D] = []
+		var source_ring_bodies: Array[Node] = []
+		var source_valid := true
+		for ring_name_variant in spec["ring_segments"]:
+			var ring_name := str(ring_name_variant)
+			var ring_mesh := network.get_node_or_null(ring_name) as MeshInstance3D
+			var ring_body := network.get_node_or_null(ring_name + "Collision")
+			if ring_mesh == null or ring_body == null or not (ring_mesh.mesh is BoxMesh):
+				source_valid = false
+				push_error("Road junction ring source is incomplete: " + ring_name)
+				break
+			var ring_box := ring_mesh.mesh as BoxMesh
+			var ring_polygon := _road_rectangle_polygon(
+				Vector2(ring_mesh.global_position.x, ring_mesh.global_position.z),
+				ring_box.size.x, ring_box.size.z, ring_mesh.global_rotation.y
+			)
+			if merged.is_empty():
+				merged.append(ring_polygon)
+			else:
+				var combined: Array[PackedVector2Array] = Geometry2D.merge_polygons(merged[0], ring_polygon)
+				if combined.size() != 1:
+					source_valid = false
+					push_error("Adjacent circular road segments did not form one continuous polygon: " + str(spec["id"]))
+					break
+				merged = combined
+			source_ring_meshes.append(ring_mesh)
+			source_ring_bodies.append(ring_body)
+		if not source_valid or merged.size() != 1:
+			continue
+		var access_polygon := _road_rectangle_polygon(
+			Vector2((start.x + finish.x) * 0.5, (start.z + finish.z) * 0.5),
+			width, delta.length(), atan2(delta.x, delta.z)
+		)
+		var final_union: Array[PackedVector2Array] = Geometry2D.merge_polygons(merged[0], access_polygon)
+		if final_union.size() != 1 or Geometry2D.triangulate_polygon(final_union[0]).is_empty():
+			push_error("Road junction union is not a single triangulatable surface: " + str(spec["id"]))
+			continue
+		var patch := _create_road_junction_surface(str(spec["id"]), final_union[0], 0.12)
+		if patch == null:
+			push_error("Road junction surface/collision creation failed: " + str(spec["id"]))
+			continue
+		# Only after the merged surface and collision exist do we remove source boxes.
+		access.free()
+		var access_body := layout.get_node_or_null(str(spec["access"]) + "WalkCollision")
+		if access_body != null:
+			access_body.free()
+		for index in range(source_ring_meshes.size()):
+			source_ring_meshes[index].free()
+			source_ring_bodies[index].free()
+		print("Built shared road junction: %s" % str(spec["id"]))
+
+
+
+func _build_connected_access_chains() -> void:
+	var layout := get_node_or_null("ApprovedCityLayout") as Node3D
+	if layout == null:
+		push_error("Connected access-chain builder requires ApprovedCityLayout.")
+		return
+	var chains := [
+		{"id": "police_access_chain", "segments": ["PoliceServiceAccess", "PoliceEntranceTurn", "PoliceFrontWalk"]},
+		{"id": "courthouse_access_chain", "segments": ["CourthouseServiceAccess", "CourthouseEntranceTurn", "CourthouseFrontWalk"]},
+		{"id": "fire_access_chain", "segments": ["FireServiceAccess", "FireEntranceTurn", "FireFrontWalk"]},
+		{"id": "train_access_chain", "segments": ["TrainServiceAccess", "TrainEntranceTurn", "TrainFrontWalk"]}
+	]
+	for chain in chains:
+		var merged: Array[PackedVector2Array] = []
+		var source_meshes: Array[MeshInstance3D] = []
+		var source_bodies: Array[Node] = []
+		var valid := true
+		for segment_name_variant in chain["segments"]:
+			var segment_name := str(segment_name_variant)
+			var road := layout.get_node_or_null(segment_name) as MeshInstance3D
+			var body := layout.get_node_or_null(segment_name + "WalkCollision")
+			if road == null or body == null or not (road.mesh is BoxMesh):
+				valid = false
+				push_error("Connected access chain source missing: " + segment_name)
+				break
+			var road_box := road.mesh as BoxMesh
+			var road_polygon := _road_rectangle_polygon(Vector2(road.global_position.x, road.global_position.z), road_box.size.x, road_box.size.z, road.global_rotation.y)
+			if merged.is_empty():
+				merged.append(road_polygon)
+			else:
+				var combined := Geometry2D.merge_polygons(merged[0], road_polygon)
+				if combined.size() != 1:
+					valid = false
+					push_error("Access chain does not form one continuous polygon: " + str(chain["id"]))
+					break
+				merged = combined
+			source_meshes.append(road)
+			source_bodies.append(body)
+		if not valid or merged.size() != 1 or Geometry2D.triangulate_polygon(merged[0]).is_empty():
+			continue
+		var patch := _create_road_junction_surface(str(chain["id"]), merged[0], 0.12)
+		if patch == null:
+			push_error("Could not create shared access-chain surface: " + str(chain["id"]))
+			continue
+		patch.set_meta("junction_kind", "local_access_chain")
+		for index in range(source_meshes.size()):
+			source_meshes[index].free()
+			source_bodies[index].free()
+		print("Built shared access chain: %s" % str(chain["id"]))
+
+
+func _road_rectangle_polygon(center: Vector2, width: float, length: float, yaw: float) -> PackedVector2Array:
+	var axis_x := Vector2(cos(yaw), -sin(yaw))
+	var axis_z := Vector2(sin(yaw), cos(yaw))
+	var half_x := axis_x * width * 0.5
+	var half_z := axis_z * length * 0.5
+	return PackedVector2Array([
+		center - half_x - half_z,
+		center + half_x - half_z,
+		center + half_x + half_z,
+		center - half_x + half_z
+	])
+
+
+func _create_road_junction_surface(junction_id: String, polygon: PackedVector2Array, surface_y: float) -> MeshInstance3D:
+	var indices := Geometry2D.triangulate_polygon(polygon)
+	if indices.is_empty() or indices.size() % 3 != 0:
+		return null
+	var signed_area := 0.0
+	for index in range(polygon.size()):
+		var a := polygon[index]
+		var b := polygon[(index + 1) % polygon.size()]
+		signed_area += a.x * b.y - b.x * a.y
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := PackedVector3Array()
+	for index in range(0, indices.size(), 3):
+		var p0 := polygon[indices[index]]
+		var p1 := polygon[indices[index + 1]]
+		var p2 := polygon[indices[index + 2]]
+		if signed_area > 0.0:
+			var swap_point := p1
+			p1 = p2
+			p2 = swap_point
+		var v0 := Vector3(p0.x, surface_y, p0.y)
+		var v1 := Vector3(p1.x, surface_y, p1.y)
+		var v2 := Vector3(p2.x, surface_y, p2.y)
+		surface.add_vertex(v0)
+		surface.add_vertex(v1)
+		surface.add_vertex(v2)
+		faces.append(v0)
+		faces.append(v1)
+		faces.append(v2)
+	surface.generate_normals()
+	var road_mesh := surface.commit()
+	if road_mesh == null or faces.is_empty():
+		return null
+	var patch := MeshInstance3D.new()
+	patch.name = "CityRoadJunction_" + junction_id
+	patch.mesh = road_mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.105, 0.12, 0.14)
+	material.roughness = 0.82
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	patch.material_override = material
+	patch.add_to_group("city_world_geometry")
+	patch.add_to_group("city_road_junction_patches")
+	patch.set_meta("junction_id", junction_id)
+	patch.set_meta("junction_surface_y", surface_y)
+	add_child(patch)
+	var body := StaticBody3D.new()
+	body.name = patch.name + "Collision"
+	body.add_to_group("city_world_geometry")
+	var collision := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+	patch.set_meta("collision_node", body.name)
+	return patch
 
 
 func _create_city_npc_population() -> void:
@@ -109,6 +348,17 @@ func _create_city_npc_population() -> void:
 	population.name = "CityNPCPopulation"
 	population.set_script(population_script)
 	add_child(population)
+
+
+func _create_circular_city_transport_network() -> void:
+	var network_script := load("res://scripts/circular_city_transport_network.gd") as Script
+	if network_script == null:
+		push_warning("تعذر تحميل شبكة الطرق الدائرية والطريق الملكي المرتفع.")
+		return
+	var network := Node3D.new()
+	network.name = "CircularCityTransportNetwork"
+	network.set_script(network_script)
+	add_child(network)
 
 
 func _create_approved_city_layout() -> void:
@@ -124,6 +374,9 @@ func _create_approved_city_layout() -> void:
 
 
 func _process(_delta: float) -> void:
+	# One door button handles both building exits and car dismounting.
+	if is_instance_valid(interior_exit_button):
+		interior_exit_button.visible = vehicle_occupied or (is_instance_valid(interior_root) and not interior_transition_busy)
 	if GameModeManager.is_online_ready():
 		var online_player := get_node_or_null("Player") as CharacterBody3D
 		var near_jet_ski_gate := is_instance_valid(online_player) and online_player.global_position.distance_to(JET_SKI_LAUNCH_POSITION) <= JET_SKI_BOARDING_RADIUS
@@ -131,18 +384,33 @@ func _process(_delta: float) -> void:
 			vehicle_interaction_button.visible = jet_ski_occupied or (near_jet_ski_gate and not vehicle_occupied and not scooter_occupied)
 			vehicle_interaction_button.text = "🚪↗" if jet_ski_occupied else "🏄"
 			vehicle_interaction_button.tooltip_text = "النزول من الجت سكي" if jet_ski_occupied and CityLanguage.get_language() == "ar" else ("Exit jet ski" if jet_ski_occupied else ("ركوب الجت سكي الملكية" if CityLanguage.get_language() == "ar" else "Ride royal jet ski"))
+		if jet_ski_occupied or near_jet_ski_gate:
+			pass
+		elif vehicle_occupied:
+			_update_online_vehicle_controls()
+		else:
+			_update_online_vehicle_proximity_controls()
 		if is_instance_valid(vehicle_summon_button):
 			vehicle_summon_button.visible = false
 		if is_instance_valid(vehicle_exit_button):
 			vehicle_exit_button.visible = false
+		if is_instance_valid(scooter_toggle_button):
+			scooter_toggle_button.visible = false
 		return
 	_guard_player_safety()
-	# المركبات تخص مساحة المدينة؛ أخفِ أدواتها طوال الانتقال أو الوجود داخل مبنى.
+	# السيارة تظل خارج المباني؛ السكوتر متاح داخلها حسب نظام الحركة المعتمد.
 	if interior_transition_busy or is_instance_valid(interior_root):
 		if is_instance_valid(vehicle_interaction_button):
+			# Scooter dismount is handled only by the foot button.
 			vehicle_interaction_button.visible = false
 		if is_instance_valid(vehicle_summon_button):
 			vehicle_summon_button.visible = false
+		if is_instance_valid(vehicle_exit_button):
+			vehicle_exit_button.visible = false
+		if is_instance_valid(scooter_toggle_button):
+			scooter_toggle_button.visible = not interior_transition_busy
+			scooter_toggle_button.text = "👣" if scooter_occupied else "🛴"
+			scooter_toggle_button.tooltip_text = ("النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter") if scooter_occupied else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
 		return
 	if vehicle_occupied and (not is_instance_valid(city_vehicle) or not is_instance_valid(get_node_or_null("Player"))):
 		_recover_vehicle_occupancy()
@@ -153,16 +421,19 @@ func _process(_delta: float) -> void:
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if vehicle_occupied:
 		_sync_vehicle_occupant_pose()
+		_try_promote_vehicle_passenger_to_driver()
 	var player_needs_exit: bool = is_instance_valid(player) and (player.get("sitting") == true or player.get("animal_riding") == true)
 	if vehicle_occupied or scooter_occupied or jet_ski_occupied or player_needs_exit:
 		if is_instance_valid(vehicle_interaction_button):
-			vehicle_interaction_button.visible = true
+			# The scooter's foot button is its sole dismount control.
+			vehicle_interaction_button.visible = not scooter_occupied
 			if jet_ski_occupied:
 				vehicle_interaction_button.text = "🚪↗"
 				vehicle_interaction_button.tooltip_text = "النزول من الجت سكي" if CityLanguage.get_language() == "ar" else "Exit jet ski"
 			elif vehicle_occupied:
-				vehicle_interaction_button.text = "⏹"
-				vehicle_interaction_button.tooltip_text = "فرامل" if CityLanguage.get_language() == "ar" else "Brake"
+				vehicle_interaction_button.text = "🦶\n▰"
+				vehicle_interaction_button.add_theme_font_size_override("font_size", 20)
+				vehicle_interaction_button.tooltip_text = ""
 			else:
 				vehicle_interaction_button.text = "🚪↗"
 				vehicle_interaction_button.tooltip_text = "الخروج" if CityLanguage.get_language() == "ar" else "Exit"
@@ -174,7 +445,7 @@ func _process(_delta: float) -> void:
 			scooter_toggle_button.visible = scooter_occupied
 			if scooter_occupied:
 				scooter_toggle_button.text = "👣"
-				scooter_toggle_button.tooltip_text = "العودة للمشي"
+				scooter_toggle_button.tooltip_text = "النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter"
 		return
 	# زر الباب مخصص للخروج فقط؛ ركوب المركبات يتم من زر التفاعل الموحد داخل MissionManager.
 	if is_instance_valid(vehicle_interaction_button):
@@ -183,11 +454,13 @@ func _process(_delta: float) -> void:
 		vehicle_exit_button.visible = false
 	if is_instance_valid(vehicle_summon_button):
 		vehicle_summon_button.visible = true
-		vehicle_summon_button.text = "إحضار السيارة" if CityLanguage.get_language() == "ar" else "Call vehicle"
+		vehicle_summon_button.text = "🚗"
+		vehicle_summon_button.tooltip_text = "إحضار السيارة" if CityLanguage.get_language() == "ar" else "Call vehicle"
 	if is_instance_valid(scooter_toggle_button):
+		# السكوتر متاح داخل المباني وخارجها.
 		scooter_toggle_button.visible = true
 		scooter_toggle_button.text = "👣" if is_instance_valid(city_scooter) else "🛴"
-		scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
+		scooter_toggle_button.tooltip_text = ("النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
 
 
 func return_player_to_start_position() -> bool:
@@ -269,7 +542,8 @@ func _create_player_vehicle() -> void:
 
 	vehicle_summon_button = Button.new()
 	vehicle_summon_button.name = "VehicleSummonButton"
-	vehicle_summon_button.text = "🚗 إحضار السيارة"
+	vehicle_summon_button.text = "🚗"
+	vehicle_summon_button.tooltip_text = "إحضار السيارة"
 	vehicle_summon_button.custom_minimum_size = Vector2(control_width, control_height)
 	vehicle_summon_button.anchor_left = 1.0
 	vehicle_summon_button.anchor_right = 1.0
@@ -279,7 +553,7 @@ func _create_player_vehicle() -> void:
 	vehicle_summon_button.offset_right = -right_margin
 	vehicle_summon_button.offset_top = -(bottom_margin + control_height * 2.0 + control_gap)
 	vehicle_summon_button.offset_bottom = -(bottom_margin + control_height + control_gap)
-	vehicle_summon_button.add_theme_font_size_override("font_size", 12)
+	vehicle_summon_button.add_theme_font_size_override("font_size", 22)
 	vehicle_summon_button.pressed.connect(_summon_player_vehicle)
 	layer.add_child(vehicle_summon_button)
 
@@ -319,30 +593,21 @@ func _create_player_vehicle() -> void:
 	vehicle_interaction_button.button_up.connect(_on_contextual_interaction_up)
 	layer.add_child(vehicle_interaction_button)
 
-	vehicle_exit_button = Button.new()
-	vehicle_exit_button.name = "VehicleExitButton"
-	vehicle_exit_button.text = "🚪"
-	vehicle_exit_button.custom_minimum_size = Vector2(control_width, control_height)
-	vehicle_exit_button.anchor_left = 1.0
-	vehicle_exit_button.anchor_right = 1.0
-	vehicle_exit_button.anchor_top = 1.0
-	vehicle_exit_button.anchor_bottom = 1.0
-	vehicle_exit_button.offset_left = -control_width - right_margin
-	vehicle_exit_button.offset_right = -right_margin
-	vehicle_exit_button.offset_top = -(bottom_margin + control_height * 2.0 + control_gap)
-	vehicle_exit_button.offset_bottom = -(bottom_margin + control_height + control_gap)
-	vehicle_exit_button.add_theme_font_size_override("font_size", 18)
-	vehicle_exit_button.tooltip_text = "الخروج من السيارة"
-	vehicle_exit_button.visible = false
-	vehicle_exit_button.pressed.connect(_exit_player_vehicle)
-	layer.add_child(vehicle_exit_button)
-
 func _summon_player_vehicle() -> void:
-	if not _is_local_city_interaction_allowed():
+	if not GameModeManager.is_online_ready() and not _is_local_city_interaction_allowed():
 		return
 	if interior_transition_busy or is_instance_valid(interior_root) or vehicle_occupied:
 		return
 	var selected_vehicle_id := VehicleStoreManager.get_selected_vehicle_id()
+	if selected_vehicle_id.is_empty():
+		push_warning("اختر مركبة أولًا.")
+		return
+	if GameModeManager.is_online_ready():
+		if _online_vehicle_request_pending or vehicle_occupied:
+			return
+		_online_vehicle_request_pending = true
+		AuthoritativeGameServer.request_shared_vehicle_spawn(selected_vehicle_id)
+		return
 	if not VehicleStoreManager.has_vehicle(selected_vehicle_id):
 		push_warning("لا يمكن استدعاء مركبة غير مملوكة.")
 		return
@@ -372,6 +637,7 @@ func _summon_player_vehicle() -> void:
 
 	# سجل معرف المركبة المختارة مع الاستدعاء؛ لا يُسمح باختيار مركبة غير مملوكة.
 	city_vehicle.set_meta("vehicle_id", selected_vehicle_id)
+	city_vehicle.call("set_vehicle_model", selected_vehicle_id)
 	# تظهر المركبة بجانب اللاعب عند الاستدعاء، ويمكن إحضارها مجددًا إذا تُركت بعيدًا.
 	var side := player.global_transform.basis.x.normalized()
 	var summon_position := player.global_position + side * 3.5
@@ -386,7 +652,21 @@ func _summon_player_vehicle() -> void:
 	if is_instance_valid(vehicle_interaction_button):
 		vehicle_interaction_button.visible = false
 	# Vehicle summon now completes the entry action: place the player inside immediately.
-	_toggle_vehicle_use()
+	_toggle_vehicle_use("driver")
+
+func _remove_unoccupied_scooter() -> void:
+	if not is_instance_valid(city_scooter):
+		return
+	var scooter_to_remove := city_scooter
+	city_scooter = null
+	scooter_to_remove.call("clear_controls")
+	scooter_to_remove.set_physics_process(false)
+	scooter_to_remove.visible = false
+	scooter_to_remove.collision_layer = 0
+	scooter_to_remove.collision_mask = 0
+	if scooter_to_remove.get_parent() != null:
+		scooter_to_remove.get_parent().remove_child(scooter_to_remove)
+	scooter_to_remove.queue_free()
 
 func _on_scooter_toggle_pressed() -> void:
 	if scooter_occupied:
@@ -394,18 +674,17 @@ func _on_scooter_toggle_pressed() -> void:
 		_exit_player_scooter(true)
 		return
 	if is_instance_valid(city_scooter):
-		city_scooter.queue_free()
-		city_scooter = null
+		_remove_unoccupied_scooter()
 		if is_instance_valid(scooter_toggle_button):
 			scooter_toggle_button.text = "🛴"
-			scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي"
+			scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter"
 		return
 	_summon_electric_scooter()
 
 func _summon_electric_scooter() -> void:
 	if not _is_local_city_interaction_allowed() or scooter_occupied or vehicle_occupied:
 		return
-	if interior_transition_busy or is_instance_valid(interior_root):
+	if interior_transition_busy:
 		return
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
@@ -430,8 +709,7 @@ func _summon_electric_scooter() -> void:
 	# Calling the scooter now places the player directly on it.
 	_mount_player_scooter()
 	if not scooter_occupied:
-		city_scooter.queue_free()
-		city_scooter = null
+		_remove_unoccupied_scooter()
 		if is_instance_valid(scooter_toggle_button):
 			scooter_toggle_button.text = "🛴"
 			scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter"
@@ -464,15 +742,30 @@ func try_enter_summoned_vehicle() -> bool:
 		if is_instance_valid(scooter_player) and scooter_player.global_position.distance_to(city_scooter.global_position) <= 5.0:
 			_mount_player_scooter()
 			return scooter_occupied
+	if GameModeManager.is_online_ready():
+		return _request_enter_nearest_online_vehicle()
 	if vehicle_occupied or not _is_local_city_interaction_allowed() or not is_instance_valid(city_vehicle):
 		return false
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player) or player.global_position.distance_to(city_vehicle.global_position) > 5.0:
 		return false
-	_toggle_vehicle_use()
+	var nearest_passenger_seat := _get_nearest_available_passenger_seat(player)
+	_toggle_vehicle_use(nearest_passenger_seat if not nearest_passenger_seat.is_empty() else "driver")
 	return vehicle_occupied
 
 func _on_contextual_interaction_pressed() -> void:
+	if jet_ski_occupied:
+		_request_jet_ski_unmount()
+		return
+	if GameModeManager.is_online_ready():
+		var online_player := get_node_or_null("Player") as CharacterBody3D
+		if is_instance_valid(online_player) and online_player.global_position.distance_to(JET_SKI_LAUNCH_POSITION) <= JET_SKI_BOARDING_RADIUS:
+			AuthoritativeGameServer.request_jet_ski_mount()
+		elif vehicle_occupied:
+			AuthoritativeGameServer.request_shared_vehicle_leave()
+		else:
+			_request_enter_nearest_online_vehicle()
+		return
 	if jet_ski_occupied:
 		_request_jet_ski_unmount()
 		return
@@ -484,12 +777,74 @@ func _on_contextual_interaction_pressed() -> void:
 	_exit_contextual_state()
 
 func _on_contextual_interaction_down() -> void:
-	if vehicle_occupied and is_instance_valid(city_vehicle):
+	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver" and is_instance_valid(city_vehicle):
+		var hud := city_vehicle.get_node_or_null("VehicleHUDLayer/VehicleHUD")
+		if is_instance_valid(hud) and hud.has_method("set_external_brake"):
+			hud.call("set_external_brake", true)
+	elif vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", true)
 
 func _on_contextual_interaction_up() -> void:
-	if vehicle_occupied and is_instance_valid(city_vehicle):
+	if GameModeManager.is_online_ready() and vehicle_occupied and _online_shared_vehicle_seat == "driver" and is_instance_valid(city_vehicle):
+		var hud := city_vehicle.get_node_or_null("VehicleHUDLayer/VehicleHUD")
+		if is_instance_valid(hud) and hud.has_method("set_external_brake"):
+			hud.call("set_external_brake", false)
+	elif vehicle_occupied and is_instance_valid(city_vehicle):
 		city_vehicle.call("set_brake", false)
+
+func _get_nearest_available_passenger_seat(player: CharacterBody3D) -> String:
+	if not is_instance_valid(player) or not is_instance_valid(city_vehicle):
+		return ""
+	var nearest_id := ""
+	var nearest_distance := INF
+	for seat_id in ["front_passenger", "rear_left", "rear_right"]:
+		if not _vehicle_is_seat_available(seat_id):
+			continue
+		var marker := city_vehicle.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
+		if not is_instance_valid(marker):
+			continue
+		var distance := player.global_position.distance_squared_to(marker.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_id = seat_id
+	return nearest_id
+
+func _vehicle_is_seat_available(seat_id: String) -> bool:
+	if not is_instance_valid(city_vehicle):
+		return false
+	var seat_marker := city_vehicle.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
+	if not is_instance_valid(seat_marker):
+		return false
+	return not _vehicle_local_seat_reservations.has(seat_id)
+
+func _set_vehicle_occupant_seat(seat_id: String) -> bool:
+	if not vehicle_occupied or not is_instance_valid(city_vehicle):
+		return false
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if not is_instance_valid(player):
+		return false
+	if seat_id != _vehicle_current_seat_id and not _vehicle_is_seat_available(seat_id):
+		return false
+	_vehicle_local_seat_reservations.erase(_vehicle_current_seat_id)
+	_vehicle_local_seat_reservations[seat_id] = player.get_instance_id()
+	_vehicle_current_seat_id = seat_id
+	_sync_vehicle_occupant_pose()
+	var touch_hud := get_node_or_null("MobileHUD/TouchControls")
+	if is_instance_valid(touch_hud):
+		touch_hud.set("vehicle_driver_enabled", seat_id == "driver")
+		if seat_id != "driver" and touch_hud.has_method("_clear_touch_state"):
+			touch_hud.call("_clear_touch_state")
+	return true
+
+func _try_promote_vehicle_passenger_to_driver() -> void:
+	if not vehicle_occupied or _vehicle_current_seat_id == "driver":
+		return
+	var touch_hud := get_node_or_null("MobileHUD/TouchControls")
+	if not is_instance_valid(touch_hud):
+		return
+	var joystick: Variant = touch_hud.get("joystick_vector")
+	if joystick is Vector2 and joystick.length() > 0.16:
+		_set_vehicle_occupant_seat("driver")
 
 func _sync_vehicle_occupant_pose() -> void:
 	if not vehicle_occupied or not is_instance_valid(city_vehicle):
@@ -497,7 +852,12 @@ func _sync_vehicle_occupant_pose() -> void:
 	var player := get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
 		return
-	player.global_position = city_vehicle.to_global(Vector3(0.0, 1.05, -0.18))
+	var seat_marker := city_vehicle.get_node_or_null("SeatMarkers/" + _vehicle_current_seat_id) as Marker3D
+	if not is_instance_valid(seat_marker):
+		seat_marker = city_vehicle.get_node_or_null("SeatMarkers/driver") as Marker3D
+	if not is_instance_valid(seat_marker):
+		return
+	player.global_position = seat_marker.global_position
 	player.global_rotation.y = city_vehicle.global_rotation.y
 func _on_jet_ski_mount_result_received(success: bool, message: String) -> void:
 	_on_mode_status_changed(message)
@@ -543,12 +903,25 @@ func _on_jet_ski_authoritative_state_received(position: Vector3, rotation_y: flo
 		city_jet_ski.global_rotation.y = rotation_y
 
 
+func _on_unified_exit_pressed() -> void:
+	if vehicle_occupied:
+		if GameModeManager.is_online_ready():
+			AuthoritativeGameServer.request_shared_vehicle_leave()
+		else:
+			_exit_player_vehicle()
+		return
+	if is_instance_valid(interior_root):
+		return_from_building_interior()
+		return
+	_exit_contextual_state()
+
+
 func _exit_contextual_state() -> void:
 	if jet_ski_occupied:
 		_request_jet_ski_unmount()
 		return
 	if scooter_occupied:
-		_exit_player_scooter()
+		# Scooter dismount is exclusively handled by the foot button.
 		return
 	if vehicle_occupied:
 		_exit_player_vehicle()
@@ -590,53 +963,79 @@ func _mount_player_scooter() -> void:
 		scooter_toggle_button.visible = true
 		scooter_toggle_button.text = "👣"
 	if is_instance_valid(vehicle_interaction_button):
-		vehicle_interaction_button.visible = true
-		vehicle_interaction_button.text = "🚪↗"
-		vehicle_interaction_button.tooltip_text = "النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter"
+		vehicle_interaction_button.visible = false
 
 func _exit_player_scooter(remove_scooter: bool = false) -> void:
 	if not scooter_occupied or not is_instance_valid(city_scooter):
 		return
-	var player := city_scooter.get_node_or_null("Player") as CharacterBody3D
+	var scooter_to_remove := city_scooter
+	var player := scooter_to_remove.get_node_or_null("Player") as CharacterBody3D
 	if not is_instance_valid(player):
-		return
-	var exit_position := city_scooter.global_position + city_scooter.global_transform.basis.x.normalized() * 1.35 + Vector3.UP * 0.1
-	player.call("set_mounted_scooter", null)
-	player.reparent(self, true)
-	player.global_position = exit_position
-	player.velocity = Vector3.ZERO
-	player.collision_layer = _scooter_saved_collision_layer
-	player.collision_mask = _scooter_saved_collision_mask
-	player.set_physics_process(true)
-	city_scooter.call("clear_controls")
-	city_scooter.set_physics_process(false)
+		player = get_node_or_null("Player") as CharacterBody3D
+	if is_instance_valid(player):
+		player.call("set_mounted_scooter", null)
+		if player.get_parent() == scooter_to_remove:
+			# Keep the rider's exact world transform when dismounting; do not offset to the side.
+			player.reparent(self, true)
+		player.velocity = Vector3.ZERO
+		player.collision_layer = _scooter_saved_collision_layer
+		player.collision_mask = _scooter_saved_collision_mask
+		player.set_physics_process(true)
+	scooter_to_remove.call("clear_controls")
+	scooter_to_remove.set_physics_process(false)
 	scooter_occupied = false
 	if remove_scooter:
-		city_scooter.queue_free()
+		# Hide and detach immediately; queue_free alone leaves the node visible until frame end.
+		scooter_to_remove.visible = false
+		scooter_to_remove.collision_layer = 0
+		scooter_to_remove.collision_mask = 0
+		if scooter_to_remove.get_parent() != null:
+			scooter_to_remove.get_parent().remove_child(scooter_to_remove)
+		scooter_to_remove.queue_free()
 		city_scooter = null
 	if is_instance_valid(vehicle_interaction_button):
 		vehicle_interaction_button.visible = false
 	if is_instance_valid(scooter_toggle_button):
 		scooter_toggle_button.visible = true
-		scooter_toggle_button.text = "👣" if is_instance_valid(city_scooter) else "🛴"
-		scooter_toggle_button.tooltip_text = ("العودة للمشي" if CityLanguage.get_language() == "ar" else "Walk") if is_instance_valid(city_scooter) else ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter")
+		scooter_toggle_button.text = "🛴" if remove_scooter or not is_instance_valid(city_scooter) else "👣"
+		scooter_toggle_button.tooltip_text = ("استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter") if remove_scooter or not is_instance_valid(city_scooter) else ("النزول من السكوتر" if CityLanguage.get_language() == "ar" else "Dismount scooter")
 	if is_instance_valid(vehicle_summon_button):
 		vehicle_summon_button.visible = true
 
 func _recover_scooter_occupancy() -> void:
-	var player := city_scooter.get_node_or_null("Player") as CharacterBody3D if is_instance_valid(city_scooter) else null
+	# Recover safely even if the scooter or its rider node disappeared unexpectedly.
+	var scooter := city_scooter
+	var player := scooter.get_node_or_null("Player") as CharacterBody3D if is_instance_valid(scooter) else null
+	if not is_instance_valid(player):
+		player = get_node_or_null("Player") as CharacterBody3D
 	if is_instance_valid(player):
 		player.call("set_mounted_scooter", null)
-		player.reparent(self, true)
+		if is_instance_valid(scooter) and player.get_parent() == scooter:
+			player.reparent(self, true)
+			player.global_position = scooter.global_position + scooter.global_transform.basis.x.normalized() * 1.35 + Vector3.UP * 0.1
+		player.velocity = Vector3.ZERO
 		player.collision_layer = _scooter_saved_collision_layer
 		player.collision_mask = _scooter_saved_collision_mask
 		player.set_physics_process(true)
-	if is_instance_valid(city_scooter):
-		city_scooter.call("clear_controls")
-		city_scooter.set_physics_process(false)
+	if is_instance_valid(scooter):
+		scooter.call("clear_controls")
+		scooter.set_physics_process(false)
+		scooter.visible = false
+		scooter.collision_layer = 0
+		scooter.collision_mask = 0
+		if scooter.get_parent() != null:
+			scooter.get_parent().remove_child(scooter)
+		scooter.queue_free()
+	city_scooter = null
 	scooter_occupied = false
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = false
+	if is_instance_valid(scooter_toggle_button):
+		scooter_toggle_button.visible = true
+		scooter_toggle_button.text = "🛴"
+		scooter_toggle_button.tooltip_text = "استدعاء السكوتر الكهربائي" if CityLanguage.get_language() == "ar" else "Call electric scooter"
 
-func _toggle_vehicle_use() -> void:
+func _toggle_vehicle_use(requested_seat_id: String = "front_passenger") -> void:
 	if not _is_local_city_interaction_allowed():
 		return
 	if interior_transition_busy or is_instance_valid(interior_root):
@@ -667,8 +1066,15 @@ func _toggle_vehicle_use() -> void:
 		return
 	if player.get("animal_riding") == true or player.get("sitting") == true:
 		return
-	_set_mobile_hud_active(false)
+	var seat_id := requested_seat_id
+	if not _vehicle_is_seat_available(seat_id):
+		seat_id = "front_passenger" if _vehicle_is_seat_available("front_passenger") else "driver"
+	if not _vehicle_is_seat_available(seat_id):
+		return
+	_vehicle_local_seat_reservations[seat_id] = player.get_instance_id()
+	_vehicle_current_seat_id = seat_id
 	vehicle_occupied = true
+	_set_mobile_hud_active(true)
 	_player_saved_collision_layer = player.collision_layer
 	_player_saved_collision_mask = player.collision_mask
 	player.set_mobile_move(Vector2.ZERO)
@@ -690,13 +1096,16 @@ func _toggle_vehicle_use() -> void:
 	city_vehicle.set_physics_process(true)
 	var vehicle_hud := city_vehicle.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
 	if is_instance_valid(vehicle_hud):
-		vehicle_hud.visible = true
+		if vehicle_hud.has_method("_clear_controls"):
+			vehicle_hud.call("_clear_controls")
+		vehicle_hud.visible = false
 	var vehicle_camera := city_vehicle.get_node_or_null("VehicleCameraPivot/SpringArm3D/VehicleCamera") as Camera3D
 	if is_instance_valid(vehicle_camera):
 		vehicle_camera.current = true
 	if is_instance_valid(vehicle_interaction_button):
-		vehicle_interaction_button.text = "⏹"
-		vehicle_interaction_button.tooltip_text = "فرامل" if CityLanguage.get_language() == "ar" else "Brake"
+		vehicle_interaction_button.text = "🦶\n▰"
+		vehicle_interaction_button.add_theme_font_size_override("font_size", 20)
+		vehicle_interaction_button.tooltip_text = ""
 		vehicle_interaction_button.visible = true
 	if is_instance_valid(vehicle_exit_button):
 		vehicle_exit_button.visible = true
@@ -849,6 +1258,8 @@ func _recover_vehicle_occupancy() -> void:
 		var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
 		if is_instance_valid(player_camera):
 			player_camera.current = true
+	_vehicle_local_seat_reservations.clear()
+	_vehicle_current_seat_id = ""
 	vehicle_occupied = false
 	_set_mobile_hud_active(is_instance_valid(player))
 	if is_instance_valid(vehicle_interaction_button):
@@ -893,6 +1304,8 @@ func _exit_player_vehicle() -> void:
 	city_vehicle.call("set_reverse", false)
 	city_vehicle.call("set_steering", 0.0)
 	city_vehicle.set_physics_process(false)
+	_vehicle_local_seat_reservations.clear()
+	_vehicle_current_seat_id = ""
 	vehicle_occupied = false
 	_set_mobile_hud_active(true)
 	if is_instance_valid(vehicle_interaction_button):
@@ -986,14 +1399,30 @@ func _create_interior_transition_ui() -> void:
 	interior_loading_progress.add_theme_stylebox_override("fill", fill_style)
 	content.add_child(interior_loading_progress)
 	interior_exit_button = Button.new()
-	interior_exit_button.text = CityLanguage.translate("interior_exit")
+	interior_exit_button.name = "InteriorDoorExitButton"
+	interior_exit_button.text = "🚪"
+	interior_exit_button.tooltip_text = CityLanguage.translate("interior_exit")
 	interior_exit_button.visible = false
-	interior_exit_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	interior_exit_button.offset_left = 24
-	interior_exit_button.offset_right = -24
-	interior_exit_button.offset_top = -76
-	interior_exit_button.offset_bottom = -20
-	interior_exit_button.pressed.connect(return_from_building_interior)
+	var exit_viewport_size := get_viewport().get_visible_rect().size
+	var exit_control_scale := clampf(minf(exit_viewport_size.x, exit_viewport_size.y) / 720.0, 0.58, 1.0)
+	var exit_control_width := 142.0 * exit_control_scale
+	var exit_control_height := 36.0 * exit_control_scale
+	var exit_control_gap := 4.0 * exit_control_scale
+	var exit_right_margin := 7.0 * exit_control_scale
+	var exit_bottom_margin := 8.0 * exit_control_scale
+	interior_exit_button.custom_minimum_size = Vector2(exit_control_width, exit_control_height)
+	interior_exit_button.anchor_left = 1.0
+	interior_exit_button.anchor_right = 1.0
+	interior_exit_button.anchor_top = 1.0
+	interior_exit_button.anchor_bottom = 1.0
+	interior_exit_button.offset_left = -exit_control_width - exit_right_margin
+	interior_exit_button.offset_right = -exit_right_margin
+	# ضع زر الباب فوق زر اليد مع ترك مسافة واضحة؛ كلاهما يظل بنفس شكل وحجم أزرار التحكم المعتمدة.
+	var exit_stack_offset := exit_control_height + exit_control_gap + 34.0 * exit_control_scale
+	interior_exit_button.offset_top = -(exit_bottom_margin + exit_control_height + exit_stack_offset)
+	interior_exit_button.offset_bottom = -(exit_bottom_margin + exit_stack_offset)
+	interior_exit_button.add_theme_font_size_override("font_size", 18)
+	interior_exit_button.pressed.connect(_on_unified_exit_pressed)
 	interior_loading_layer.add_child(interior_exit_button)
 	CityLanguage.language_changed.connect(_refresh_interior_ui_language)
 
@@ -1001,7 +1430,8 @@ func _refresh_interior_ui_language() -> void:
 	if is_instance_valid(interior_loading_label):
 		interior_loading_label.text = CityLanguage.translate(interior_loading_message_key)
 	if is_instance_valid(interior_exit_button):
-		interior_exit_button.text = CityLanguage.translate("interior_exit")
+		interior_exit_button.text = "🚪"
+		interior_exit_button.tooltip_text = CityLanguage.translate("interior_exit")
 
 func _show_interior_loading(show_exit: bool = false, message_key: String = "interior_loading") -> void:
 	if not is_instance_valid(interior_loading_layer):
@@ -1029,7 +1459,7 @@ func _hide_interior_loading() -> void:
 		backdrop = interior_loading_layer.get_node_or_null("LoadingBackdrop") as ColorRect
 	if is_instance_valid(backdrop):
 		backdrop.visible = false
-	interior_exit_button.visible = false
+	interior_exit_button.visible = is_instance_valid(interior_root)
 	if is_instance_valid(interior_loading_tween):
 		interior_loading_tween.kill()
 	if is_instance_valid(interior_root) and bool(interior_root.get_meta("royal_palace", false)):
@@ -1057,6 +1487,15 @@ func enter_building_interior(building: Node3D, actor: Node3D) -> void:
 	if body.global_position.distance_to(building.global_position) > clampf(allowed_distance, 0.5, 4.8) + 0.65:
 		return
 	interior_transition_busy = true
+	# اخفِ أزرار المركبات داخل المبنى؛ زر اليد يظل متاحًا لبوابات القصر.
+	if is_instance_valid(vehicle_summon_button):
+		vehicle_summon_button.visible = false
+	if is_instance_valid(scooter_toggle_button):
+		scooter_toggle_button.visible = false
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = false
+	if is_instance_valid(vehicle_exit_button):
+		vehicle_exit_button.visible = false
 	interior_player = body
 	interior_return_transform = body.global_transform
 	body.set_physics_process(false)
@@ -1069,6 +1508,11 @@ func enter_building_interior(building: Node3D, actor: Node3D) -> void:
 		interior_transition_busy = false
 		interior_player = null
 		_hide_interior_loading()
+		if is_instance_valid(body):
+			if is_instance_valid(vehicle_summon_button):
+				vehicle_summon_button.visible = true
+			if is_instance_valid(scooter_toggle_button):
+				scooter_toggle_button.visible = true
 		return
 	_set_city_world_hidden(true)
 	_create_building_interior(str(building.get("building_title")))
@@ -1157,8 +1601,8 @@ func _create_royal_palace_interior(root: Node3D) -> void:
 	_create_box(root, "PalaceFrontLeft", Vector3(12, 6.5, 0.4), Vector3(-11, 3.25, 15), Color(0.78, 0.70, 0.56), true)
 	_create_box(root, "PalaceFrontRight", Vector3(12, 6.5, 0.4), Vector3(11, 3.25, 15), Color(0.78, 0.70, 0.56), true)
 	_create_box(root, "PalaceEntranceLintel", Vector3(10, 1.0, 0.45), Vector3(0, 5.9, 15), Color(0.86, 0.67, 0.30), true)
-	_create_box(root, "PalaceLobbyFloor", Vector3(13, 0.18, 9), Vector3(0, 0.22, 0), Color(0.83, 0.75, 0.61), true)
-	_create_box(root, "PalaceLobbyGoldInlay", Vector3(9, 0.07, 6), Vector3(0, 0.35, 0), Color(0.86, 0.67, 0.30))
+	_create_box(root, "PalaceLobbyFloor", Vector3(13, 0.18, 9), Vector3(0, 0.09, 0), Color(0.83, 0.75, 0.61))
+	_create_box(root, "PalaceLobbyGoldInlay", Vector3(9, 0.07, 6), Vector3(0, 0.215, 0), Color(0.86, 0.67, 0.30))
 	var lobby_title := Label3D.new()
 	lobby_title.name = "PalaceLobbyTitle"
 	lobby_title.text = "الردهة الملكية"
@@ -1232,7 +1676,7 @@ func _create_palace_room_shell(root: Node3D, room_id: String, center: Vector3, d
 	var depth := 8.0
 	var height := 5.2
 	var wall_color := Color(0.76,0.68,0.54)
-	_create_box(root, room_id + "Floor", Vector3(width,0.3,depth), center, room_color.lightened(0.32), true)
+	_create_box(root, room_id + "Floor", Vector3(width,0.3,depth), center + Vector3(0,0.025,0), room_color.lightened(0.32), true)
 	_create_box(root, room_id + "LeftWall", Vector3(0.3,height,depth), center + Vector3(-width*0.5,height*0.5,0), wall_color, true)
 	_create_box(root, room_id + "RightWall", Vector3(0.3,height,depth), center + Vector3(width*0.5,height*0.5,0), wall_color, true)
 	var door_width := 2.8
@@ -1322,11 +1766,11 @@ func _navigate_palace_quick(destination: String) -> void:
 		return
 	var positions := {
 		"lobby":Vector3(0,1.05,0),
-		"throne":Vector3(-10,1.05,-9),
-		"celebration":Vector3(0,1.05,-9),
-		"casino":Vector3(10,1.05,-9),
-		"vip":Vector3(-7,1.05,9),
-		"garden":Vector3(7,1.05,9),
+		"throne":Vector3(-10,1.05,-6.45),
+		"celebration":Vector3(0,1.05,-6.45),
+		"casino":Vector3(10,1.05,-6.45),
+		"vip":Vector3(-7,1.05,6.45),
+		"garden":Vector3(7,1.05,6.45),
 		"exit_gate":Vector3(0,1.05,11.2)
 	}
 	if not positions.has(destination):
@@ -1372,7 +1816,8 @@ func use_palace_portal(portal: Node3D, actor: Node3D) -> void:
 	if is_inside_room:
 		destination_position = Vector3(center.x,1.05,portal_local.z + (1.8 if door_side == "south" else -1.8))
 	else:
-		destination_position = Vector3(center.x,1.05,center.z)
+		# Land just inside the room beyond its doorway, clear of central furniture.
+		destination_position = Vector3(center.x,1.05,portal_local.z + (-1.8 if door_side == "south" else 1.8))
 	interior_transition_busy = true
 	actor.set_physics_process(false)
 	_show_interior_loading(false, "interior_loading")
@@ -1441,6 +1886,7 @@ func _create_interior_staff(root: Node3D, building_title: String) -> void:
 func return_from_building_interior() -> void:
 	if interior_transition_busy or not is_instance_valid(interior_root):
 		return
+	# احتفظ بحالة السكوتر عند الخروج؛ يمكن استخدامه داخل المباني وخارجها.
 	interior_transition_busy = true
 	var body := interior_player
 	if is_instance_valid(body) and not body.is_queued_for_deletion():
@@ -1462,6 +1908,11 @@ func return_from_building_interior() -> void:
 	interior_transition_busy = false
 	_set_palace_navigation_visible(false)
 	_hide_interior_loading()
+	if is_instance_valid(body):
+		if is_instance_valid(vehicle_summon_button):
+			vehicle_summon_button.visible = true
+		if is_instance_valid(scooter_toggle_button):
+			scooter_toggle_button.visible = true
 	var manager := get_node_or_null("MissionManager")
 	if is_instance_valid(manager) and manager.has_method("_update_interaction_target"):
 		manager._update_interaction_target()
@@ -1496,14 +1947,51 @@ func _create_box(parent: Node3D, name: String, size: Vector3, pos: Vector3, colo
 		body.add_child(shape_node)
 		parent.add_child(body)
 
+func _create_rotated_box(parent: Node3D, name: String, size: Vector3, pos: Vector3, rotation_y: float, color: Color) -> void:
+	_create_box(parent, name, size, pos, color)
+	var road := parent.get_node_or_null(name) as MeshInstance3D
+	if is_instance_valid(road):
+		road.rotation.y = rotation_y
+
 func _create_ground() -> void:
-	# Keep the full northern city ground while opening a broad, collision-free
-	# sea footprint from the promenade southward. East/west land strips remain
-	# continuous and provide dry beach-club and sports access.
+	# Keep the approved city terrain and add a full-width northern beach shelf.
+	# The open sea begins beyond the shore; no ground slab continues behind it.
 	var ground_color := Color(0.34, 0.42, 0.31)
-	_create_box(self, "Ground_West", Vector3(100, 1, 520), Vector3(-110, -0.55, -80), ground_color, true)
-	_create_box(self, "Ground_East", Vector3(100, 1, 520), Vector3(110, -0.55, -80), ground_color, true)
-	_create_box(self, "Ground_Center_North", Vector3(120, 1, 418), Vector3(0, -0.55, -131), ground_color, true)
+	_create_box(self, "Ground_West", Vector3(160, 1, 1000), Vector3(-190, -0.55, 50), ground_color, true)
+	_create_box(self, "Ground_East", Vector3(160, 1, 1000), Vector3(190, -0.55, 50), ground_color, true)
+	_create_box(self, "Ground_Center_North", Vector3(220, 1, 418), Vector3(0, -0.55, -131), ground_color, true)
+	# Southern land closes the loop below the Nile while leaving the water and race course open.
+	_create_box(self, "Ground_Center_South", Vector3(440, 1, 240), Vector3(0, -0.55, 440), ground_color, true)
+	# Close the uncovered central southern corridor between the north and south terrain slabs.
+	_create_box(self, "Ground_Center_Mid", Vector3(220, 1, 242), Vector3(0, -0.55, 199), ground_color, true)
+	# Keep this slab aligned with the adjoining center slabs to prevent sky gaps in the aerial layout.
+	_create_box(self, "Ground_North_Beach", Vector3(540, 1, 180), Vector3(0, -0.55, -430), ground_color, true)
+	_apply_desert_ground_finish()
+
+
+func _apply_desert_ground_finish() -> void:
+	# One shared procedural material adds restrained sandy variation without extra meshes.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_disabled;
+void fragment() {
+	vec2 p = UV * vec2(180.0, 180.0);
+	float broad = sin(p.x * 0.071 + sin(p.y * 0.043)) * sin(p.y * 0.059);
+	float fine = sin(p.x * 0.71 + p.y * 0.37) * sin(p.y * 0.63 - p.x * 0.29);
+	float grain = broad * 0.018 + fine * 0.006;
+	vec3 base = vec3(0.36, 0.30, 0.205);
+	ALBEDO = clamp(base + vec3(grain, grain * 0.82, grain * 0.52), vec3(0.0), vec3(1.0));
+	ROUGHNESS = 1.0;
+}
+"""
+	# Keep the palette earthy and subdued; the material is shared by all existing ground slabs.
+	var terrain_material := ShaderMaterial.new()
+	terrain_material.shader = shader
+	for ground_name in ["Ground_West", "Ground_East", "Ground_Center_North", "Ground_Center_South", "Ground_Center_Mid", "Ground_North_Beach"]:
+		var ground := get_node_or_null(ground_name) as MeshInstance3D
+		if ground != null:
+			ground.material_override = terrain_material
 
 func _create_city() -> void:
 	# المباني المرئية تُنشأ من قائمة المدينة المعتمدة في ApprovedCityLayout.
@@ -1511,55 +1999,49 @@ func _create_city() -> void:
 
 	var road_color := Color(0.12, 0.13, 0.15)
 	var side_road_color := Color(0.15, 0.16, 0.17)
-	# طريق محيطي مستطيل يحيط بالمدينة مع خلوّ مسافة عن مباني الأطراف.
-	_create_box(self, "MainRoad_North", Vector3(190, 0.08, 6), Vector3(0, 0.0, -95), road_color)
-	# Perimeter roads continue along the dry east/west shoreline strips;
-	# no road or collision surface crosses the open-water race area.
-	_create_box(self, "MainRoad_West", Vector3(6, 0.08, 260), Vector3(-95, 0.0, 35), road_color)
-	_create_box(self, "MainRoad_East", Vector3(6, 0.08, 260), Vector3(95, 0.0, 35), road_color)
-	_create_box(self, "BeachAccessRoad_West", Vector3(6, 0.08, 70), Vector3(-65, 0.0, 115), road_color)
-	_create_box(self, "BeachAccessRoad_East", Vector3(6, 0.08, 70), Vector3(65, 0.0, 115), road_color)
-	_create_box(self, "BeachAccessConnector_West", Vector3(30, 0.08, 6), Vector3(-80, 0.0, 115), road_color)
-	_create_box(self, "BeachAccessConnector_East", Vector3(30, 0.08, 6), Vector3(80, 0.0, 115), road_color)
-	# الشارع العرضي الشمالي يلتف حول الميدان الملكي ويترك ساحته مفتوحة للتجمع.
-	for side in [-1.0, 1.0]:
-		_create_box(self, "MainRoad_X_%s" % str(side), Vector3(72, 0.08, 6), Vector3(side * 59, 0.0, -45), road_color)
-	# شوارع طولية في الممرات الآمنة بين صفوف المباني، وتتصل بالشوارع العرضية.
-	for road_x in [-15.0, 15.0]:
-		_create_box(self, "SideRoad_V_%d" % int(road_x), Vector3(5, 0.075, 118), Vector3(road_x, 0.006, 36), side_road_color)
-	# شوارع عرضية قصيرة داخل الفواصل الآمنة بين صفوف المباني.
-	for road_z in [-15.0, 15.0, 45.0]:
-		_create_box(self, "SideRoad_Z_%d" % int(road_z), Vector3(132, 0.075, 5), Vector3(0, 0.006, road_z), side_road_color)
-	# خطوط إرشادية على جزأي الطريق المحيط بالميدان.
-	for side in [-1.0, 1.0]:
-		for i in range(4):
-			var mark_x: float = side * (28.0 + float(i) * 18.0)
-			_create_box(self, "RoadMark_X_%s_%d" % [str(side), i], Vector3(3, 0.025, 0.16), Vector3(mark_x, 0.06, -45), Color(0.92, 0.86, 0.62))
-	_create_city_pedestrian_network()
+	# Royal City Loop: one continuous perimeter route with chamfered turns,
+	# keeping the road clear of approved building footprints.
+	_create_box(self, "MainRoad_North", Vector3(340, 0.08, 14), Vector3(0, 0.0, -315), road_color)
+	_create_box(self, "MainRoad_West", Vector3(14, 0.08, 785), Vector3(-205, 0.0, 112.5), road_color)
+	_create_box(self, "MainRoad_East", Vector3(14, 0.08, 785), Vector3(205, 0.0, 112.5), road_color)
+	_create_box(self, "MainRoad_South", Vector3(340, 0.08, 14), Vector3(0, 0.0, 540), road_color)
+	_create_rotated_box(self, "RoyalLoopRoad_NorthWestTurn", Vector3(14, 0.08, 49.5), Vector3(-187.5, 0.0, -297.5), -PI / 4.0, road_color)
+	_create_rotated_box(self, "RoyalLoopRoad_NorthEastTurn", Vector3(14, 0.08, 49.5), Vector3(187.5, 0.0, -297.5), PI / 4.0, road_color)
+	_create_rotated_box(self, "RoyalLoopRoad_SouthWestTurn", Vector3(14, 0.08, 49.5), Vector3(-187.5, 0.0, 522.5), PI / 4.0, road_color)
+	_create_rotated_box(self, "RoyalLoopRoad_SouthEastTurn", Vector3(14, 0.08, 49.5), Vector3(187.5, 0.0, 522.5), -PI / 4.0, road_color)
+	# The beach spur meets the eastern loop; the ship and race bridges remain separate.
+	_create_box(self, "BeachAccessRoad_East", Vector3(10, 0.08, 90), Vector3(130, 0.0, 120), road_color)
+	_create_box(self, "BeachAccessConnector_East", Vector3(72, 0.08, 10), Vector3(160, 0.0, 120), road_color)
+	# The four northern royal-road branches now feed the inner ring; preserve the summit connector.
+	_create_box(self, "KingsMountainRingConnector", Vector3(75, 0.08, 10), Vector3(167.5, 0.0, 424), road_color, true)
+	# Old internal grid streets, sidewalks, lane dashes, and crosswalks are intentionally
+	# omitted. The concentric ring roads and royal central boulevard are authored by
+	# CircularCityTransportNetwork; new internal connectors will be planned separately.
+	# Preserve the outer loop, beach access, and Kings Summit access above.
 
 func _create_city_pedestrian_network() -> void:
 	var sidewalk_color := Color(0.58, 0.51, 0.40)
 	var curb_color := Color(0.78, 0.69, 0.53)
-	for road_z in [-15.0, 15.0, 45.0]:
+	for road_z in [-202.5, -157.5, -67.5, -22.5, 22.5, 67.5, 112.5]:
 		for side in [-1.0, 1.0]:
-			var walk_z: float = road_z + side * 4.0
-			_create_box(self, "Sidewalk_H_%d_%d" % [int(road_z), int(side)], Vector3(132.0, 0.14, 1.7), Vector3(0.0, 0.07, walk_z), sidewalk_color)
-			_create_box(self, "Curb_H_%d_%d" % [int(road_z), int(side)], Vector3(132.0, 0.22, 0.16), Vector3(0.0, 0.11, road_z + side * 4.92), curb_color)
-	for road_x in [-15.0, 15.0]:
+			var walk_z: float = road_z + side * 7.0
+			_create_box(self, "Sidewalk_H_%d_%d" % [int(road_z), int(side)], Vector3(264.0, 0.14, 1.7), Vector3(0.0, 0.07, walk_z), sidewalk_color)
+			_create_box(self, "Curb_H_%d_%d" % [int(road_z), int(side)], Vector3(264.0, 0.22, 0.16), Vector3(0.0, 0.11, road_z + side * 8.0), curb_color)
+	for road_x in [-30.0, 30.0]:
 		for side in [-1.0, 1.0]:
-			var walk_x: float = road_x + side * 3.65
-			_create_box(self, "Sidewalk_V_%d_%d" % [int(road_x), int(side)], Vector3(1.65, 0.14, 118.0), Vector3(walk_x, 0.07, 36.0), sidewalk_color)
-			_create_box(self, "Curb_V_%d_%d" % [int(road_x), int(side)], Vector3(0.16, 0.22, 118.0), Vector3(road_x + side * 4.55, 0.11, 36.0), curb_color)
-	for road_z in [-15.0, 15.0, 45.0]:
+			var walk_x: float = road_x + side * 7.0
+			_create_box(self, "Sidewalk_V_%d_%d" % [int(road_x), int(side)], Vector3(1.65, 0.14, 177.0), Vector3(walk_x, 0.07, 54.0), sidewalk_color)
+			_create_box(self, "Curb_V_%d_%d" % [int(road_x), int(side)], Vector3(0.16, 0.22, 177.0), Vector3(road_x + side * 8.0, 0.11, 54.0), curb_color)
+	for road_z in [-202.5, -157.5, -67.5, -22.5, 22.5, 67.5, 112.5]:
 		for mark_index in range(12):
-			var mark_x := -62.0 + float(mark_index) * 11.0
+			var mark_x := -124.0 + float(mark_index) * 22.0
 			_create_box(self, "LaneDash_H_%d_%d" % [int(road_z), mark_index], Vector3(2.4, 0.025, 0.12), Vector3(mark_x, 0.065, road_z), Color(0.91, 0.85, 0.68))
-	for road_x in [-15.0, 15.0]:
+	for road_x in [-30.0, 30.0]:
 		for mark_index in range(10):
-			var mark_z := -18.0 + float(mark_index) * 11.0
+			var mark_z := -27.0 + float(mark_index) * 16.5
 			_create_box(self, "LaneDash_V_%d_%d" % [int(road_x), mark_index], Vector3(0.12, 0.025, 2.4), Vector3(road_x, 0.065, mark_z), Color(0.91, 0.85, 0.68))
-	for road_x in [-15.0, 15.0]:
-		for road_z in [-15.0, 15.0, 45.0]:
+	for road_x in [-30.0, 30.0]:
+		for road_z in [-202.5, -157.5, -67.5, -22.5, 22.5, 67.5, 112.5]:
 			for stripe in range(5):
 				var stripe_z: float = road_z - 2.1 + float(stripe) * 1.05
 				_create_box(self, "Crosswalk_H_%d_%d_%d" % [int(road_x), int(road_z), stripe], Vector3(3.4, 0.035, 0.42), Vector3(road_x, 0.075, stripe_z), Color(0.88, 0.85, 0.76))
@@ -1592,6 +2074,8 @@ func _set_mobile_hud_active(active: bool) -> void:
 		return
 	if touch_hud.has_method("_clear_touch_state"):
 		touch_hud.call("_clear_touch_state")
+	touch_hud.set("controlled_vehicle", city_vehicle if vehicle_occupied else null)
+	touch_hud.set("vehicle_driver_enabled", vehicle_occupied and _vehicle_current_seat_id == "driver")
 	touch_hud.visible = active
 
 
@@ -1599,9 +2083,9 @@ func _create_interactive_buildings() -> void:
 	_create_adventure_hub_interaction()
 	if AuthoritativeGameServer.is_dedicated_server_requested():
 		_add_functional_building(null, "المتجر", "مهمة شراء احتياجات", "تعرّف على المتجر واستلم قائمة احتياجات تجريبية من البوابة.", Vector3(0, 0, 6.4), Color(0.20, 0.48, 0.30), 150, 0, 1)
-		_add_functional_building(null, "المطعم", "مهمة توصيل وجبة", "استلم طلب توصيل تجريبي من المطعم.", Vector3(60, 0, -23.6), Color(0.65, 0.30, 0.18), 220, 2, 1)
-		_add_functional_building(null, "مركز التوظيف", "مهمة التسجيل في وظيفة", "تعرّف على الوظائف المتاحة وشروط الالتحاق بها.", Vector3(30, 0, -23.6), Color(0.22, 0.34, 0.62), 300, 5, 1)
-		_create_job_board("مكتب الوظائف", "اختر من الوظائف السبع المعتمدة: الشحنات، البريد، البيتزا، الصيدلية، الزهور والهدايا، طلبات المنازل، والأمتعة.", Vector3(30, 0, -22.0), Vector3.ZERO, 0, 0, 0, "city_jobs_hub")
+		_add_functional_building(null, "المطعم", "مهمة توصيل وجبة", "استلم طلب توصيل تجريبي من المطعم.", Vector3(120, 0, -35.4), Color(0.65, 0.30, 0.18), 220, 2, 1)
+		_add_functional_building(null, "مركز التوظيف", "مهمة التسجيل في وظيفة", "تعرّف على الوظائف المتاحة وشروط الالتحاق بها.", Vector3(55, 0, -27.6), Color(0.22, 0.34, 0.62), 300, 5, 1)
+		_create_job_board("مكتب الوظائف", "استخدم البوابة الخلفية لمركز التوظيف لاختيار إحدى الوظائف السبع المعتمدة: الشحنات، البريد، البيتزا، الصيدلية، الزهور والهدايا، طلبات المنازل، والأمتعة.", Vector3(55, 0, -42.4), Vector3.ZERO, 0, 0, 0, "city_jobs_hub")
 		return
 	var manager := Node.new()
 	manager.name = "MissionManager"
@@ -1630,13 +2114,21 @@ func _create_interactive_buildings() -> void:
 	profile_ui.player = get_node_or_null("Player")
 	add_child(profile_ui)
 
-	_add_functional_building(manager, "المتجر", "مهمة شراء احتياجات", "تعرّف على المتجر واستلم قائمة احتياجات تجريبية من البوابة.", Vector3(0, 0, 6.4), Color(0.20, 0.48, 0.30), 150, 0, 1)
-	_add_functional_building(manager, "المطعم", "مهمة توصيل وجبة", "استلم طلب توصيل تجريبي من المطعم. ستصبح أهداف التوصيل الفعلية جزءًا من مرحلة لاحقة.", Vector3(60, 0, -23.6), Color(0.65, 0.30, 0.18), 220, 2, 1)
-	_add_functional_building(manager, "مركز التوظيف", "مهمة التسجيل في وظيفة", "تعرّف على الوظائف المتاحة وشروط الالتحاق بها.", Vector3(30, 0, -23.6), Color(0.22, 0.34, 0.62), 300, 5, 1)
-	_create_job_board("مكتب الوظائف", "اختر من الوظائف السبع المعتمدة: الشحنات، البريد، البيتزا، الصيدلية، الزهور والهدايا، طلبات المنازل، والأمتعة.", Vector3(30, 0, -22.0), Vector3.ZERO, 0, 0, 0, "city_jobs_hub")
-	_create_service_staff("صاحب المتجر", "صاحب محل", "أهلًا بك! يمكنني مساعدتك في احتياجاتك ومشترياتك من المتجر.", Vector3(3.5, 0, 7.0))
-	_create_service_staff("موظف المطعم", "موظف", "مرحبًا! أستقبل طلبات المطعم وأساعدك في أنشطة التوصيل.", Vector3(63.5, 0, -23.0))
-	_create_service_staff("موظف مركز التوظيف", "موظف", "أهلًا بك! يمكنك مراجعة الوظائف المتاحة وشروطها هنا.", Vector3(33.5, 0, -23.0))
+	# Connect the existing clothing shop UI to the service owner interaction.
+	var shop := Node.new()
+	shop.name = "ShopManager"
+	shop.set_script(load("res://scripts/shop_manager.gd"))
+	shop.set("mission_manager", manager)
+	manager.set("shop_manager", shop)
+	add_child(shop)
+
+	_add_functional_building(manager, "المتجر", "مهمة شراء احتياجات", "استخدم البوابة الأمامية لاستلام قائمة احتياجات المتجر التجريبية.", Vector3(0, 0, 12.4), Color(0.20, 0.48, 0.30), 150, 0, 1)
+	_add_functional_building(manager, "المطعم", "مهمة توصيل وجبة", "استلم طلب توصيل تجريبي من المطعم. ستصبح أهداف التوصيل الفعلية جزءًا من مرحلة لاحقة.", Vector3(120, 0, -35.4), Color(0.65, 0.30, 0.18), 220, 2, 1)
+	_add_functional_building(manager, "مركز التوظيف", "مهمة التسجيل في وظيفة", "استخدم البوابة الأمامية للتسجيل والتعرّف على شروط الالتحاق بالوظائف.", Vector3(55, 0, -27.6), Color(0.22, 0.34, 0.62), 300, 5, 1)
+	_create_job_board("مكتب الوظائف", "استخدم البوابة الخلفية لمركز التوظيف لاختيار إحدى الوظائف السبع المعتمدة: الشحنات، البريد، البيتزا، الصيدلية، الزهور والهدايا، طلبات المنازل، والأمتعة.", Vector3(55, 0, -42.4), Vector3.ZERO, 0, 0, 0, "city_jobs_hub")
+	_create_service_staff("صاحب المتجر", "صاحب محل", "استخدم البوابة الخلفية لفتح متجر الملابس وشراء الإطلالات المتاحة.", Vector3(0.0, 0, -2.4), "rear")
+	_create_service_staff("موظف المطعم", "موظف", "مرحبًا! أستقبل طلبات المطعم وأساعدك في أنشطة التوصيل.", Vector3(127.0, 0, -34.5))
+	_create_service_staff("موظف مركز التوظيف", "موظف", "أهلًا بك! يمكنك مراجعة الوظائف المتاحة وشروطها هنا.", Vector3(67.0, 0, -34.5))
 
 func _create_adventure_hub_interaction() -> void:
 	# Invisible interaction anchor at the entrance of the existing adventure_center building.
@@ -1656,7 +2148,7 @@ func _create_adventure_hub_interaction() -> void:
 	hub.required_level = 1
 	hub.requires_interior = false
 	hub.interaction_radius = 4.5
-	hub.position = Vector3(-75.0, 0.0, 63.9)
+	hub.position = Vector3(-150.0, 0.0, 93.9)
 	add_child(hub)
 
 
@@ -1664,6 +2156,7 @@ func _add_functional_building(manager: Node, title: String, mission: String, des
 	var building := Node3D.new()
 	building.name = "Functional_" + title
 	building.set_script(load("res://scripts/building_interaction.gd"))
+	building.entrance_side = "front"
 	building.building_id = "mission_" + str(title.hash())
 	building.server_activity_id = "mission_shop" if title == "المتجر" else ("mission_restaurant" if title == "المطعم" else "mission_employment")
 	building.position = pos
@@ -1686,6 +2179,7 @@ func _create_job_board(title: String, description: String, pos: Vector3, target_
 	var board := Node3D.new()
 	board.name = "JobBoard_" + job_id
 	board.set_script(load("res://scripts/job_interaction.gd"))
+	board.entrance_side = "rear" if job_id == "city_jobs_hub" else "unspecified"
 	board.position = pos
 	board.rotation.y = yaw
 	board.job_id = job_id
@@ -1707,7 +2201,7 @@ func _create_city_signage() -> void:
 	# Signposts reuse primitive meshes and point to known prototype destinations.
 	_create_direction_signpost("Signpost_Central", Vector3(9, 0, 8), "restaurant", "shop", PI / 2.0)
 	# Move roadside signs off the road centerline and turn their faces toward the road.
-	_create_direction_signpost("Signpost_Employment", Vector3(29, 0, -8), "employment", "city_center", PI / 2.0)
+	_create_direction_signpost("Signpost_Employment", Vector3(59, 0, -38), "employment", "city_center", PI / 2.0)
 
 func _create_direction_signpost(sign_name: String, pos: Vector3, left_key: String, right_key: String, yaw: float = 0.0) -> void:
 	var sign_root := Node3D.new()
@@ -1751,34 +2245,30 @@ func _create_navigation_destinations() -> void:
 	layer.add_child(map_control)
 
 
-func _create_service_staff(display_name: String, role: String, dialogue: String, pos: Vector3) -> void:
+func _create_service_staff(display_name: String, role: String, dialogue: String, pos: Vector3, entrance_side: String = "unspecified") -> void:
 	var staff := Node3D.new()
 	staff.name = "Staff_" + str(display_name.hash())
 	staff.set_script(load("res://scripts/service_npc.gd"))
 	staff.set("character_name", display_name)
 	staff.set("role_title", role)
+	staff.set("entrance_side", entrance_side)
 	staff.interaction_text = dialogue
 	staff.position = pos
 	add_child(staff)
 
 func _create_desert_camp() -> void:
-	# المخيم الملكي هو منطقة الضيافة الصحراوية الوحيدة؛ الجمال والخيول جزء من تصميمه.
-	_create_box(self, "DesertCampAccessRoad", Vector3(35, 0.08, 5), Vector3(-112.5, 0.01, 70), Color(0.12, 0.13, 0.15), true)
-	_create_box(self, "DesertCampApproachRoad", Vector3(5, 0.08, 15), Vector3(-130, 0.01, 62.5), Color(0.12, 0.13, 0.15), true)
+	# The royal camp sits on the southern desert shelf, inside the royal boundary road.
 	var camp := Node3D.new()
 	camp.name = "RoyalDesertCamp"
-	camp.position = Vector3(-130, 0, 70)
+	camp.position = Vector3(80.0, 0.0, 270.0)
 	camp.set_script(load("res://scripts/desert_camp.gd"))
 	add_child(camp)
 
 func _create_pyramids_area() -> void:
-	# منطقة الأهرامات وأبو الهول متصلة بطريق المخيم الصحراوي.
-	_create_box(self, "PyramidsAccessRoad_SouthConnector", Vector3(19.5, 0.08, 5), Vector3(-120.25, 0.01, 55), Color(0.12, 0.13, 0.15), true)
-	_create_box(self, "PyramidsAccessRoad_West", Vector3(5, 0.08, 50), Vector3(-108, 0.01, 75), Color(0.12, 0.13, 0.15), true)
-	_create_box(self, "PyramidsAccessRoad_Approach", Vector3(18, 0.08, 5), Vector3(-99, 0.01, 100), Color(0.12, 0.13, 0.15), true)
+	# The Giza area sits west of the camp; royal-road exits provide short links to the inner ring.
 	var pyramids := Node3D.new()
 	pyramids.name = "GizaPyramidsArea"
-	pyramids.position = Vector3(-130, 0, 70)
+	pyramids.position = Vector3(-105.0, 0.0, 230.0)
 	pyramids.set_script(load("res://scripts/pyramids_area.gd"))
 	add_child(pyramids)
 
@@ -2146,6 +2636,65 @@ func _on_remote_players_received(players: Array) -> void:
 			_remote_player_views.erase(peer_id)
 
 
+
+func _on_shared_vehicles_received(vehicles: Array) -> void:
+	var active_vehicle_keys: Dictionary = {}
+	var local_peer_id := multiplayer.get_unique_id()
+	for record_variant in vehicles:
+		if not (record_variant is Dictionary):
+			continue
+		var record: Dictionary = record_variant
+		var vehicle_key := str(record.get("vehicle_key", ""))
+		var position: Variant = record.get("position", null)
+		var rotation_variant: Variant = record.get("rotation_y", null)
+		if vehicle_key.is_empty() or not (position is Vector3) or not (rotation_variant is float or rotation_variant is int):
+			continue
+		var vehicle_view := _shared_vehicle_views.get(vehicle_key) as CharacterBody3D
+		if not is_instance_valid(vehicle_view):
+			vehicle_view = load("res://scenes/vehicle.tscn").instantiate() as CharacterBody3D
+			if not is_instance_valid(vehicle_view):
+				continue
+			vehicle_view.name = "RemoteSharedVehicle_%s" % vehicle_key.sha256_text().substr(0, 10)
+			add_child(vehicle_view)
+			vehicle_view.set_physics_process(false)
+			vehicle_view.collision_layer = 0
+			vehicle_view.collision_mask = 0
+			var hud := vehicle_view.get_node_or_null("VehicleHUDLayer")
+			if is_instance_valid(hud):
+				hud.visible = false
+				hud.process_mode = Node.PROCESS_MODE_DISABLED
+			var camera_pivot := vehicle_view.get_node_or_null("VehicleCameraPivot")
+			if is_instance_valid(camera_pivot):
+				camera_pivot.process_mode = Node.PROCESS_MODE_DISABLED
+			_shared_vehicle_views[vehicle_key] = vehicle_view
+		var replicated_vehicle_id := str(record.get("vehicle_id", ""))
+		if not replicated_vehicle_id.is_empty():
+			vehicle_view.call("set_vehicle_model", replicated_vehicle_id)
+		vehicle_view.global_position = position
+		vehicle_view.rotation.y = float(rotation_variant)
+		vehicle_view.set_meta("shared_vehicle_key", vehicle_key)
+		var seats_variant: Variant = record.get("seats", {})
+		var seats: Dictionary = seats_variant if seats_variant is Dictionary else {}
+		vehicle_view.set_meta("shared_vehicle_seats", seats.duplicate(true))
+		vehicle_view.set_meta("owner_peer_id", int(record.get("owner_peer_id", 0)))
+		var local_seat := ""
+		for seat_variant in seats.keys():
+			if int(seats[seat_variant]) == local_peer_id:
+				local_seat = str(seat_variant)
+				break
+		if not local_seat.is_empty():
+			_apply_online_vehicle_seat(vehicle_view, vehicle_key, local_seat)
+		elif _online_shared_vehicle_key == vehicle_key and vehicle_occupied:
+			_finish_online_vehicle_exit(vehicle_view)
+		active_vehicle_keys[vehicle_key] = true
+	for key_variant in _shared_vehicle_views.keys():
+		var key := str(key_variant)
+		if not active_vehicle_keys.has(key):
+			var stale_view := _shared_vehicle_views[key] as Node3D
+			if is_instance_valid(stale_view):
+				stale_view.queue_free()
+			_shared_vehicle_views.erase(key)
+
 func _clear_remote_player_views() -> void:
 	for remote_view_variant in _remote_player_views.values():
 		var remote_view := remote_view_variant as Node3D
@@ -2161,8 +2710,200 @@ func _on_player_server_authenticated(success: bool, message: String) -> void:
 	else:
 		GameModeManager.disconnect_online()
 
+func _on_shared_vehicle_request_result_received(success: bool, action: String, vehicle_key: String, message: String) -> void:
+	_on_mode_status_changed(message)
+	if action == "spawn" or action == "seat":
+		_online_vehicle_request_pending = false
+		_online_driver_promotion_pending = false
+	if not success:
+		return
+	if action == "leave":
+		var view := _shared_vehicle_views.get(vehicle_key) as CharacterBody3D
+		if is_instance_valid(view):
+			_finish_online_vehicle_exit(view)
+
+
+func _apply_online_vehicle_seat(view: CharacterBody3D, vehicle_key: String, seat_id: String) -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if not is_instance_valid(player) or not is_instance_valid(view):
+		return
+	if not vehicle_occupied:
+		_player_saved_collision_layer = player.collision_layer
+		_player_saved_collision_mask = player.collision_mask
+	city_vehicle = view
+	_online_shared_vehicle_key = vehicle_key
+	_online_shared_vehicle_seat = seat_id
+	vehicle_occupied = true
+	_vehicle_current_seat_id = seat_id
+	player.set_mobile_move(Vector2.ZERO)
+	player.set_mobile_sprint(false)
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(false)
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.global_position = view.global_position
+	var marker := view.get_node_or_null("SeatMarkers/" + seat_id) as Marker3D
+	if is_instance_valid(marker):
+		player.global_transform = marker.global_transform
+	var avatar_visual := player.get_node_or_null("AvatarVisual")
+	if is_instance_valid(avatar_visual) and avatar_visual.has_method("set_motion_state"):
+		avatar_visual.call("set_motion_state", "sit", 0.0)
+	var hud_layer := view.get_node_or_null("VehicleHUDLayer") as CanvasLayer
+	var hud := view.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
+	var is_driver := seat_id == "driver" and int(view.get_meta("owner_peer_id", multiplayer.get_unique_id())) == multiplayer.get_unique_id()
+	view.set_meta("shared_vehicle_local_driver", is_driver)
+	if is_instance_valid(hud_layer):
+		hud_layer.visible = is_driver
+		hud_layer.process_mode = Node.PROCESS_MODE_INHERIT if is_driver else Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(hud):
+		hud.visible = is_driver
+		if not is_driver and hud.has_method("_clear_controls"):
+			hud.call("_clear_controls")
+	view.set_physics_process(false)
+	view.collision_layer = 0
+	view.collision_mask = 0
+	var vehicle_camera := view.get_node_or_null("VehicleCameraPivot/SpringArm3D/VehicleCamera") as Camera3D
+	var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+	if is_instance_valid(vehicle_camera):
+		vehicle_camera.current = is_driver
+	if is_instance_valid(player_camera):
+		player_camera.current = not is_driver
+	_set_mobile_hud_active(false)
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = true
+		vehicle_interaction_button.text = "🚪↗"
+	if is_instance_valid(vehicle_summon_button):
+		vehicle_summon_button.visible = false
+
+
+func _finish_online_vehicle_exit(view: CharacterBody3D) -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if is_instance_valid(player):
+		var side := view.global_transform.basis.x.normalized()
+		player.global_position = view.global_position + side * 2.2 + Vector3.UP * 0.15
+		player.velocity = Vector3.ZERO
+		var avatar_visual := player.get_node_or_null("AvatarVisual")
+		if is_instance_valid(avatar_visual) and avatar_visual.has_method("set_motion_state"):
+			avatar_visual.call("set_motion_state", "idle", 0.0)
+		player.collision_layer = _player_saved_collision_layer
+		player.collision_mask = _player_saved_collision_mask
+		player.set_physics_process(true)
+		var player_camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+		if is_instance_valid(player_camera):
+			player_camera.current = true
+	var vehicle_camera := view.get_node_or_null("VehicleCameraPivot/SpringArm3D/VehicleCamera") as Camera3D
+	if is_instance_valid(vehicle_camera):
+		vehicle_camera.current = false
+	var hud := view.get_node_or_null("VehicleHUDLayer/VehicleHUD") as Control
+	if is_instance_valid(hud) and hud.has_method("_clear_controls"):
+		hud.call("_clear_controls")
+	var hud_layer := view.get_node_or_null("VehicleHUDLayer") as CanvasLayer
+	if is_instance_valid(hud_layer):
+		hud_layer.visible = false
+	vehicle_occupied = false
+	city_vehicle = null
+	_online_shared_vehicle_key = ""
+	_online_shared_vehicle_seat = ""
+	_online_driver_promotion_pending = false
+	_online_vehicle_request_pending = false
+	_vehicle_current_seat_id = ""
+	_set_mobile_hud_active(true)
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = false
+	if is_instance_valid(vehicle_summon_button):
+		vehicle_summon_button.visible = true
+
+
+func _try_promote_online_vehicle_passenger_to_driver() -> void:
+	if not vehicle_occupied or _online_shared_vehicle_seat == "driver" or _online_driver_promotion_pending or not is_instance_valid(city_vehicle):
+		return
+	if int(city_vehicle.get_meta("owner_peer_id", 0)) != multiplayer.get_unique_id():
+		return
+	var touch_hud := get_node_or_null("MobileHUD")
+	if not is_instance_valid(touch_hud):
+		return
+	var joystick: Variant = touch_hud.get("joystick_vector")
+	if joystick is Vector2 and joystick.length() > 0.16:
+		_online_driver_promotion_pending = true
+		_online_vehicle_request_pending = true
+		AuthoritativeGameServer.request_shared_vehicle_seat(_online_shared_vehicle_key, "driver")
+
+
+func _request_enter_nearest_online_vehicle() -> bool:
+	if _online_vehicle_request_pending or vehicle_occupied:
+		return false
+	var player := get_node_or_null("Player") as CharacterBody3D
+	if not is_instance_valid(player):
+		return false
+	var nearest_key := ""
+	var nearest_view: CharacterBody3D
+	var nearest_distance := 5.0
+	var nearest_seat := ""
+	for key_variant in _shared_vehicle_views.keys():
+		var key := str(key_variant)
+		var view := _shared_vehicle_views[key] as CharacterBody3D
+		if not is_instance_valid(view):
+			continue
+		var vehicle_distance := player.global_position.distance_to(view.global_position)
+		if vehicle_distance > 5.0:
+			continue
+		var seats_variant: Variant = view.get_meta("shared_vehicle_seats", {})
+		var seats: Dictionary = seats_variant if seats_variant is Dictionary else {}
+		for candidate in ["front_passenger", "rear_left", "rear_right"]:
+			if seats.has(candidate):
+				continue
+			var marker := view.get_node_or_null("SeatMarkers/" + candidate) as Marker3D
+			if not is_instance_valid(marker):
+				continue
+			var seat_distance := player.global_position.distance_to(marker.global_position)
+			if seat_distance >= nearest_distance:
+				continue
+			nearest_key = key
+			nearest_view = view
+			nearest_distance = seat_distance
+			nearest_seat = candidate
+	if nearest_key.is_empty() or not is_instance_valid(nearest_view):
+		return false
+	_online_vehicle_request_pending = true
+	AuthoritativeGameServer.request_shared_vehicle_seat(nearest_key, nearest_seat)
+	return true
+
+
+func _update_online_vehicle_controls() -> void:
+	_try_promote_online_vehicle_passenger_to_driver()
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = true
+		vehicle_interaction_button.text = "🚪↗"
+		vehicle_interaction_button.tooltip_text = "النزول من السيارة" if CityLanguage.get_language() == "ar" else "Exit vehicle"
+
+
+func _update_online_vehicle_proximity_controls() -> void:
+	var player := get_node_or_null("Player") as CharacterBody3D
+	var near_vehicle := false
+	if is_instance_valid(player):
+		for view_variant in _shared_vehicle_views.values():
+			var view := view_variant as CharacterBody3D
+			if is_instance_valid(view) and player.global_position.distance_to(view.global_position) <= 5.0:
+				near_vehicle = true
+				break
+	if is_instance_valid(vehicle_interaction_button):
+		vehicle_interaction_button.visible = near_vehicle
+		vehicle_interaction_button.text = "🚗
+↗" if near_vehicle else "🚪↗"
+		vehicle_interaction_button.tooltip_text = "ركوب سيارة صديق" if CityLanguage.get_language() == "ar" else "Enter nearby car"
+
+
+func _clear_shared_vehicle_views() -> void:
+	for view_variant in _shared_vehicle_views.values():
+		var view := view_variant as Node3D
+		if is_instance_valid(view):
+			view.queue_free()
+	_shared_vehicle_views.clear()
+
+
 func _on_mode_disconnected() -> void:
 	_clear_remote_player_views()
+	_clear_shared_vehicle_views()
 	if jet_ski_occupied:
 		_exit_player_jet_ski()
 	_release_pending_city_reservation()

@@ -966,6 +966,24 @@ func _refresh_vehicle_store_phone() -> void:
 			action.disabled = price < 0
 			action.pressed.connect(_buy_vehicle_from_phone.bind(str(vehicle_id)))
 		row.add_child(action)
+		if str(vehicle_id) == "suzuki_carry":
+			var colors_heading := Label.new()
+			colors_heading.text = "ألوان Suzuki Carry"
+			colors_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_child(colors_heading)
+			var selected_color := VehicleStoreManager.get_selected_suzuki_carry_color()
+			for color_option in [{"id":"white", "name":"الأبيض الأصلي"}, {"id":"burgundy", "name":"النبيتي"}]:
+				var color_id := str(color_option["id"])
+				var color_button := Button.new()
+				color_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				if not owned.has("suzuki_carry"):
+					color_button.text = "%s — يتاح بعد امتلاك السيارة" % str(color_option["name"])
+					color_button.disabled = true
+				else:
+					color_button.text = "%s%s" % [str(color_option["name"]), " • مختار" if selected_color == color_id else ""]
+					color_button.disabled = selected_color == color_id
+					color_button.pressed.connect(_select_suzuki_carry_color_from_phone.bind(color_id))
+				row.add_child(color_button)
 	if owned.has("horus_2030"):
 		var colors_heading := Label.new()
 		colors_heading.text = "ألوان Horus 2030"
@@ -1091,6 +1109,15 @@ func _select_vehicle_from_phone(vehicle_id: String) -> void:
 	else:
 		vehicle_store_status.text = "تعذر اختيار مركبة غير مملوكة."
 	_refresh_vehicle_store_phone()
+
+func _select_suzuki_carry_color_from_phone(color_id: String) -> void:
+	if VehicleStoreManager.select_suzuki_carry_color(color_id):
+		var color_name := "الأبيض الأصلي" if color_id == "white" else "النبيتي"
+		vehicle_store_status.text = "تم حفظ لون %s. سيظهر عند استدعاء Suzuki Carry التالي." % color_name
+	else:
+		vehicle_store_status.text = "تعذر اختيار اللون: يجب امتلاك Suzuki Carry أولًا."
+	_refresh_vehicle_store_phone()
+
 
 func _buy_horus_color_from_phone(color_id: String) -> void:
 	if VehicleStoreManager.purchase_horus_color(color_id):

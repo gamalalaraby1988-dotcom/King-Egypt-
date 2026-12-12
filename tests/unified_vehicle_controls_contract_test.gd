@@ -16,10 +16,15 @@ func _run_vehicle_control_contract() -> void:
 	root.add_child(vehicle)
 	await process_frame
 
-	var cabin := vehicle.get_node_or_null("Cabin") as MeshInstance3D
-	var cabin_material := cabin.material_override as BaseMaterial3D if is_instance_valid(cabin) else null
-	if cabin_material == null or cabin_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
-		push_error("Vehicle cabin is not transparent enough to show the seated avatar.")
+	var glass_names := ["FrontWindshield", "RearWindow", "SideGlassLeft", "SideGlassRight"]
+	var transparent_glass_count := 0
+	for glass_name in glass_names:
+		var glass := vehicle.get_node_or_null(glass_name) as MeshInstance3D
+		var glass_material := glass.material_override as BaseMaterial3D if is_instance_valid(glass) else null
+		if glass_material != null and glass_material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+			transparent_glass_count += 1
+	if transparent_glass_count != glass_names.size():
+		push_error("Vehicle cabin glazing must use alpha transparency so seated avatars remain visible.")
 		vehicle.queue_free()
 		quit(1)
 		return

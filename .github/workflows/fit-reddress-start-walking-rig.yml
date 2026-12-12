@@ -1,0 +1,243 @@
+name: Fit RedDress Start Walking Rig Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/fit-reddress-start-walking-rig.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  fit-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender p7zip-full unzip python3-numpy libegl1 libgl1 libgl1-mesa-dri
+      - name: Import sources, remove FBX meshes, fit rig height and prepare preview files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p fit/output fit/source
+          7z x -y assets/RedDressSecretAgent.7z -ofit/source
+          # Extract bundled texture archive only after the source archive is unpacked.
+          while IFS= read -r TEXZIP; do
+            unzip -o "$TEXZIP" -d "$(dirname "$TEXZIP")/RedDressSecretAgent.fbm"
+          done < <(find fit/source -type f -iname '*.zip' -print)
+          find fit/source -type f \( -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) -print
+          OBJ="$(find fit/source -type f -iname '*.obj' -print -quit)"
+          test -n "$OBJ"
+          # Place the extracted base-color texture at the relative path expected by the OBJ material file.
+          OBJ_DIR="$(dirname "$OBJ")"
+          mkdir -p "$OBJ_DIR/RedDressSecretAgent.fbm"
+          TEX="$(find "$OBJ_DIR/RedDressSecretAgent.fbm" -type f \( -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.png' \) -print -quit)"
+          if [ -n "$TEX" ]; then cp "$TEX" "$OBJ_DIR/RedDressSecretAgent.fbm/RedDressSecretAgent_basecolor.JPEG"; fi
+          test -s "$OBJ_DIR/RedDressSecretAgent.fbm/RedDressSecretAgent_basecolor.JPEG"
+          export MODEL_OBJ="$OBJ"
+          export RIG_FBX="$PWD/assets/Start Walking.fbx"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          cat > fit/fit.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.wm.obj_import(filepath=os.path.abspath(os.environ['MODEL_OBJ']))
+          body_meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not body_meshes: raise RuntimeError('REDDRESS_OBJ_HAS_NO_MESH')
+          bpy.context.view_layer.update()
+          def bounds(objects):
+              pts=[]
+              for ob in objects:
+                  pts.extend([ob.matrix_world @ Vector(c) for c in ob.bound_box])
+              mins=[min(p[i] for p in pts) for i in range(3)]
+              maxs=[max(p[i] for p in pts) for i in range(3)]
+              return mins,maxs,[maxs[i]-mins[i] for i in range(3)]
+          bmin,bmax,bdims=bounds(body_meshes)
+          body_center=Vector([(bmin[i]+bmax[i])/2 for i in range(3)])
+          bpy.ops.import_scene.fbx(filepath=os.path.abspath(os.environ['RIG_FBX']), automatic_bone_orientation=False)
+          armatures=[o for o in bpy.context.scene.objects if o.type=='ARMATURE']
+          if len(armatures)!=1: raise RuntimeError('EXPECTED_EXACTLY_ONE_ARMATURE')
+          rig=armatures[0]
+          # Remove every mesh imported from the animation FBX (including the default Cube and sample character).
+          for ob in list(bpy.context.scene.objects):
+              if ob.type=='MESH' and ob not in body_meshes:
+                  bpy.data.objects.remove(ob,do_unlink=True)
+          bpy.context.view_layer.update()
+          from mathutils import Matrix, Euler
+          # Find the correct upright axis permutation and orientation. The FBX
+          # skeleton is imported lying on its side, so a Z-only rotation is insufficient.
+          base_rotation=rig.matrix_world.to_quaternion().to_matrix()
+          rig.parent=None
+          def bone_bounds(arm):
+              pts=[]
+              for bone in arm.data.bones:
+                  pts.append(arm.matrix_world @ bone.head_local)
+                  pts.append(arm.matrix_world @ bone.tail_local)
+              mins=[min(p[i] for p in pts) for i in range(3)]
+              maxs=[max(p[i] for p in pts) for i in range(3)]
+              return mins,maxs,[maxs[i]-mins[i] for i in range(3)]
+          candidates=[]
+          quarter=math.pi/2
+          for ix in range(4):
+              for iy in range(4):
+                  for iz in range(4):
+                      orient=Matrix.Rotation(iz*quarter,3,'Z') @ Matrix.Rotation(iy*quarter,3,'Y') @ Matrix.Rotation(ix*quarter,3,'X') @ base_rotation
+                      rig.matrix_world=orient.to_4x4()
+                      bpy.context.view_layer.update()
+                      _,_,dims=bone_bounds(rig)
+                      if min(dims) <= 1e-8: continue
+                      # Compare proportions after allowing one uniform height scale.
+                      ratios=[dims[i]/bdims[i] for i in range(3)]
+                      mean_log=sum(math.log(v) for v in ratios)/3
+                      err=sum((math.log(v)-mean_log)**2 for v in ratios)
+                      candidates.append((err,orient.copy(),dims))
+          if not candidates: raise RuntimeError('NO_VALID_RIG_ORIENTATION')
+          _,best_rotation,oriented_dims=min(candidates,key=lambda item:item[0])
+          rig.matrix_world=best_rotation.to_4x4()
+          bpy.context.view_layer.update()
+          rmin,rmax,rdims=bone_bounds(rig)
+          if rdims[2] <= 1e-8 or bdims[2] <= 1e-8:
+              raise RuntimeError('INVALID_BODY_OR_RIG_HEIGHT')
+          # Uniformly fit the skeleton height while preserving its proportions.
+          scale=bdims[2]/rdims[2]
+          rig.scale=Vector((scale,scale,scale))
+          bpy.context.view_layer.update()
+          rmin2,rmax2,rdims2=bone_bounds(rig)
+          if abs(rdims2[2]-bdims[2]) > max(0.005,bdims[2]*0.01):
+              raise RuntimeError('RIG_HEIGHT_FIT_OUT_OF_TOLERANCE')
+          xy_error=abs(rdims2[0]-bdims[0])/max(bdims[0],1e-6)+abs(rdims2[1]-bdims[1])/max(bdims[1],1e-6)
+          if xy_error > 0.35:
+              raise RuntimeError('RIG_BODY_PROPORTIONS_MISMATCH_AFTER_AXIS_FIT')
+          rig.location.x += body_center.x-(rmin2[0]+rmax2[0])/2
+          rig.location.y += body_center.y-(rmin2[1]+rmax2[1])/2
+          rig.location.z += bmin[2]-rmin2[2]
+          bpy.context.view_layer.update()
+          # Quantify bone placement against the body bounds without creating skin weights.
+          bone_points=[]
+          named_landmarks={}
+          for bone in rig.data.bones:
+              head=rig.matrix_world @ bone.head_local
+              tail=rig.matrix_world @ bone.tail_local
+              bone_points.extend([head,tail])
+              key=bone.name.lower()
+              if any(tag in key for tag in ('hips','pelvis','spine','neck','head','foot','toe')):
+                  named_landmarks[bone.name]={'head':[round(v,6) for v in head], 'tail':[round(v,6) for v in tail]}
+          tolerance=[bdims[i]*0.08 for i in range(3)]
+          inside_count=sum(1 for p in bone_points if all(bmin[i]-tolerance[i] <= p[i] <= bmax[i]+tolerance[i] for i in range(3)))
+          centerline_offset_xy=[round(abs(sum(p[i] for p in bone_points)/len(bone_points)-body_center[i])/max(bdims[i],1e-6),6) for i in (0,1)]
+          bone_alignment={
+            'bone_endpoint_count':len(bone_points),
+            'endpoints_inside_body_bounds_plus_8pct':inside_count,
+            'endpoint_inside_ratio':round(inside_count/max(len(bone_points),1),6),
+            'skeleton_centerline_offset_xy_as_body_fraction':centerline_offset_xy,
+            'landmarks':named_landmarks
+          }
+          rig.show_in_front=True
+          rig.data.display_type='STICK'
+          rig.name='RedDress_Mixamo_Armature_FittedPreview'
+          # Ensure only the RedDress body and the animation armature remain; no sample meshes/cubes.
+          remaining=[o.name for o in bpy.context.scene.objects if o.type=='MESH']
+          if any('cube' in n.lower() for n in remaining):
+              raise RuntimeError('UNEXPECTED_CUBE_MESH_REMAINS')
+          scene=bpy.context.scene
+          scene.frame_start=1; scene.frame_end=89; scene.frame_set(1)
+          report={
+            'status':'FITTED_PREVIEW_ONLY',
+            'body_meshes':remaining,
+            'body_dimensions_xyz':[round(x,6) for x in bdims],
+            'body_bounds_min':[round(x,6) for x in bmin],
+            'source_rig_bones':len(rig.data.bones),
+            'source_action':rig.animation_data.action.name if rig.animation_data and rig.animation_data.action else None,
+            'source_rig_dimensions_xyz':[round(x,6) for x in rdims],
+            'height_scale_factor':round(scale,8),
+            'selected_orientation_dimensions_xyz':[round(x,6) for x in oriented_dims],
+            'fitted_rig_dimensions_xyz':[round(x,6) for x in rdims2],
+            'body_to_rig_xy_dimension_error':round(xy_error,6),
+            'bone_alignment_diagnostics':bone_alignment,
+            'cube_or_sample_meshes_removed':True,
+            'source_files_modified':False,
+            'skin_weights_created':False,
+            'game_project_modified':False
+          }
+          with open('fit/output/fit-report.json','w') as f: json.dump(report,f,indent=2)
+          # Render a useful inspection image with the fitted rig visible through the body.
+          scene.render.engine='BLENDER_EEVEE'
+          scene.render.resolution_x=1280
+          scene.render.resolution_y=720
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.camera=None
+          cam_data=bpy.data.cameras.new('PreviewCamera')
+          cam=bpy.data.objects.new('PreviewCamera',cam_data)
+          scene.collection.objects.link(cam)
+          cam.location=body_center+Vector((1.8,-2.8,1.5))
+          direction=body_center-cam.location
+          cam.rotation_euler=direction.to_track_quat('-Z','Y').to_euler()
+          cam.data.lens=55
+          scene.camera=cam
+          light_data=bpy.data.lights.new('PreviewKey','AREA')
+          light=bpy.data.objects.new('PreviewKey',light_data)
+          scene.collection.objects.link(light)
+          light.location=body_center+Vector((1.5,-2.0,2.5))
+          light.data.energy=700
+          light.data.shape='DISK'
+          light.data.size=4
+          light.rotation_euler=(body_center-light.location).to_track_quat('-Z','Y').to_euler()
+          # Armatures are viewport-only in Blender renders. Build temporary renderable
+          # bone lines from the fitted armature, render them over the character, then
+          # delete the helper before saving/exporting any deliverable.
+          bone_curve=bpy.data.curves.new('TEMP_Rig_Bone_Overlay','CURVE')
+          bone_curve.dimensions='3D'
+          bone_curve.resolution_u=1
+          bone_curve.bevel_depth=max(bdims[2]*0.0035,0.0015)
+          bone_curve.bevel_resolution=2
+          for bone in rig.data.bones:
+              spline=bone_curve.splines.new('POLY')
+              spline.points.add(1)
+              head=rig.matrix_world @ bone.head_local
+              tail=rig.matrix_world @ bone.tail_local
+              spline.points[0].co=(head.x,head.y,head.z,1)
+              spline.points[1].co=(tail.x,tail.y,tail.z,1)
+          overlay=bpy.data.objects.new('TEMP_Rig_Bone_Overlay',bone_curve)
+          scene.collection.objects.link(overlay)
+          overlay_mat=bpy.data.materials.new('TEMP_BoneOverlay_Gold')
+          overlay_mat.diffuse_color=(1.0,0.55,0.04,1.0)
+          overlay_mat.use_nodes=True
+          bsdf=overlay_mat.node_tree.nodes.get('Principled BSDF')
+          if bsdf:
+              bsdf.inputs['Base Color'].default_value=(1.0,0.42,0.015,1.0)
+              bsdf.inputs['Emission Color'].default_value=(1.0,0.28,0.005,1.0)
+              bsdf.inputs['Emission Strength'].default_value=2.5
+          overlay.data.materials.append(overlay_mat)
+          scene.render.filepath=os.path.abspath('fit/output/RedDress_Rig_Fit_Preview.png')
+          bpy.ops.render.render(write_still=True)
+          # Remove render-only overlay: the saved blend and FBX contain the real armature,
+          # not duplicate helper geometry.
+          bpy.data.objects.remove(overlay,do_unlink=True)
+          bpy.data.curves.remove(bone_curve)
+          # Save a working preview only; originals remain untouched.
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('fit/output/RedDress_StartWalking_FittedPreview.blend'))
+          bpy.ops.object.select_all(action='DESELECT')
+          rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.export_scene.fbx(filepath=os.path.abspath('fit/output/RedDress_StartWalking_FittedPreview.fbx'),
+            use_selection=True, add_leaf_bones=False, bake_anim=True)
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python fit/fit.py
+          test -s fit/output/fit-report.json
+          test -s fit/output/RedDress_StartWalking_FittedPreview.fbx
+          test -s fit/output/RedDress_Rig_Fit_Preview.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reddress-start-walking-fitted-preview
+          path: fit/output/
+          if-no-files-found: error
+          retention-days: 14
