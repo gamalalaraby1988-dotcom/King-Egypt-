@@ -81,3 +81,5 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
+
+# Re-run trigger after the isolated contract test script is committed.
