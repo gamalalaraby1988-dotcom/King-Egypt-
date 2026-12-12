@@ -1,6 +1,12 @@
 name: Preview villa04 royal white and gold materials
 
 on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/preview-villa04-royal-materials.yml
+      - assets/villa04.FBX
   workflow_dispatch:
 
 permissions:
@@ -48,11 +54,9 @@ jobs:
           if not meshes:
               raise RuntimeError("No mesh geometry imported from villa04.FBX")
 
-          # Preview-only material replacements. Original FBX is never edited.
           palette = {
               "stone": (0.82, 0.78, 0.67, 1.0),
               "gold": (0.72, 0.48, 0.16, 1.0),
-              "dark_gold": (0.30, 0.19, 0.07, 1.0),
               "glass": (0.16, 0.28, 0.34, 1.0),
               "wood": (0.19, 0.11, 0.055, 1.0),
               "green": (0.10, 0.22, 0.10, 1.0),
@@ -91,7 +95,11 @@ jobs:
                   if slot.material and slot.material.name in replacement:
                       slot.material = replacement[slot.material.name]
               if not obj.material_slots:
-                  obj.data.materials.append(bpy.data.materials.get("ROYAL_PREVIEW_stone_villa004-0017") or next(iter(replacement.values())))
+                  fallback = bpy.data.materials.new("ROYAL_PREVIEW_stone_unassigned")
+                  fallback.diffuse_color = palette["stone"]
+                  fallback.use_nodes = True
+                  fallback.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = palette["stone"]
+                  obj.data.materials.append(fallback)
 
           bpy.context.view_layer.update()
           points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
