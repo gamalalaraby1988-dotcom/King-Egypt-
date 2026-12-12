@@ -57,7 +57,14 @@ jobs:
           EOF
           blender --version | head -1
 
-      - name: Import candidate FBX into Godot editor
+      - name: Convert isolated FBX to GLB with Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender -b --factory-startup --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath='assets/review/blender_candidate.fbx', use_image_search=True); bpy.ops.export_scene.gltf(filepath='assets/review/blender_candidate.glb', export_format='GLB', export_image_format='AUTO', export_apply=True)"
+          test -s assets/review/blender_candidate.glb
+
+      - name: Import converted candidate into Godot editor
         shell: bash
         run: |
           set -euo pipefail
@@ -71,7 +78,7 @@ jobs:
             echo "Godot editor import reported an error."
             exit 1
           fi
-          grep -Ei 'blender_candidate|FBX' "$LOG" > artifacts/godot-import-log-matches.txt || true
+          grep -Ei 'blender_candidate|glTF|GLB' "$LOG" > artifacts/godot-import-log-matches.txt || true
 
       - name: Inspect imported scene, skeleton, animations, and materials
         shell: bash
