@@ -47,10 +47,10 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y xz-utils
-          curl -fL --retry 3 "https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          curl -fL --retry 3 "https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz" -o /tmp/blender.tar.xz
           tar -xf /tmp/blender.tar.xz -C /tmp
-          BLENDER="/tmp/blender-4.5.3-linux-x64/blender"
+          BLENDER="$RUNNER_TEMP/blender-install/blender-4.5.17-linux-x64/blender"
           test -x "$BLENDER"
           "$BLENDER" -b --python-expr "import bpy, numpy; print('Blender:', bpy.app.version_string); print('NumPy:', numpy.__version__)"
           echo "BLENDER_BIN=$BLENDER" >> "$GITHUB_ENV"
