@@ -72,18 +72,40 @@ jobs:
           # Keep the original FBX out of Godot's project scan; this test validates the Blender-converted GLB.
           rm -f assets/review/blender_candidate.fbx
 
-      - name: Import converted candidate into Godot editor
+      - name: Create isolated minimal Godot review project
+        shell: bash
+        run: |
+          set -euo pipefail
+          REVIEW="/tmp/blender-fbx-godot-project"
+          mkdir -p "$REVIEW/assets"
+          cp assets/review/blender_candidate.glb "$REVIEW/assets/blender_candidate.glb"
+          cp tests/blender_fbx_godot_import_review.gd "$REVIEW/review.gd"
+          sed -i 's#res://assets/review/blender_candidate.glb#res://assets/blender_candidate.glb#' "$REVIEW/review.gd"
+          cat > "$REVIEW/project.godot" <<'EOF'
+          config_version=5
+
+          [application]
+          config/name="Blender FBX Read Only Review"
+
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          EOF
+          echo "Created a clean Godot project containing only the converted candidate and review script."
+
+      - name: Import converted candidate into isolated Godot project
         shell: bash
         run: |
           set -euo pipefail
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          REVIEW="/tmp/blender-fbx-godot-project"
           LOG="/tmp/godot-fbx-import.log"
           set +e
-          "$GODOT" --headless --editor --path . --quit 2>&1 | tee "$LOG"
+          "$GODOT" --headless --editor --path "$REVIEW" --quit 2>&1 | tee "$LOG"
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Could not load' "$LOG"; then
-            echo "Godot editor import reported an error."
+            echo "Godot isolated candidate import reported an error."
             exit 1
           fi
           grep -Ei 'blender_candidate|glTF|GLB' "$LOG" > artifacts/godot-import-log-matches.txt || true
@@ -93,9 +115,10 @@ jobs:
         run: |
           set -euo pipefail
           GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          REVIEW="/tmp/blender-fbx-godot-project"
           LOG="/tmp/godot-fbx-contract.log"
           set +e
-          "$GODOT" --headless --path . --script res://tests/blender_fbx_godot_import_review.gd 2>&1 | tee "$LOG"
+          "$GODOT" --headless --path "$REVIEW" --script res://review.gd 2>&1 | tee "$LOG"
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ] || ! grep -q 'BLENDER_FBX_GODOT_IMPORT status=passed' "$LOG"; then
