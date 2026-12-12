@@ -77,6 +77,10 @@ jobs:
           scene.render.image_settings.file_format = "PNG"
           scene.render.image_settings.color_mode = "RGBA"
           scene.render.film_transparent = False
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = -1.0
+          scene.view_settings.gamma = 1.0
           scene.world = bpy.data.worlds.new("Villa Review World")
           scene.world.color = (0.12, 0.12, 0.12)
 
@@ -89,9 +93,9 @@ jobs:
               scene.collection.objects.link(obj)
               obj.location = center + Vector(offset) * span
               obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
-          light("Key", (1.8,-2.2,2.5), 2200, 1.5)
-          light("Fill", (-2,-1,1), 1200, 1.8)
-          light("Rim", (0.5,2,1.8), 1600, 1.2)
+          light("Key", (1.8,-2.2,2.5), 65, 1.5)
+          light("Fill", (-2,-1,1), 28, 1.8)
+          light("Rim", (0.5,2,1.8), 42, 1.2)
 
           cam_data = bpy.data.cameras.new("Review Camera")
           cam = bpy.data.objects.new("Review Camera", cam_data)
