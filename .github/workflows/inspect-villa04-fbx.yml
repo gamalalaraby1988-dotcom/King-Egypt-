@@ -1,0 +1,153 @@
+name: Inspect and preview villa04 FBX
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-villa04-fbx.yml
+      - assets/villa04.FBX
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Install Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          mkdir -p "$RUNNER_TEMP/blender-install"
+          curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender-install"
+          BLENDER_DIR="$(find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"
+          echo "$BLENDER_DIR" > "$RUNNER_TEMP/blender_dir.txt"
+          "$BLENDER_DIR/blender" --version
+
+      - name: Verify source and prepare output
+        run: |
+          set -euo pipefail
+          test -s assets/villa04.FBX
+          mkdir -p villa04-review
+          sha256sum assets/villa04.FBX | tee villa04-review/source-sha256.txt
+          find assets -maxdepth 1 -type f -printf '%f\n' | sort > villa04-review/nearby-assets.txt
+
+      - name: Inspect and render front, back, side and top views
+        shell: bash
+        run: |
+          set -euo pipefail
+          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_dir.txt")"
+          cat > "$RUNNER_TEMP/review_villa.py" <<'PY'
+          import bpy, json, math
+          from pathlib import Path
+          from mathutils import Vector
+
+          source = Path("assets/villa04.FBX").resolve()
+          out = Path("villa04-review")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(source))
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("FBX imported but no mesh geometry was found")
+          bpy.context.view_layer.update()
+          pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi = Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center = (lo + hi) / 2
+          dims = hi - lo
+          span = max(dims.x, dims.y, dims.z, 0.1)
+
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 1200
+          scene.render.resolution_y = 900
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.render.film_transparent = False
+          scene.world = bpy.data.worlds.new("Villa Review World")
+          scene.world.color = (0.12, 0.12, 0.12)
+
+          def light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+          light("Key", (1.8,-2.2,2.5), 2200, 1.5)
+          light("Fill", (-2,-1,1), 1200, 1.8)
+          light("Rim", (0.5,2,1.8), 1600, 1.2)
+
+          cam_data = bpy.data.cameras.new("Review Camera")
+          cam = bpy.data.objects.new("Review Camera", cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 1.45
+          views = {
+              "front": Vector((0,-1,0.18)),
+              "back": Vector((0,1,0.18)),
+              "side": Vector((1,0,0.18)),
+              "top": Vector((0,0,1))
+          }
+          for name, direction in views.items():
+              cam.location = center + direction.normalized() * span * 3.8
+              cam.rotation_euler = (center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath = str((out / (name + ".png")).resolve())
+              bpy.ops.render.render(write_still=True)
+
+          mats = []
+          for m in bpy.data.materials:
+              images = []
+              if m.use_nodes and m.node_tree:
+                  images = [n.image.name for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image]
+              mats.append({"name":m.name, "diffuse_color":list(m.diffuse_color), "image_textures":images})
+          report = {
+              "source":str(source), "blender":bpy.app.version_string,
+              "object_count":len([o for o in scene.objects if o.type not in {"CAMERA","LIGHT"}]),
+              "mesh_count":len(meshes),
+              "meshes":[{"name":o.name,"vertices":len(o.data.vertices),"faces":len(o.data.polygons),
+                         "dimensions":[round(v,4) for v in o.dimensions],
+                         "materials":[s.material.name if s.material else None for s in o.material_slots]} for o in meshes],
+              "bounds_dimensions":[round(v,4) for v in dims],
+              "materials":mats,
+              "images":[{"name":i.name,"filepath":i.filepath,"packed":bool(i.packed_file)} for i in bpy.data.images],
+              "armatures":[{"name":o.name,"bones":len(o.data.bones)} for o in scene.objects if o.type=="ARMATURE"],
+              "read_only":True,
+              "views":["front.png","back.png","side.png","top.png"]
+          }
+          (out/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          lines=["# villa04.FBX review","",f"- Blender: {report['blender']}",f"- Objects: {report['object_count']}",f"- Meshes: {report['mesh_count']}",f"- Dimensions (Blender units): {report['bounds_dimensions']}","", "## Meshes"]
+          for m in report["meshes"]:
+              lines.append(f"- {m['name']}: {m['vertices']} vertices, {m['faces']} faces; materials: {m['materials']}")
+          lines += ["","## Materials"]
+          for m in mats: lines.append(f"- {m['name']}: texture images {m['image_textures']}")
+          lines += ["","Read-only review: source asset and game scenes were not changed.",""]
+          (out/"report.md").write_text("\n".join(lines),encoding="utf-8")
+          print(json.dumps(report,indent=2))
+          PY
+          "$BLENDER_DIR/blender" --background --factory-startup --python "$RUNNER_TEMP/review_villa.py"
+
+      - name: Upload villa review images and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: villa04-fbx-review
+          path: villa04-review/
+          if-no-files-found: error
+          retention-days: 14
