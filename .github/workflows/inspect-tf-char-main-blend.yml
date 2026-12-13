@@ -50,6 +50,8 @@ jobs:
               "mesh_count": len(meshes),
               "armature_count": len(armatures),
               "meshes": [],
+              "materials": [],
+              "images": [],
               "armatures": [],
               "actions": [],
               "nla_tracks": [],
@@ -89,6 +91,33 @@ jobs:
                   "dimensions_world": vec(obj.dimensions),
                   "location": vec(obj.location),
                   "scale": vec(obj.scale)
+              })
+
+          for mat in bpy.data.materials:
+              material = {
+                  "name": mat.name,
+                  "diffuse_color": vec(mat.diffuse_color),
+                  "use_nodes": bool(mat.use_nodes),
+                  "nodes": [],
+                  "image_nodes": []
+              }
+              if mat.use_nodes and mat.node_tree:
+                  for node in mat.node_tree.nodes:
+                      entry = {"type": node.bl_idname, "name": node.name}
+                      if node.bl_idname == "ShaderNodeTexImage":
+                          entry["image"] = node.image.name if node.image else None
+                          entry["image_filepath"] = node.image.filepath if node.image else None
+                          material["image_nodes"].append(entry)
+                      material["nodes"].append(entry)
+              report["materials"].append(material)
+
+          for image_data in bpy.data.images:
+              report["images"].append({
+                  "name": image_data.name,
+                  "source": image_data.source,
+                  "size": list(image_data.size),
+                  "packed": bool(image_data.packed_file),
+                  "filepath": image_data.filepath
               })
 
           for arm in armatures:
