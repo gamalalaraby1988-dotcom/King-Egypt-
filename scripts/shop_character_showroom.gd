@@ -151,7 +151,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.index == _touch_index:
 			_touch_index = -1
 	elif event is InputEventScreenDrag and event.index == _touch_index:
-		var delta_x := event.position.x - _last_pointer.x
+		var delta_x: float = float(event.position.x - _last_pointer.x)
 		character_root.rotate_y(delta_x * 0.008)
 		_last_pointer = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -161,6 +161,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_touch_index = -1
 	elif event is InputEventMouseMotion and _touch_index == 0:
-		var delta_x := event.position.x - _last_pointer.x
+		var delta_x: float = float(event.position.x - _last_pointer.x)
 		character_root.rotate_y(delta_x * 0.008)
 		_last_pointer = event.position
