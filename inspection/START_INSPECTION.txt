@@ -1,1 +1,1 @@
-Trigger historical TF texture archive inspection.
+Run extraction and inventory of both TF character texture archives. Preserve source archives and all original character files unchanged. Do not modify game scenes or merge into runtime.
