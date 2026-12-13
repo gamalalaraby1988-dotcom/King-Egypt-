@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender libegl1 libgl1 libxkbcommon0 libwayland-client0
+          sudo apt-get install -y --no-install-recommends blender python3-numpy libegl1 libgl1 libxkbcommon0 libwayland-client0
           BLENDER_BIN="$(command -v blender)"
           "$BLENDER_BIN" --version
           printf '%s\n' "$BLENDER_BIN" > "$RUNNER_TEMP/blender_bin.txt"
