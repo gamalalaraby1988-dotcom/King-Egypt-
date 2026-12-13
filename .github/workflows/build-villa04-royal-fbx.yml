@@ -15,7 +15,7 @@ permissions:
 jobs:
   build-royal-fbx:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout development branch
         uses: actions/checkout@v4
@@ -23,20 +23,59 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
-      - name: Install Blender and system NumPy
+      - name: Install pinned Blender 4.5 LTS
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender git python3-numpy libegl1 libgl1 libxkbcommon0 libwayland-client0
-          blender --version
-          dpkg-query -W python3-numpy
+          set -euo pipefail
+          VERSION="4.5.17"
+          ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
+          BASE_URL="https://download.blender.org/release/Blender4.5"
+          curl -fL "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
+          curl -fL "${BASE_URL}/${ARCHIVE%.tar.xz}.sha256" -o "${ARCHIVE%.tar.xz}.sha256"
+          sha256sum --check "${ARCHIVE%.tar.xz}.sha256"
+          tar -xf "${ARCHIVE}"
+          echo "BLENDER_BIN=$PWD/blender-${VERSION}-linux-x64/blender" >> "$GITHUB_ENV"
+          "$PWD/blender-${VERSION}-linux-x64/blender" --version
+
+      - name: Test FBX import and export before recoloring
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/fbx_io_smoke.py" <<'PY'
+          import bpy
+          from pathlib import Path
+
+          source = Path("assets/villa04.FBX").resolve()
+          probe = Path("/tmp/villa04_fbx_io_probe.FBX")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(source))
+          source_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not source_meshes:
+              raise RuntimeError("FBX smoke test: source import produced no meshes")
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in source_meshes:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = source_meshes[0]
+          bpy.ops.export_scene.fbx(filepath=str(probe), use_selection=True, path_mode="COPY", embed_textures=True)
+          if not probe.exists() or probe.stat().st_size < 1024:
+              raise RuntimeError("FBX smoke test: export did not create a valid-sized file")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(probe))
+          roundtrip_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if len(roundtrip_meshes) != len(source_meshes):
+              raise RuntimeError("FBX smoke test: mesh count changed during import/export round-trip")
+          print("FBX_IO_SMOKE_TEST=PASS")
+          print("SOURCE_MESH_COUNT=" + str(len(source_meshes)))
+          print("ROUNDTRIP_MESH_COUNT=" + str(len(roundtrip_meshes)))
+          print("PROBE_SIZE_BYTES=" + str(probe.stat().st_size))
+          PY
+          "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/fbx_io_smoke.py"
 
       - name: Create derived FBX without changing source
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p villa04-royal-fbx
-          export PYTHONPATH="/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
-          blender --background --factory-startup --python-expr 'import sys; print("BLENDER_PY=" + str(sys.version_info)); import numpy; print("NUMPY_OK=" + numpy.__version__)'
           cat > "$RUNNER_TEMP/build_royal_fbx.py" <<'PY'
           import bpy, json, hashlib
           from pathlib import Path
@@ -44,10 +83,7 @@ jobs:
           source = Path("assets/villa04.FBX").resolve()
           output = Path("villa04-royal-fbx/villa04_royal_white_gold.FBX").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          if hasattr(bpy.ops.import_scene, "fbx"):
-              bpy.ops.import_scene.fbx(filepath=str(source))
-          else:
-              raise RuntimeError("Official FBX importer did not register")
+          bpy.ops.import_scene.fbx(filepath=str(source))
 
           meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not meshes:
@@ -113,9 +149,6 @@ jobs:
           for obj in meshes:
               obj.select_set(True)
           bpy.context.view_layer.objects.active = meshes[0]
-          if not hasattr(bpy.ops.export_scene, "fbx"):
-              raise RuntimeError("Official FBX exporter did not register")
-          print("Using official Blender FBX exporter")
           bpy.ops.export_scene.fbx(filepath=str(output), use_selection=True, path_mode="COPY", embed_textures=True)
 
           if not output.exists() or output.stat().st_size < 1024:
@@ -137,7 +170,7 @@ jobs:
           Path("villa04-royal-fbx/report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
           print(json.dumps(report, indent=2))
           PY
-          blender --background --factory-startup --python "$RUNNER_TEMP/build_royal_fbx.py"
+          "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/build_royal_fbx.py"
 
       - name: Upload derived FBX for review
         uses: actions/upload-artifact@v4
