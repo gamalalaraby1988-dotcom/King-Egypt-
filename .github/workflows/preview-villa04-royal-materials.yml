@@ -190,7 +190,17 @@ jobs:
                   corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
                   omin = [round(min(p[i] for p in corners), 5) for i in range(3)]
                   omax = [round(max(p[i] for p in corners), 5) for i in range(3)]
-                  blue_candidates.append({"object": obj.name, "materials": mats, "world_bounds_min": omin, "world_bounds_max": omax})
+                  dims_obj = [round(float(v), 6) for v in obj.dimensions]
+                  blue_candidates.append({
+                      "object": obj.name,
+                      "materials": mats,
+                      "world_bounds_min": omin,
+                      "world_bounds_max": omax,
+                      "dimensions": dims_obj,
+                      "vertex_count": len(obj.data.vertices),
+                      "polygon_count": len(obj.data.polygons),
+                      "likely_thin_base_or_trim": (min(dims_obj) < max(dims_obj) * 0.08 and max(dims_obj) > span * 0.15)
+                  })
 
           report = {
               "source": "assets/villa04.FBX",
@@ -198,7 +208,7 @@ jobs:
               "mesh_count": len(meshes),
               "bounds_dimensions": [round(v, 6) for v in dims],
               "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass",
-              "blue_material_object_candidates": blue_candidates,
+              "blue_material_object_candidates": blue_candidates,\n              "blue_candidate_review": "Dimensions, mesh complexity and world bounds are included to distinguish thin architectural trim/base pieces from window glass. No source geometry or game scenes are changed.",
               "source_file_modified": False,
               "game_scenes_modified": False,
               "views": ["front.png", "back.png", "side.png", "top.png"]
