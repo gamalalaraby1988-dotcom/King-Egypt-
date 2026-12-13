@@ -27,9 +27,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends blender git libegl1 libgl1 libxkbcommon0 libwayland-client0
-          mkdir -p "$HOME/.config/blender/5.0/scripts/addons"
-          git clone --depth 1 https://github.com/blender/blender-addons.git "$RUNNER_TEMP/blender-addons"
-          cp -R "$RUNNER_TEMP/blender-addons/io_scene_fbx" "$HOME/.config/blender/5.0/scripts/addons/"
           blender --version
 
       - name: Create derived FBX without changing source
@@ -38,12 +35,8 @@ jobs:
           set -euo pipefail
           mkdir -p villa04-royal-fbx
           cat > "$RUNNER_TEMP/build_royal_fbx.py" <<'PY'
-          import bpy, json, hashlib, sys
+          import bpy, json, hashlib
           from pathlib import Path
-          addon_path = Path.home() / ".config/blender/5.0/scripts/addons"
-          sys.path.insert(0, str(addon_path))
-          import io_scene_fbx
-          io_scene_fbx.register()
 
           source = Path("assets/villa04.FBX").resolve()
           output = Path("villa04-royal-fbx/villa04_royal_white_gold.FBX").resolve()
