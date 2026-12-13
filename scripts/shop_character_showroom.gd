@@ -74,13 +74,20 @@ func _build_stage() -> void:
 	add_child(ring)
 
 func _load_character() -> void:
-	var packed := load(CHARACTER_PATH) as PackedScene
-	if packed == null:
-		push_error("SHOP_SHOWROOM: unable to load existing character asset: " + CHARACTER_PATH)
+	# Import GLB directly so the preview also works in clean headless CI runs.
+	var gltf := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var import_error: Error = gltf.append_from_file(CHARACTER_PATH, gltf_state)
+	if import_error != OK:
+		push_error("SHOP_SHOWROOM: unable to parse character GLB: " + str(import_error))
 		return
-	character_root = packed.instantiate() as Node3D
+	var generated_scene := gltf.generate_scene(gltf_state)
+	if generated_scene == null:
+		push_error("SHOP_SHOWROOM: GLB scene generation failed.")
+		return
+	character_root = generated_scene as Node3D
 	if character_root == null:
-		push_error("SHOP_SHOWROOM: character asset root is not Node3D.")
+		push_error("SHOP_SHOWROOM: character GLB root is not Node3D.")
 		return
 	character_root.name = "ShopCharacterPreview"
 	add_child(character_root)
