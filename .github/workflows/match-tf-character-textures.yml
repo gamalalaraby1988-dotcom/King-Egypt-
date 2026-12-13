@@ -21,6 +21,13 @@ jobs:
           ref: inspect/tf-char-textures-archives
           fetch-depth: 1
 
+      - name: Checkout original FBX source from development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: devsrc
+          fetch-depth: 1
+
       - name: Install tools and Blender
         shell: bash
         run: |
@@ -43,7 +50,7 @@ jobs:
           7z t "assets/TF_char_Textures 2.7z"
           7z x -y "assets/TF_char_Textures.7z" -owork/archive1 >/dev/null
           7z x -y "assets/TF_char_Textures 2.7z" -owork/archive2 >/dev/null
-          unzip -p assets/Blender.zip Blender/blender.Fbx > work/fbx/original.fbx
+          unzip -p devsrc/assets/Blender.zip Blender/blender.Fbx > work/fbx/original.fbx
           test -s work/fbx/original.fbx
           find work/archive1 work/archive2 -type f | sort > artifacts/archive_texture_files.txt
 
