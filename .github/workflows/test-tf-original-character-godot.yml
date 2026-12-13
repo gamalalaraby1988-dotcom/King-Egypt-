@@ -32,7 +32,9 @@ jobs:
           test -s "assets/TF_char_main.blend"
           test -s "assets/TF_char_main_original_textured-rigged.glb"
           mkdir -p tf-original-character-test/textures
-          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \\) -exec cp -v {} tf-original-character-test/textures/ \;
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f -name "*.png" -exec cp -v {} tf-original-character-test/textures/ \;
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f -name "*.jpg" -exec cp -v {} tf-original-character-test/textures/ \;
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f -name "*.jpeg" -exec cp -v {} tf-original-character-test/textures/ \;
           test -s tf-original-character-test/textures/body_low-color_.png
           test -s tf-original-character-test/textures/bag_low-color.png
           test -s tf-original-character-test/textures/lowerbody_color.png
