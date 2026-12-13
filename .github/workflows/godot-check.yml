@@ -1062,6 +1062,7 @@ jobs:
           test -s tf-original-character-test/textures/body_low-color_.png
           test -s tf-original-character-test/textures/bag_low-color.png
           test -s tf-original-character-test/textures/lowerbody_color.png
+          find /tmp/tf-historical-textures -type f -iname "eye_color.jpg" -exec cp -v {} tf-original-character-test/textures/eye_color.jpg +
           test -s tf-original-character-test/textures/shirt_fn_color.png
           ls -lh tf-original-character-test/textures
 
