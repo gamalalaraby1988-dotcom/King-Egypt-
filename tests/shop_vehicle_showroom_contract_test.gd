@@ -38,7 +38,7 @@ func _run_contract() -> void:
 			_fail("vehicle preview root is missing: " + vehicle_id)
 			return
 		var mesh_count := ShopAssetDiscovery.count_renderable_meshes(vehicle_root)
-		print("VEHICLE_DIAGNOSTIC id=", vehicle_id, " meshes=", mesh_count, " children=", vehicle_root.get_child_count())
+		print("VEHICLE_DIAGNOSTIC id=", vehicle_id, " meshes=", mesh_count)
 		if mesh_count < 1:
 			_fail("vehicle preview has no renderable mesh instances: " + vehicle_id)
 			return
