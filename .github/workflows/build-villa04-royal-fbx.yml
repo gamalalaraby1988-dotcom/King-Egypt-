@@ -31,8 +31,9 @@ jobs:
           ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
           BASE_URL="https://download.blender.org/release/Blender4.5"
           curl -fL "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
-          curl -fL "${BASE_URL}/${ARCHIVE%.tar.xz}.sha256" -o "${ARCHIVE%.tar.xz}.sha256"
-          sha256sum --check "${ARCHIVE%.tar.xz}.sha256"
+          CHECKSUM_FILE="${ARCHIVE}.sha256"
+          curl -fL "${BASE_URL}/${CHECKSUM_FILE}" -o "${CHECKSUM_FILE}"
+          sha256sum --check "${CHECKSUM_FILE}"
           tar -xf "${ARCHIVE}"
           echo "BLENDER_BIN=$PWD/blender-${VERSION}-linux-x64/blender" >> "$GITHUB_ENV"
           "$PWD/blender-${VERSION}-linux-x64/blender" --version
