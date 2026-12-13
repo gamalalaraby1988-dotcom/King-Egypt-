@@ -27,6 +27,7 @@ jobs:
           ref: feature/expanded-city-master-plan
           path: devsrc
           fetch-depth: 1
+          lfs: true
 
       - name: Install tools and Blender
         shell: bash
