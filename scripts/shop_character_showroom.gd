@@ -1,0 +1,166 @@
+extends Node3D
+## Independent, reusable 3D character preview for the clothing shop.
+## It loads the existing textured/rigged character asset without changing the player scene.
+
+const CHARACTER_PATH := "res://assets/TF_char_main_original_textured-rigged.glb"
+const DISPLAY_HEIGHT := 1.7
+
+var character_root: Node3D
+var camera: Camera3D
+var _touch_index := -1
+var _last_pointer := Vector2.ZERO
+
+func _ready() -> void:
+	_build_stage()
+	_load_character()
+	_build_camera()
+	_build_ui()
+
+func _build_stage() -> void:
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color("#090a0d")
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#d8c69a")
+	environment.ambient_light_energy = 0.65
+	world.environment = environment
+	add_child(world)
+
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
+	key_light.light_color = Color("#ffe2ae")
+	key_light.light_energy = 1.25
+	key_light.shadow_enabled = true
+	add_child(key_light)
+
+	var fill_light := OmniLight3D.new()
+	fill_light.position = Vector3(-2.2, 2.0, 1.8)
+	fill_light.light_color = Color("#8da7d5")
+	fill_light.light_energy = 0.65
+	fill_light.omni_range = 7.0
+	add_child(fill_light)
+
+	var platform := MeshInstance3D.new()
+	platform.name = "RoyalDisplayPlatform"
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 0.92
+	cylinder.bottom_radius = 0.92
+	cylinder.height = 0.12
+	platform.mesh = cylinder
+	platform.position.y = 0.04
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("#17130c")
+	gold.metallic = 0.82
+	gold.roughness = 0.24
+	gold.clearcoat_enabled = true
+	platform.material_override = gold
+	add_child(platform)
+
+	var ring := MeshInstance3D.new()
+	ring.name = "GoldPlatformRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.88
+	torus.outer_radius = 0.94
+	torus.rings = 48
+	torus.ring_segments = 12
+	ring.mesh = torus
+	ring.position.y = 0.105
+	var ring_material := StandardMaterial3D.new()
+	ring_material.albedo_color = Color("#d5aa55")
+	ring_material.metallic = 0.9
+	ring_material.roughness = 0.2
+	ring.material_override = ring_material
+	add_child(ring)
+
+func _load_character() -> void:
+	var packed := load(CHARACTER_PATH) as PackedScene
+	if packed == null:
+		push_error("SHOP_SHOWROOM: unable to load existing character asset: " + CHARACTER_PATH)
+		return
+	character_root = packed.instantiate() as Node3D
+	if character_root == null:
+		push_error("SHOP_SHOWROOM: character asset root is not Node3D.")
+		return
+	character_root.name = "ShopCharacterPreview"
+	add_child(character_root)
+	await get_tree().process_frame
+	_fit_character_to_platform()
+
+func _fit_character_to_platform() -> void:
+	if not is_instance_valid(character_root):
+		return
+	var has_bounds := false
+	var bounds := AABB()
+	var pending: Array[Node] = [character_root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh != null:
+				var mesh_bounds: AABB = mesh_instance.get_aabb() * mesh_instance.global_transform
+				if not has_bounds:
+					bounds = mesh_bounds
+					has_bounds = true
+				else:
+					bounds = bounds.merge(mesh_bounds)
+		for child in node.get_children():
+			pending.append(child)
+	if not has_bounds or bounds.size.y <= 0.01:
+		push_warning("SHOP_SHOWROOM: character mesh bounds were not available.")
+		return
+	var uniform_scale := DISPLAY_HEIGHT / bounds.size.y
+	character_root.scale = Vector3.ONE * uniform_scale
+	character_root.position = Vector3(0.0, -bounds.position.y * uniform_scale, 0.0)
+
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.name = "ShowroomCamera"
+	camera.position = Vector3(0.0, 1.15, 3.65)
+	camera.current = true
+	camera.fov = 38.0
+	add_child(camera)
+	camera.look_at(Vector3(0.0, 0.92, 0.0), Vector3.UP)
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "ShowroomUI"
+	add_child(layer)
+	var heading := Label.new()
+	heading.name = "ShowroomHeading"
+	heading.text = "متجر الملابس  |  CLOTHING"
+	heading.position = Vector2(22.0, 18.0)
+	heading.add_theme_font_size_override("font_size", 23)
+	heading.add_theme_color_override("font_color", Color("#e4bd70"))
+	layer.add_child(heading)
+	var hint := Label.new()
+	hint.name = "RotationHint"
+	hint.text = "اسحب بإصبعك لتدوير الشخصية"
+	hint.position = Vector2(22.0, 54.0)
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_color_override("font_color", Color("#eee6d5"))
+	layer.add_child(hint)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if character_root == null:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touch_index = event.index
+			_last_pointer = event.position
+		elif event.index == _touch_index:
+			_touch_index = -1
+	elif event is InputEventScreenDrag and event.index == _touch_index:
+		var delta_x := event.position.x - _last_pointer.x
+		character_root.rotate_y(delta_x * 0.008)
+		_last_pointer = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_touch_index = 0
+			_last_pointer = event.position
+		else:
+			_touch_index = -1
+	elif event is InputEventMouseMotion and _touch_index == 0:
+		var delta_x := event.position.x - _last_pointer.x
+		character_root.rotate_y(delta_x * 0.008)
+		_last_pointer = event.position
