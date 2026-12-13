@@ -1,20 +1,24 @@
 extends Node3D
-## Independent, reusable 3D character preview for the clothing shop.
-## It loads the existing textured/rigged character asset without changing the player scene.
+## Reusable preview of approved, rigged character GLBs. Preview-only; no ownership changes.
 
-const CHARACTER_PATH := "res://assets/TF_char_main_original_textured-rigged.glb"
+const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
 const DISPLAY_HEIGHT := 1.7
 
 var character_root: Node3D
 var camera: Camera3D
 var _touch_index := -1
 var _last_pointer := Vector2.ZERO
+var _character_paths: Array[String] = []
 
 func _ready() -> void:
+	_character_paths = ShopAssetDiscovery.discover_character_assets()
 	_build_stage()
-	_load_character()
 	_build_camera()
 	_build_ui()
+	if _character_paths.is_empty():
+		push_warning("SHOP_SHOWROOM: no character assets were discovered.")
+		return
+	await select_character_for_preview(_character_paths[0])
 
 func _build_stage() -> void:
 	var world := WorldEnvironment.new()
@@ -26,21 +30,18 @@ func _build_stage() -> void:
 	environment.ambient_light_energy = 0.65
 	world.environment = environment
 	add_child(world)
-
 	var key_light := DirectionalLight3D.new()
 	key_light.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
 	key_light.light_color = Color("#ffe2ae")
 	key_light.light_energy = 1.25
 	key_light.shadow_enabled = true
 	add_child(key_light)
-
 	var fill_light := OmniLight3D.new()
 	fill_light.position = Vector3(-2.2, 2.0, 1.8)
 	fill_light.light_color = Color("#8da7d5")
 	fill_light.light_energy = 0.65
 	fill_light.omni_range = 7.0
 	add_child(fill_light)
-
 	var platform := MeshInstance3D.new()
 	platform.name = "RoyalDisplayPlatform"
 	var cylinder := CylinderMesh.new()
@@ -56,7 +57,6 @@ func _build_stage() -> void:
 	gold.clearcoat_enabled = true
 	platform.material_override = gold
 	add_child(platform)
-
 	var ring := MeshInstance3D.new()
 	ring.name = "GoldPlatformRing"
 	var torus := TorusMesh.new()
@@ -72,53 +72,6 @@ func _build_stage() -> void:
 	ring_material.roughness = 0.2
 	ring.material_override = ring_material
 	add_child(ring)
-
-func _load_character() -> void:
-	# Import GLB directly so the preview also works in clean headless CI runs.
-	var gltf := GLTFDocument.new()
-	var gltf_state := GLTFState.new()
-	var import_error: Error = gltf.append_from_file(CHARACTER_PATH, gltf_state)
-	if import_error != OK:
-		push_error("SHOP_SHOWROOM: unable to parse character GLB: " + str(import_error))
-		return
-	var generated_scene := gltf.generate_scene(gltf_state)
-	if generated_scene == null:
-		push_error("SHOP_SHOWROOM: GLB scene generation failed.")
-		return
-	character_root = generated_scene as Node3D
-	if character_root == null:
-		push_error("SHOP_SHOWROOM: character GLB root is not Node3D.")
-		return
-	character_root.name = "ShopCharacterPreview"
-	add_child(character_root)
-	await get_tree().process_frame
-	_fit_character_to_platform()
-
-func _fit_character_to_platform() -> void:
-	if not is_instance_valid(character_root):
-		return
-	var has_bounds := false
-	var bounds := AABB()
-	var pending: Array[Node] = [character_root]
-	while not pending.is_empty():
-		var node: Node = pending.pop_back()
-		if node is MeshInstance3D:
-			var mesh_instance := node as MeshInstance3D
-			if mesh_instance.mesh != null:
-				var mesh_bounds: AABB = mesh_instance.get_aabb() * mesh_instance.global_transform
-				if not has_bounds:
-					bounds = mesh_bounds
-					has_bounds = true
-				else:
-					bounds = bounds.merge(mesh_bounds)
-		for child in node.get_children():
-			pending.append(child)
-	if not has_bounds or bounds.size.y <= 0.01:
-		push_warning("SHOP_SHOWROOM: character mesh bounds were not available.")
-		return
-	var uniform_scale := DISPLAY_HEIGHT / bounds.size.y
-	character_root.scale = Vector3.ONE * uniform_scale
-	character_root.position = Vector3(0.0, -bounds.position.y * uniform_scale, 0.0)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -147,6 +100,74 @@ func _build_ui() -> void:
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color("#eee6d5"))
 	layer.add_child(hint)
+	var selector := HBoxContainer.new()
+	selector.name = "CharacterSelector"
+	selector.position = Vector2(22.0, 92.0)
+	selector.add_theme_constant_override("separation", 6)
+	layer.add_child(selector)
+	for character_path in _character_paths:
+		var button := Button.new()
+		button.text = character_path.get_file().get_basename()
+		button.custom_minimum_size = Vector2(150.0, 40.0)
+		button.add_theme_color_override("font_color", Color("#f1d28d"))
+		button.pressed.connect(func() -> void: select_character_for_preview(character_path))
+		selector.add_child(button)
+
+func select_character_for_preview(character_path: String) -> bool:
+	if not _character_paths.has(character_path) or not FileAccess.file_exists(character_path):
+		return false
+	if is_instance_valid(character_root):
+		character_root.queue_free()
+		character_root = null
+	var gltf := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var import_error: Error = gltf.append_from_file(character_path, gltf_state)
+	if import_error != OK:
+		push_error("SHOP_SHOWROOM: unable to parse character GLB: " + character_path + " error=" + str(import_error))
+		return false
+	var generated_scene := gltf.generate_scene(gltf_state)
+	if generated_scene == null:
+		push_error("SHOP_SHOWROOM: GLB scene generation failed: " + character_path)
+		return false
+	character_root = generated_scene as Node3D
+	if character_root == null:
+		return false
+	if ShopAssetDiscovery.count_renderable_meshes(character_root) < 1 or not ShopAssetDiscovery.has_skeleton(character_root):
+		character_root.free()
+		character_root = null
+		push_warning("SHOP_SHOWROOM: rejected character candidate; a mesh and Skeleton3D are required: " + character_path)
+		return false
+	character_root.name = "ShopCharacterPreview"
+	add_child(character_root)
+	await get_tree().process_frame
+	_fit_character_to_platform()
+	return true
+
+func _fit_character_to_platform() -> void:
+	if not is_instance_valid(character_root):
+		return
+	var has_bounds := false
+	var bounds := AABB()
+	var pending: Array[Node] = [character_root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh != null:
+				var mesh_bounds: AABB = mesh_instance.get_aabb() * mesh_instance.global_transform
+				if not has_bounds:
+					bounds = mesh_bounds
+					has_bounds = true
+				else:
+					bounds = bounds.merge(mesh_bounds)
+		for child in node.get_children():
+			pending.append(child)
+	if not has_bounds or bounds.size.y <= 0.01:
+		push_warning("SHOP_SHOWROOM: character mesh bounds were not available.")
+		return
+	var uniform_scale := DISPLAY_HEIGHT / bounds.size.y
+	character_root.scale = Vector3.ONE * uniform_scale
+	character_root.position = Vector3(0.0, -bounds.position.y * uniform_scale, 0.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if character_root == null:
