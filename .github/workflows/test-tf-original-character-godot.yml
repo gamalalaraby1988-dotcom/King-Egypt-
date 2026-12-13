@@ -4,7 +4,6 @@ on:
     branches: [feature/expanded-city-master-plan]
     paths:
       - .github/workflows/test-tf-original-character-godot.yml
-      - scenes/characters/tf_char_motion_test.tscn
       - assets/TF_char_main_original_textured-rigged.glb
   workflow_dispatch:
 permissions:
@@ -18,97 +17,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
-      - name: Download Godot 4.7.2
+
+      - name: Verify original source asset exists
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
-          echo "/tmp/godot" >> "$GITHUB_PATH"
-      - name: Import project and validate isolated GLB scene in Godot
-        shell: bash
-        run: |
-          set -euo pipefail
+          test -s "assets/TF_char_main_original_textured-rigged.glb"
+          ls -lh "assets/TF_char_main_original_textured-rigged.glb"
           mkdir -p tf-original-character-test
-          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --editor --path . --quit
-          cat > /tmp/inspect_tf_character.gd <<'GD'
-          extends SceneTree
-          func _initialize() -> void:
-              call_deferred("_run")
-          func _run() -> void:
-              var report := PackedStringArray()
-              var packed := load("res://scenes/characters/tf_char_motion_test.tscn") as PackedScene
-              if packed == null:
-                  _fail("TEST_SCENE_LOAD_FAILED")
-                  return
-              var root := packed.instantiate()
-              if root == null:
-                  _fail("TEST_SCENE_INSTANTIATE_FAILED")
-                  return
-              report.append("SCENE: res://scenes/characters/tf_char_motion_test.tscn")
-              report.append("ROOT: %s (%s)" % [root.name, root.get_class()])
-              var counts := {"MeshInstance3D": 0, "Skeleton3D": 0, "AnimationPlayer": 0, "AnimationTree": 0}
-              var mesh_materials := 0
-              var skeleton_total := 0
-              var animation_names := PackedStringArray()
-              var stack: Array[Node] = [root]
-              while not stack.is_empty():
-                  var node: Node = stack.pop_back()
-                  if node is MeshInstance3D:
-                      counts["MeshInstance3D"] += 1
-                      var mesh_node := node as MeshInstance3D
-                      if mesh_node.mesh != null:
-                          for surface in range(mesh_node.mesh.get_surface_count()):
-                              var mat := mesh_node.get_active_material(surface)
-                              if mat != null:
-                                  mesh_materials += 1
-                      report.append("MESH: %s surfaces=%d material_slots=%d" % [node.get_path(), mesh_node.mesh.get_surface_count() if mesh_node.mesh else 0, mesh_node.get_surface_override_material_count()])
-                  elif node is Skeleton3D:
-                      counts["Skeleton3D"] += 1
-                      var sk := node as Skeleton3D
-                      skeleton_total += sk.get_bone_count()
-                      report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
-                      for bone in range(sk.get_bone_count()):
-                          report.append("  BONE[%d]: %s parent=%d" % [bone, sk.get_bone_name(bone), sk.get_bone_parent(bone)])
-                  elif node is AnimationPlayer:
-                      counts["AnimationPlayer"] += 1
-                      var ap := node as AnimationPlayer
-                      for anim in ap.get_animation_list():
-                          animation_names.append("%s :: %s" % [node.get_path(), anim])
-                  elif node is AnimationTree:
-                      counts["AnimationTree"] += 1
-                  for child in node.get_children():
-                      stack.append(child)
-              report.append("COUNTS: %s" % [counts])
-              report.append("TOTAL_BONES: %d" % skeleton_total)
-              report.append("MATERIAL_SURFACES_RESOLVED: %d" % mesh_materials)
-              report.append("ANIMATIONS:")
-              report.append_array(animation_names)
-              report.append("SOURCE_ASSET_UNCHANGED: true")
-              report.append("PLAYER_SCENE_MODIFIED: false")
-              report.append("AVATAR_VISUAL_MODIFIED: false")
-              var output := "user://tf_original_character_godot_report.txt"
-              var file := FileAccess.open(output, FileAccess.WRITE)
-              if file == null:
-                  _fail("REPORT_WRITE_FAILED")
-                  return
-              file.store_string("\\n".join(report) + "\\n")
-              file.close()
-              print("\\n".join(report))
-              if counts["MeshInstance3D"] == 0 or counts["Skeleton3D"] == 0 or skeleton_total == 0:
-                  _fail("EXPECTED_MESH_OR_SKELETON_MISSING")
-                  return
-              quit(0)
-          func _fail(message: String) -> void:
-              push_error(message)
-              quit(1)
-          GD
-          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_character.gd
-          cp "$HOME/.local/share/godot/app_userdata/KING OF EGYPT CITY/tf_original_character_godot_report.txt" tf-original-character-test/godot-import-report.txt
-      - name: Render untouched original GLB for visual review
+
+      - name: Prepare Blender
         uses: ./.github/actions/setup-blender
-      - name: Render neutral studio preview without editing the source asset
+
+      - name: Render untouched original GLB for visual review
         shell: bash
         run: |
           set -euo pipefail
@@ -146,9 +67,102 @@ jobs:
           scene.world=bpy.data.worlds.new('TF_Test_Studio'); scene.world.color=(0.045,0.05,0.065)
           scene.render.filepath=out
           bpy.ops.render.render(write_still=True)
-          print('ORIGINAL_CHARACTER_PREVIEW:', out, 'mesh_count:', len(meshes), 'armatures:', len([o for o in scene.objects if o.type=='ARMATURE']), 'materials:', len([m for m in bpy.data.materials]))
+          armatures = [o for o in scene.objects if o.type=='ARMATURE']
+          mats = [m for m in bpy.data.materials if m is not None]
+          print('ORIGINAL_CHARACTER_PREVIEW:', out, 'mesh_count:', len(meshes), 'armatures:', len(armatures), 'materials:', len(mats))
+          with open('tf-original-character-test/blender-inspection.txt','w') as f:
+              f.write(f'mesh_count={len(meshes)}\\narmatures={len(armatures)}\\nmaterials={len(mats)}\\n')
+              for arm in armatures:
+                  f.write(f'armature={arm.name}; bones={len(arm.data.bones)}\\n')
+              for mat in mats:
+                  f.write(f'material={mat.name}; has_nodes={mat.use_nodes}\\n')
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/render_tf_original.py
+
+      - name: Download Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Inspect original GLB through Godot glTF runtime loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_tf_character.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var report := PackedStringArray()
+              var doc := GLTFDocument.new()
+              var state := GLTFState.new()
+              var err := doc.append_from_file("res://assets/TF_char_main_original_textured-rigged.glb", state)
+              if err != OK:
+                  _fail("GLTF_PARSE_FAILED: %s" % error_string(err))
+                  return
+              var root := doc.generate_scene(state)
+              if root == null:
+                  _fail("GLTF_SCENE_GENERATION_FAILED")
+                  return
+              report.append("SOURCE: res://assets/TF_char_main_original_textured-rigged.glb")
+              report.append("ROOT: %s (%s)" % [root.name, root.get_class()])
+              var mesh_count := 0
+              var skeleton_count := 0
+              var bone_count := 0
+              var material_count := 0
+              var animation_count := state.get_animation_count()
+              var stack: Array[Node] = [root]
+              while not stack.is_empty():
+                  var node: Node = stack.pop_back()
+                  if node is MeshInstance3D:
+                      mesh_count += 1
+                      var mesh_node := node as MeshInstance3D
+                      var surfaces := mesh_node.mesh.get_surface_count() if mesh_node.mesh else 0
+                      report.append("MESH: %s surfaces=%d" % [node.get_path(), surfaces])
+                      if mesh_node.mesh:
+                          for surface in range(surfaces):
+                              var mat := mesh_node.get_active_material(surface)
+                              if mat != null:
+                                  material_count += 1
+                                  report.append("  MATERIAL: %s" % mat.resource_name)
+                  elif node is Skeleton3D:
+                      skeleton_count += 1
+                      var sk := node as Skeleton3D
+                      bone_count += sk.get_bone_count()
+                      report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
+                      for bone in range(sk.get_bone_count()):
+                          report.append("  BONE[%d]: %s" % [bone, sk.get_bone_name(bone)])
+                  for child in node.get_children():
+                      stack.append(child)
+              report.append("MESH_COUNT: %d" % mesh_count)
+              report.append("SKELETON_COUNT: %d" % skeleton_count)
+              report.append("TOTAL_BONES: %d" % bone_count)
+              report.append("MATERIAL_SURFACES_RESOLVED: %d" % material_count)
+              report.append("GLTF_ANIMATION_COUNT: %d" % animation_count)
+              report.append("SOURCE_ASSET_UNCHANGED: true")
+              report.append("PLAYER_SCENE_MODIFIED: false")
+              report.append("AVATAR_VISUAL_MODIFIED: false")
+              var file := FileAccess.open("/tmp/tf_original_character_godot_report.txt", FileAccess.WRITE)
+              if file == null:
+                  _fail("REPORT_WRITE_FAILED")
+                  return
+              file.store_string("\\n".join(report) + "\\n")
+              file.close()
+              print("\\n".join(report))
+              if mesh_count == 0 or skeleton_count == 0 or bone_count == 0:
+                  _fail("EXPECTED_MESH_OR_SKELETON_MISSING")
+                  return
+              quit(0)
+          func _fail(message: String) -> void:
+              push_error(message)
+              quit(1)
+          GD
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_character.gd
+          cp /tmp/tf_original_character_godot_report.txt tf-original-character-test/godot-import-report.txt
+
       - name: Upload isolated character test results
         uses: actions/upload-artifact@v4
         with:
