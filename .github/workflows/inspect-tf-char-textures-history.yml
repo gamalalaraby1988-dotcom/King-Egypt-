@@ -6,6 +6,7 @@ on:
       - inspect/tf-char-textures-archives
     paths:
       - .github/workflows/inspect-tf-char-textures-history.yml
+      - inspection/START_INSPECTION.txt
 
 permissions:
   contents: read
