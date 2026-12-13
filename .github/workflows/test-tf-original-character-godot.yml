@@ -501,16 +501,16 @@ jobs:
                       (node as MeshInstance3D).visible = false
               root.add_child(source_root)
               root.add_child(target_root)
-              # RetargetModifier3D transfers the parent skeleton pose to child skeletons.
-              # Keep the target mesh hierarchy intact while making its skeleton a direct child.
-              target_skeleton.reparent(source_skeleton, true)
-              for node in _all_nodes(target_root):
-                  if node is MeshInstance3D:
-                      (node as MeshInstance3D).skeleton = (node as Node).get_path_to(target_skeleton)
+              # RetargetModifier3D's target Skeleton3D must be its direct child.
+              # Keep the target mesh hierarchy intact and redirect its skeleton paths.
               var modifier := RetargetModifier3D.new()
               modifier.profile = SkeletonProfileHumanoid.new()
               modifier.use_global_pose = false
               source_skeleton.add_child(modifier)
+              target_skeleton.reparent(modifier, true)
+              for node in _all_nodes(target_root):
+                  if node is MeshInstance3D:
+                      (node as MeshInstance3D).skeleton = (node as Node).get_path_to(target_skeleton)
               report.append("SOURCE_BONES_RENAMED: %d" % source_renamed)
               report.append("TARGET_BONES_RENAMED: %d" % target_renamed)
               report.append("TARGET_BONES: %d" % target_skeleton.get_bone_count())
