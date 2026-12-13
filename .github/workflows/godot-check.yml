@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   validate:
@@ -1040,15 +1039,6 @@ jobs:
           ref: character-preview-
           path: texture-source
 
-      - name: Recover eye texture from historical archive inspection artifact
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: gamalalaraby1988-dotcom/King-Egypt-
-          run-id: 49098657646
-          name: tf-char-textures-historical-inspection
-          path: /tmp/tf-historical-textures
-
       - name: Verify sources and collect original textures
         shell: bash
         run: |
@@ -1062,7 +1052,6 @@ jobs:
           test -s tf-original-character-test/textures/body_low-color_.png
           test -s tf-original-character-test/textures/bag_low-color.png
           test -s tf-original-character-test/textures/lowerbody_color.png
-          EYE_TEX="$(find /tmp/tf-historical-textures -type f -iname "eye_color.jpg" | head -n 1)"\n          test -n "$EYE_TEX"\n          cp -v "$EYE_TEX" tf-original-character-test/textures/eye_color.jpg
           test -s tf-original-character-test/textures/shirt_fn_color.png
           ls -lh tf-original-character-test/textures
 
@@ -1184,7 +1173,6 @@ jobs:
           connect_color('Fishnet', 'shirt_fn_color.png')
           connect_normal('Fishnet', 'shirt_normal.png')
           connect_alpha('Fishnet', 'shirt_fn_alpha.png')
-          connect_color('eye', 'eye_color.jpg')
           connect_normal('Skirt', 'shirt_normal.png')
 
           model_objects = [o for o in scene.objects if o.type in {'MESH','ARMATURE'}]
