@@ -208,7 +208,8 @@ jobs:
               "mesh_count": len(meshes),
               "bounds_dimensions": [round(v, 6) for v in dims],
               "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass",
-              "blue_material_object_candidates": blue_candidates,\n              "blue_candidate_review": "Dimensions, mesh complexity and world bounds are included to distinguish thin architectural trim/base pieces from window glass. No source geometry or game scenes are changed.",
+              "blue_material_object_candidates": blue_candidates,
+              "blue_candidate_review": "Dimensions, mesh complexity and world bounds are included to distinguish thin architectural trim/base pieces from window glass. No source geometry or game scenes are changed.",
               "source_file_modified": False,
               "game_scenes_modified": False,
               "views": ["front.png", "back.png", "side.png", "top.png"]
