@@ -6,6 +6,8 @@ on:
       - inspect/tf-char-textures-archives
     paths:
       - .github/workflows/match-tf-character-textures.yml
+      - inspection/RUN_TEXTURE_MATERIAL_MATCH_FIXED.txt
+      - inspection/RUN_TEXTURE_MATERIAL_MATCH_REPORT.txt
 
 permissions:
   contents: read
