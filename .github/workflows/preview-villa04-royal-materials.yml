@@ -48,7 +48,16 @@ jobs:
           source = Path("assets/villa04.FBX").resolve()
           out = Path("villa04-royal-preview")
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(source))
+          # Blender 5.x uses the new C++ FBX importer; the legacy Python
+          # operator is retained only for compatibility and can fail in headless runs.
+          if hasattr(bpy.ops.wm, "fbx_import"):
+              print("FBX importer: Blender native C++ (bpy.ops.wm.fbx_import)", flush=True)
+              bpy.ops.wm.fbx_import(filepath=str(source))
+          elif hasattr(bpy.ops.import_scene, "fbx"):
+              print("FBX importer: legacy Python (bpy.ops.import_scene.fbx)", flush=True)
+              bpy.ops.import_scene.fbx(filepath=str(source))
+          else:
+              raise RuntimeError("No supported FBX import operator is available")
           scene = bpy.context.scene
           meshes = [o for o in scene.objects if o.type == "MESH"]
           if not meshes:
