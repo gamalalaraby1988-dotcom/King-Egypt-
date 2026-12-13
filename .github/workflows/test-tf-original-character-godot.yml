@@ -161,6 +161,15 @@ jobs:
           connect_alpha('Fishnet', 'shirt_fn_alpha.png')
           connect_normal('Skirt', 'shirt_normal.png')
 
+          # Remove only the 1x1 placeholder image nodes inherited from the source GLB.
+          for mat in bpy.data.materials:
+              if not mat or not mat.use_nodes:
+                  continue
+              for node in list(mat.node_tree.nodes):
+                  if node.type == 'TEX_IMAGE' and node.image:
+                      if int(node.image.size[0]) <= 1 or int(node.image.size[1]) <= 1:
+                          mat.node_tree.nodes.remove(node)
+
           model_objects = [o for o in scene.objects if o.type in {'MESH','ARMATURE'}]
           if not any(o.type == 'MESH' for o in model_objects):
               raise RuntimeError("No character mesh objects after import")
