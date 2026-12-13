@@ -1024,7 +1024,7 @@ jobs:
           path: stone-bench-deliverable.zip
           if-no-files-found: error
           retention-days: 30
-  tf-character-textured-candidate:
+  inspect-original-character:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1368,6 +1368,62 @@ jobs:
           GD
           /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_character.gd
           cp /tmp/tf_original_character_godot_report.txt tf-original-character-test/godot-import-report.txt
+
+      - name: Inspect walk-run source and target skeleton compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_tf_motion_sources.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var report := PackedStringArray()
+              _inspect("TARGET", "res://tf-original-character-test/TF_char_main_textured_candidate.glb", report)
+              _inspect("MOTION_SOURCE", "res://assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb", report)
+              var file := FileAccess.open("/tmp/tf_motion_compatibility_report.txt", FileAccess.WRITE)
+              if file == null:
+                  push_error("MOTION_REPORT_WRITE_FAILED")
+                  quit(1)
+                  return
+              file.store_string("\n".join(report) + "\n")
+              file.close()
+              print("\n".join(report))
+              quit(0)
+          func _inspect(label: String, path: String, report: PackedStringArray) -> void:
+              var doc := GLTFDocument.new()
+              var state := GLTFState.new()
+              var err := doc.append_from_file(path, state)
+              if err != OK:
+                  report.append("%s_LOAD_ERROR: %s" % [label, error_string(err)])
+                  return
+              var root := doc.generate_scene(state)
+              if root == null:
+                  report.append("%s_SCENE_ERROR" % label)
+                  return
+              report.append("=== %s ===" % label)
+              var stack: Array[Node] = [root]
+              while not stack.is_empty():
+                  var node: Node = stack.pop_back()
+                  if node is Skeleton3D:
+                      var sk := node as Skeleton3D
+                      report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
+                      for bone in range(sk.get_bone_count()):
+                          report.append("BONE: %s" % sk.get_bone_name(bone))
+                  elif node is AnimationPlayer:
+                      var ap := node as AnimationPlayer
+                      for anim_name in ap.get_animation_list():
+                          var anim := ap.get_animation(anim_name)
+                          report.append("ANIMATION: %s" % anim_name)
+                          report.append("  LENGTH: %.3f" % anim.length)
+                          report.append("  TRACKS: %d" % anim.get_track_count())
+                          for track in range(anim.get_track_count()):
+                              report.append("  TRACK_PATH: %s" % anim.track_get_path(track))
+                  for child in node.get_children():
+                      stack.append(child)
+          GD
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_motion_sources.gd
+          cp /tmp/tf_motion_compatibility_report.txt tf-original-character-test/motion-compatibility-report.txt
 
       - name: Upload isolated textured character candidate and preview
         uses: actions/upload-artifact@v4
