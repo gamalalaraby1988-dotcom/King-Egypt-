@@ -1,0 +1,105 @@
+name: Match TF character archive textures to original FBX (read only)
+
+on:
+  push:
+    branches:
+      - inspect/tf-char-textures-archives
+    paths:
+      - .github/workflows/match-tf-character-textures.yml
+
+permissions:
+  contents: read
+
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout inspection snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          fetch-depth: 1
+
+      - name: Install tools and Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends p7zip-full curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p "$RUNNER_TEMP/blender-install"
+          tar -xf /tmp/blender.tar.xz -C "$RUNNER_TEMP/blender-install"
+          BLENDER="$(find "$RUNNER_TEMP/blender-install" -maxdepth 4 -type f -name blender -perm -111 -print -quit)"
+          test -n "$BLENDER" && test -x "$BLENDER"
+          echo "BLENDER_BIN=$BLENDER" >> "$GITHUB_ENV"
+
+      - name: Extract original texture archives and original FBX
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work/archive1 work/archive2 work/fbx artifacts
+          7z t "assets/TF_char_Textures.7z"
+          7z t "assets/TF_char_Textures 2.7z"
+          7z x -y "assets/TF_char_Textures.7z" -owork/archive1 >/dev/null
+          7z x -y "assets/TF_char_Textures 2.7z" -owork/archive2 >/dev/null
+          unzip -p assets/Blender.zip Blender/blender.Fbx > work/fbx/original.fbx
+          test -s work/fbx/original.fbx
+          find work/archive1 work/archive2 -type f | sort > artifacts/archive_texture_files.txt
+
+      - name: Inspect FBX material image links and archive texture candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > work/match.py <<'PY'
+          import bpy, json, re
+          from pathlib import Path
+          from difflib import SequenceMatcher
+
+          root = Path.cwd()
+          fbx = root / "work/fbx/original.fbx"
+          archive_files = sorted([p for p in (root/"work/archive1", root/"work/archive2").rglob("*") if p.is_file() and p.suffix.lower() in {".png",".jpg",".jpeg",".tga",".bmp",".tif",".tiff",".webp",".dds",".exr",".hdr"}])
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(fbx))
+
+          def norm(s):
+              return re.sub(r"[^a-z0-9]+", "", s.lower())
+
+          archive = [{"path":str(p.relative_to(root)), "name":p.name, "stem":p.stem, "size_bytes":p.stat().st_size} for p in archive_files]
+          report = {"read_only":True, "source_fbx":"assets/Blender.zip :: Blender/blender.Fbx", "archive_texture_count":len(archive), "archive_textures":archive, "materials":[], "mesh_material_assignments":[]}
+          for obj in bpy.data.objects:
+              if obj.type == "MESH":
+                  report["mesh_material_assignments"].append({"mesh":obj.name, "materials":[s.material.name if s.material else None for s in obj.material_slots]})
+          for mat in bpy.data.materials:
+              entry={"material":mat.name, "image_nodes":[], "archive_candidates":[]}
+              image_names=[]
+              if mat.use_nodes and mat.node_tree:
+                  for node in mat.node_tree.nodes:
+                      if node.type == "TEX_IMAGE" and node.image:
+                          img=node.image
+                          image_names.append(img.name)
+                          entry["image_nodes"].append({"node":node.name,"image":img.name,"size":list(img.size),"packed":bool(img.packed_file),"filepath":img.filepath})
+              for img_name in image_names:
+                  base=norm(Path(img_name).stem)
+                  ranked=[]
+                  for a in archive:
+                      cand=norm(a["stem"])
+                      score=SequenceMatcher(None,base,cand).ratio() if base and cand else 0
+                      if base==cand: score=1.0
+                      elif base in cand or cand in base: score=max(score,0.8)
+                      if score>=0.35:
+                          ranked.append({"archive_path":a["path"],"score":round(score,3),"for_fbx_image":img_name})
+                  entry["archive_candidates"].extend(sorted(ranked,key=lambda x:x["score"],reverse=True)[:5])
+              report["materials"].append(entry)
+          (root/"artifacts/texture-material-match-report.json").write_text(json.dumps(report,indent=2))
+          print("MATCH_SUMMARY",json.dumps({"meshes":len(report["mesh_material_assignments"]),"materials":len(report["materials"]),"archive_textures":len(archive),"fbx_image_links":sum(len(m["image_nodes"]) for m in report["materials"])}))
+          PY
+          "$BLENDER_BIN" -b --factory-startup --python work/match.py
+
+      - name: Upload read-only matching report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-texture-material-matching
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
