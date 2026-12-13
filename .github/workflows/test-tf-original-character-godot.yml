@@ -602,6 +602,194 @@ jobs:
           /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/test_tf_retarget.gd
           cp /tmp/tf_retarget_test_report.txt tf-original-character-test/retarget-test-report.txt
 
+      - name: Render retargeted walk and run poses in Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          mkdir -p /tmp/tf-retarget-render/assets
+          cp tf-original-character-test/TF_char_main_textured_candidate.glb /tmp/tf-retarget-render/assets/target.glb
+          cp assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb /tmp/tf-retarget-render/assets/motion.glb
+          cat > /tmp/tf-retarget-render/project.godot <<'GODOT'
+          config_version=5
+          [application]
+          config/name="TF Retarget Preview"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          GODOT
+          cat > /tmp/tf-retarget-render/render.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var viewport := SubViewport.new()
+              viewport.size = Vector2i(900, 900)
+              viewport.own_world_3d = true
+              viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+              root.add_child(viewport)
+              var stage := Node3D.new()
+              viewport.add_child(stage)
+              var env := WorldEnvironment.new()
+              var environment := Environment.new()
+              environment.background_mode = Environment.BG_COLOR
+              environment.background_color = Color(0.055, 0.065, 0.085)
+              environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+              environment.ambient_light_color = Color(0.55, 0.55, 0.58)
+              environment.ambient_light_energy = 0.65
+              env.environment = environment
+              stage.add_child(env)
+              var camera := Camera3D.new()
+              camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+              camera.size = 2.35
+              camera.position = Vector3(0.55, 1.0, -4.8)
+              camera.look_at(Vector3(0, 0.95, 0), Vector3.UP)
+              camera.current = true
+              stage.add_child(camera)
+              var key := DirectionalLight3D.new()
+              key.rotation_degrees = Vector3(-28, -25, 0)
+              key.light_energy = 1.5
+              key.shadow_enabled = true
+              stage.add_child(key)
+              var fill := DirectionalLight3D.new()
+              fill.rotation_degrees = Vector3(-18, 145, 0)
+              fill.light_energy = 0.55
+              stage.add_child(fill)
+
+              var target_doc := GLTFDocument.new()
+              var target_state := GLTFState.new()
+              if target_doc.append_from_file("res://assets/target.glb", target_state) != OK:
+                  _fail("TARGET_GLTF_LOAD_FAILED")
+                  return
+              var target_root := target_doc.generate_scene(target_state)
+              var source_doc := GLTFDocument.new()
+              var source_state := GLTFState.new()
+              if source_doc.append_from_file("res://assets/motion.glb", source_state) != OK:
+                  _fail("MOTION_GLTF_LOAD_FAILED")
+                  return
+              var source_root := source_doc.generate_scene(source_state)
+              var source_skeleton := _find_skeleton(source_root)
+              var target_skeleton := _find_skeleton(target_root)
+              var source_player := _find_player(source_root)
+              if source_skeleton == null or target_skeleton == null or source_player == null:
+                  _fail("RETARGET_NODES_MISSING")
+                  return
+              var target_map := {
+                  "Root":"root", "Hips":"pelvis", "Spine":"spine_01", "Chest":"spine_02", "UpperChest":"spine_03",
+                  "Neck":"neck_01", "Head":"head",
+                  "LeftShoulder":"clavicle_l", "LeftUpperArm":"upperarm_l", "LeftLowerArm":"lowerarm_l", "LeftHand":"hand_l",
+                  "LeftThumbMetacarpal":"thumb_01_l", "LeftThumbProximal":"thumb_02_l", "LeftThumbDistal":"thumb_03_l",
+                  "LeftIndexProximal":"index_01_l", "LeftIndexIntermediate":"index_02_l", "LeftIndexDistal":"index_03_l",
+                  "LeftMiddleProximal":"middle_01_l", "LeftMiddleIntermediate":"middle_02_l", "LeftMiddleDistal":"middle_03_l",
+                  "LeftRingProximal":"ring_01_l", "LeftRingIntermediate":"ring_02_l", "LeftRingDistal":"ring_03_l",
+                  "LeftLittleProximal":"pinky_01_l", "LeftLittleIntermediate":"pinky_02_l", "LeftLittleDistal":"pinky_03_l",
+                  "RightShoulder":"clavicle_r", "RightUpperArm":"upperarm_r", "RightLowerArm":"lowerarm_r", "RightHand":"hand_r",
+                  "RightThumbMetacarpal":"thumb_01_r", "RightThumbProximal":"thumb_02_r", "RightThumbDistal":"thumb_03_r",
+                  "RightIndexProximal":"index_01_r", "RightIndexIntermediate":"index_02_r", "RightIndexDistal":"index_03_r",
+                  "RightMiddleProximal":"middle_01_r", "RightMiddleIntermediate":"middle_02_r", "RightMiddleDistal":"middle_03_r",
+                  "RightRingProximal":"ring_01_r", "RightRingIntermediate":"ring_02_r", "RightRingDistal":"ring_03_r",
+                  "RightLittleProximal":"pinky_01_r", "RightLittleIntermediate":"pinky_02_r", "RightLittleDistal":"pinky_03_r",
+                  "LeftUpperLeg":"thigh_l", "LeftLowerLeg":"calf_l", "LeftFoot":"foot_l", "LeftToes":"ball_l",
+                  "RightUpperLeg":"thigh_r", "RightLowerLeg":"calf_r", "RightFoot":"foot_r", "RightToes":"ball_r"
+              }
+              var source_map := {
+                  "Hips":"mixamorig_Hips", "Spine":"mixamorig_Spine", "Chest":"mixamorig_Spine1", "UpperChest":"mixamorig_Spine2",
+                  "Neck":"mixamorig_Neck", "Head":"mixamorig_Head",
+                  "LeftShoulder":"mixamorig_LeftShoulder", "LeftUpperArm":"mixamorig_LeftArm",
+                  "LeftLowerArm":"mixamorig_LeftForeArm", "LeftHand":"mixamorig_LeftHand",
+                  "LeftThumbMetacarpal":"mixamorig_LeftHandThumb1", "LeftThumbProximal":"mixamorig_LeftHandThumb2", "LeftThumbDistal":"mixamorig_LeftHandThumb3",
+                  "LeftIndexProximal":"mixamorig_LeftHandIndex1", "LeftIndexIntermediate":"mixamorig_LeftHandIndex2", "LeftIndexDistal":"mixamorig_LeftHandIndex3",
+                  "LeftMiddleProximal":"mixamorig_LeftHandMiddle1", "LeftMiddleIntermediate":"mixamorig_LeftHandMiddle2", "LeftMiddleDistal":"mixamorig_LeftHandMiddle3",
+                  "LeftRingProximal":"mixamorig_LeftHandRing1", "LeftRingIntermediate":"mixamorig_LeftHandRing2", "LeftRingDistal":"mixamorig_LeftHandRing3",
+                  "LeftLittleProximal":"mixamorig_LeftHandPinky1", "LeftLittleIntermediate":"mixamorig_LeftHandPinky2", "LeftLittleDistal":"mixamorig_LeftHandPinky3",
+                  "RightShoulder":"mixamorig_RightShoulder", "RightUpperArm":"mixamorig_RightArm",
+                  "RightLowerArm":"mixamorig_RightForeArm", "RightHand":"mixamorig_RightHand",
+                  "RightThumbMetacarpal":"mixamorig_RightHandThumb1", "RightThumbProximal":"mixamorig_RightHandThumb2", "RightThumbDistal":"mixamorig_RightHandThumb3",
+                  "RightIndexProximal":"mixamorig_RightHandIndex1", "RightIndexIntermediate":"mixamorig_RightHandIndex2", "RightIndexDistal":"mixamorig_RightHandIndex3",
+                  "RightMiddleProximal":"mixamorig_RightHandMiddle1", "RightMiddleIntermediate":"mixamorig_RightHandMiddle2", "RightMiddleDistal":"mixamorig_RightHandMiddle3",
+                  "RightRingProximal":"mixamorig_RightHandRing1", "RightRingIntermediate":"mixamorig_RightHandRing2", "RightRingDistal":"mixamorig_RightHandRing3",
+                  "RightLittleProximal":"mixamorig_RightHandPinky1", "RightLittleIntermediate":"mixamorig_RightHandPinky2", "RightLittleDistal":"mixamorig_RightHandPinky3",
+                  "LeftUpperLeg":"mixamorig_LeftUpLeg", "LeftLowerLeg":"mixamorig_LeftLeg", "LeftFoot":"mixamorig_LeftFoot", "LeftToes":"mixamorig_LeftToeBase",
+                  "RightUpperLeg":"mixamorig_RightUpLeg", "RightLowerLeg":"mixamorig_RightLeg", "RightFoot":"mixamorig_RightFoot", "RightToes":"mixamorig_RightToeBase"
+              }
+              _rename_skeleton(source_skeleton, source_map)
+              _rename_skeleton(target_skeleton, target_map)
+              _rewrite_animation_paths(source_player, source_map)
+              for node in _all_nodes(source_root):
+                  if node is MeshInstance3D:
+                      (node as MeshInstance3D).visible = false
+              stage.add_child(source_root)
+              stage.add_child(target_root)
+              var modifier := RetargetModifier3D.new()
+              modifier.profile = SkeletonProfileHumanoid.new()
+              modifier.use_global_pose = false
+              source_skeleton.add_child(modifier)
+              target_skeleton.reparent(modifier, true)
+              for node in _all_nodes(target_root):
+                  if node is MeshInstance3D:
+                      (node as MeshInstance3D).skeleton = (node as Node).get_path_to(target_skeleton)
+              await process_frame
+              await process_frame
+              for item in [{"clip":"Walking","time":0.3,"file":"tf-walk-retarget-preview.png"},{"clip":"Running","time":0.3,"file":"tf-run-retarget-preview.png"}]:
+                  source_player.play(item["clip"])
+                  source_player.seek(item["time"], true)
+                  await process_frame
+                  await process_frame
+                  await process_frame
+                  var image := viewport.get_texture().get_image()
+                  if image.is_empty():
+                      _fail("VIEWPORT_IMAGE_EMPTY: " + item["clip"])
+                      return
+                  var path := OS.get_environment("GITHUB_WORKSPACE") + "/tf-original-character-test/" + item["file"]
+                  var err := image.save_png(path)
+                  if err != OK:
+                      _fail("PREVIEW_SAVE_FAILED: " + item["clip"])
+                      return
+                  print("RETARGET_PREVIEW_SAVED: " + path)
+              quit(0)
+          func _find_skeleton(node: Node) -> Skeleton3D:
+              for child in node.get_children():
+                  if child is Skeleton3D:
+                      return child as Skeleton3D
+                  var found := _find_skeleton(child)
+                  if found != null:
+                      return found
+              return null
+          func _find_player(node: Node) -> AnimationPlayer:
+              if node is AnimationPlayer:
+                  return node as AnimationPlayer
+              for child in node.get_children():
+                  var found := _find_player(child)
+                  if found != null:
+                      return found
+              return null
+          func _all_nodes(node: Node) -> Array[Node]:
+              var out: Array[Node] = [node]
+              for child in node.get_children():
+                  out.append_array(_all_nodes(child))
+              return out
+          func _rename_skeleton(sk: Skeleton3D, mapping: Dictionary) -> int:
+              var count := 0
+              for profile_name in mapping:
+                  var idx := sk.find_bone(StringName(mapping[profile_name]))
+                  if idx >= 0:
+                      sk.set_bone_name(idx, StringName(profile_name))
+                      count += 1
+              return count
+          func _rewrite_animation_paths(player: AnimationPlayer, mapping: Dictionary) -> void:
+              for clip in player.get_animation_list():
+                  var anim := player.get_animation(clip)
+                  for track in range(anim.get_track_count()):
+                      var path_text := str(anim.track_get_path(track))
+                      for profile_name in mapping:
+                          path_text = path_text.replace(String(mapping[profile_name]), String(profile_name))
+                      anim.track_set_path(track, NodePath(path_text))
+          func _fail(message: String) -> void:
+              push_error(message)
+              quit(1)
+          GD
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --path /tmp/tf-retarget-render --script res://render.gd
+
       - name: Upload isolated textured character candidate and preview
         uses: actions/upload-artifact@v4
         with:
