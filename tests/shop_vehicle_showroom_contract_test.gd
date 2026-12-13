@@ -1,6 +1,7 @@
 extends SceneTree
 
 const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
+const VehicleStoreManagerScript = preload("res://scripts/vehicle_store_manager.gd")
 
 func _initialize() -> void:
 	call_deferred("_run_contract")
@@ -10,7 +11,8 @@ func _run_contract() -> void:
 	if packed == null:
 		_fail("vehicle showroom scene did not load")
 		return
-	var catalog: Dictionary = VehicleStoreManager.get_catalog()
+	var vehicle_store := VehicleStoreManagerScript.new()
+	var catalog: Dictionary = vehicle_store.get_catalog()
 	var discovered: Array[Dictionary] = ShopAssetDiscovery.discover_vehicle_assets(catalog)
 	if discovered.size() != 6:
 		_fail("expected six catalog-backed vehicle assets, discovered " + str(discovered.size()))
