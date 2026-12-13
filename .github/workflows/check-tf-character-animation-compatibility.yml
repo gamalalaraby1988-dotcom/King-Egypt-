@@ -1,0 +1,93 @@
+name: Check TF Character Animation Compatibility
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/check-tf-character-animation-compatibility.yml
+      - assets/TF_char_main_original_textured-rigged.glb
+      - assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb
+      - assets/Start Walking.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-animation-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup pinned Blender 4.5.0
+        uses: ./.github/actions/setup-blender
+      - name: Inspect rigs and animation clips without changing source assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-animation-compatibility
+          cat > /tmp/inspect_animation_source.py <<'PY'
+          import bpy, json, os, sys
+          from collections import Counter
+          args = sys.argv[sys.argv.index("--") + 1:]
+          source, kind, out = args
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          if kind == "glb":
+              bpy.ops.import_scene.gltf(filepath=source)
+          elif kind == "fbx":
+              bpy.ops.import_scene.fbx(filepath=source, use_anim=True)
+          else:
+              raise RuntimeError("Unsupported source type: " + kind)
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          arms = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+          actions = list(bpy.data.actions)
+          report = {
+              "source": source, "format": kind, "blender_version": bpy.app.version_string,
+              "mesh_count": len(meshes), "armature_count": len(arms),
+              "meshes": [], "armatures": [], "actions": []
+          }
+          for obj in meshes:
+              weights = sum(1 for v in obj.data.vertices if any(g.weight > 1e-6 for g in v.groups))
+              report["meshes"].append({
+                  "name": obj.name, "vertices": len(obj.data.vertices),
+                  "vertex_groups": [g.name for g in obj.vertex_groups],
+                  "weighted_vertices": weights,
+                  "armature_modifiers": [m.object.name if m.object else None for m in obj.modifiers if m.type == "ARMATURE"],
+                  "parent": obj.parent.name if obj.parent else None
+              })
+          for arm in arms:
+              bones = [{"name": b.name, "parent": b.parent.name if b.parent else None,
+                        "deform": bool(b.use_deform)} for b in arm.data.bones]
+              report["armatures"].append({"name": arm.name, "bone_count": len(bones), "bones": bones})
+          for action in actions:
+              curves = list(action.fcurves) if hasattr(action, "fcurves") else []
+              report["actions"].append({
+                  "name": action.name, "frame_range": [float(action.frame_range[0]), float(action.frame_range[1])],
+                  "fcurve_count": len(curves),
+                  "animated_paths": dict(Counter(c.data_path for c in curves)),
+                  "animated_bones": sorted({c.data_path.split('"')[1] for c in curves if 'pose.bones["' in c.data_path})
+              })
+          os.makedirs(os.path.dirname(out), exist_ok=True)
+          with open(out, "w") as f: json.dump(report, f, indent=2)
+          print("ANIMATION_SOURCE_INSPECTED", source, "meshes", len(meshes), "armatures", len(arms), "actions", len(actions))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/inspect_animation_source.py -- assets/TF_char_main_original_textured-rigged.glb glb tf-animation-compatibility/character-rig.json
+          blender -b -t 2 --python-exit-code 1 --python /tmp/inspect_animation_source.py -- assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb glb tf-animation-compatibility/meshy-animation.json
+          blender -b -t 2 --python-exit-code 1 --python /tmp/inspect_animation_source.py -- "assets/Start Walking.fbx" fbx tf-animation-compatibility/start-walking.json
+          python - <<'PY'
+          import json, pathlib
+          base = pathlib.Path("tf-animation-compatibility")
+          names = ["character-rig.json", "meshy-animation.json", "start-walking.json"]
+          reports = {n: json.loads((base/n).read_text()) for n in names}
+          (base/"summary.txt").write_text("\n\n".join(
+              [f"{n}: meshes={r['mesh_count']}, armatures={r['armature_count']}, "
+               f"bones={[a['bone_count'] for a in r['armatures']]}, "
+               f"actions={[{'name':a['name'],'frames':a['frame_range'],'bones':len(a['animated_bones'])} for a in r['actions']]}"
+               for n,r in reports.items()]) + "\n")
+          print((base/"summary.txt").read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-animation-compatibility
+          path: tf-animation-compatibility/
+          if-no-files-found: error
+          retention-days: 14
