@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tf-original-character-test
-          godot --headless --editor --path . --quit
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --editor --path . --quit
           cat > /tmp/inspect_tf_character.gd <<'GD'
           extends SceneTree
           func _initialize() -> void:
@@ -104,7 +104,7 @@ jobs:
               push_error(message)
               quit(1)
           GD
-          godot --headless --path . --script /tmp/inspect_tf_character.gd
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_character.gd
           cp "$HOME/.local/share/godot/app_userdata/KING OF EGYPT CITY/tf_original_character_godot_report.txt" tf-original-character-test/godot-import-report.txt
       - name: Render untouched original GLB for visual review
         uses: ./.github/actions/setup-blender
