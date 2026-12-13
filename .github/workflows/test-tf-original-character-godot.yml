@@ -32,7 +32,7 @@ jobs:
           test -s "assets/TF_char_main.blend"
           test -s "assets/TF_char_main_original_textured-rigged.glb"
           mkdir -p tf-original-character-test/textures
-          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \\) -exec cp -v {} tf-original-character-test/textures/ \\;
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \\) -exec cp -v {} tf-original-character-test/textures/ \;
           test -s tf-original-character-test/textures/body_low-color_.png
           test -s tf-original-character-test/textures/bag_low-color.png
           test -s tf-original-character-test/textures/lowerbody_color.png
@@ -173,7 +173,7 @@ jobs:
           if magic != b'glTF' or version != 2:
               raise RuntimeError("Candidate is not a valid GLB 2.0 file")
           json_len, json_type = struct.unpack_from('<I4s', data, 12)
-          gltf = json.loads(data[20:20+json_len].decode('utf-8').rstrip(' \\t\\r\\n'))
+          gltf = json.loads(data[20:20+json_len].decode('utf-8').rstrip(' \\t\\r\n'))
           image_rows = []
           for im in gltf.get('images', []):
               view = gltf.get('bufferViews', [])[im['bufferView']]
@@ -322,9 +322,9 @@ jobs:
               if file == null:
                   _fail("REPORT_WRITE_FAILED")
                   return
-              file.store_string("\\n".join(report) + "\\n")
+              file.store_string("\n".join(report) + "\n")
               file.close()
-              print("\\n".join(report))
+              print("\n".join(report))
               if mesh_count == 0 or skeleton_count == 0 or bone_count == 0 or material_count == 0:
                   _fail("EXPECTED_MESH_SKELETON_OR_MATERIAL_MISSING")
                   return
