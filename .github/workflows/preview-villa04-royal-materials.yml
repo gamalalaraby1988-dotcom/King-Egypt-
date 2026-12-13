@@ -56,7 +56,7 @@ jobs:
 
           palette = {
               "stone": (0.82, 0.78, 0.67, 1.0),
-              "gold": (0.72, 0.48, 0.16, 1.0),
+              "gold": (0.92, 0.62, 0.16, 1.0),
               "glass": (0.16, 0.28, 0.34, 1.0),
               "wood": (0.19, 0.11, 0.055, 1.0),
               "green": (0.10, 0.22, 0.10, 1.0),
@@ -83,9 +83,9 @@ jobs:
               mat.use_nodes = True
               bs = mat.node_tree.nodes.get("Principled BSDF")
               bs.inputs["Base Color"].default_value = palette[key]
-              bs.inputs["Roughness"].default_value = 0.34 if key == "gold" else (0.22 if key == "glass" else 0.72)
+              bs.inputs["Roughness"].default_value = 0.20 if key == "gold" else (0.22 if key == "glass" else 0.72)
               if key == "gold":
-                  bs.inputs["Metallic"].default_value = 0.72
+                  bs.inputs["Metallic"].default_value = 0.90
               if key == "glass":
                   bs.inputs["Metallic"].default_value = 0.28
               replacement[old.name] = mat
@@ -164,7 +164,7 @@ jobs:
               "source_sha256": __import__("hashlib").sha256(source.read_bytes()).hexdigest(),
               "mesh_count": len(meshes),
               "bounds_dimensions": [round(v, 6) for v in dims],
-              "material_strategy": "preview-only white limestone, gold accents, dark wood and tinted glass",
+              "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass",\n              "blue_material_object_candidates": blue_candidates,
               "source_file_modified": False,
               "game_scenes_modified": False,
               "views": ["front.png", "back.png", "side.png", "top.png"]
