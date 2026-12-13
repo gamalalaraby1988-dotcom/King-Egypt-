@@ -88,7 +88,7 @@ jobs:
               scene.render.image_settings.file_format = 'PNG'
               scene.render.film_transparent = False
               scene.world = bpy.data.worlds.new('Preview_World')
-          scene.world.color = (0.055, 0.065, 0.085)
+              scene.world.color = (0.055, 0.065, 0.085)
               anims = bpy.data.actions
               armatures = [o for o in scene.objects if o.type == 'ARMATURE']
               if len(armatures) != 1: raise RuntimeError("Expected one character armature")
