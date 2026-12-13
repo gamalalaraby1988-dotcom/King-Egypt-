@@ -1025,8 +1025,6 @@ jobs:
           path: stone-bench-deliverable.zip
           if-no-files-found: error
           retention-days: 30
-
-jobs:
   tf-character-textured-candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 45
