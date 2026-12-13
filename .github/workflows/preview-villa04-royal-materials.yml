@@ -110,6 +110,23 @@ jobs:
                   fallback.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = palette["stone"]
                   obj.data.materials.append(fallback)
 
+          # Isolated material-only test: recolor the confirmed thin blue base candidate.
+          # Keep every mesh, vertex, face, transform and source file unchanged.
+          target_base_names = {"villa004-0191"}
+          stone_preview = bpy.data.materials.new("ROYAL_PREVIEW_stone_base_only")
+          stone_preview.diffuse_color = palette["stone"]
+          stone_preview.use_nodes = True
+          stone_bs = stone_preview.node_tree.nodes.get("Principled BSDF")
+          stone_bs.inputs["Base Color"].default_value = palette["stone"]
+          stone_bs.inputs["Roughness"].default_value = 0.72
+          recolored_base_objects = []
+          for obj in meshes:
+              if obj.name in target_base_names:
+                  obj.data.materials.clear()
+                  obj.data.materials.append(stone_preview)
+                  recolored_base_objects.append(obj.name)
+          print("Material-only base candidates recolored:", recolored_base_objects, flush=True)
+
           bpy.context.view_layer.update()
           points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
@@ -231,7 +248,9 @@ jobs:
               "source_sha256": __import__("hashlib").sha256(source.read_bytes()).hexdigest(),
               "mesh_count": len(meshes),
               "bounds_dimensions": [round(v, 6) for v in dims],
-              "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass",
+              "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass; only explicitly confirmed blue base candidate objects receive a separate white-stone material override",
+              "material_only_recolored_objects": recolored_base_objects,
+              "geometry_changed": False,
               "blue_material_object_candidates": blue_candidates,
               "lowest_geometry_candidates": base_candidates,
               "lowest_geometry_review": "Geometry near the model's lowest Z plane is listed regardless of material. This helps distinguish a structural plinth/base from blue window glass; inspection only, no edits.",
