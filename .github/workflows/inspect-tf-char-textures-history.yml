@@ -1,0 +1,59 @@
+name: Inspect historical TF character texture archives
+
+on:
+  push:
+    branches:
+      - inspect/tf-char-textures-archives
+    paths:
+      - .github/workflows/inspect-tf-char-textures-history.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout historical upload snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          fetch-depth: 1
+
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          
+      - name: Verify and inspect both original archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inspection/archive_lists inspection/extracted
+          for archive in "assets/TF_char_Textures.7z" "assets/TF_char_Textures 2.7z"; do
+            if [[ ! -f "$archive" ]]; then
+              echo "MISSING: $archive" | tee -a inspection/summary.txt
+              continue
+            fi
+            name="$(basename "$archive" .7z)"
+            echo "ARCHIVE: $archive" | tee -a inspection/summary.txt
+            stat -c 'SIZE_BYTES: %s' "$archive" | tee -a inspection/summary.txt
+            7z t "$archive" | tee "inspection/archive_lists/${name}_test.txt"
+            7z l -slt "$archive" > "inspection/archive_lists/${name}_listing.txt"
+            mkdir -p "inspection/extracted/$name"
+            7z x -y "$archive" -o"inspection/extracted/$name" > "inspection/archive_lists/${name}_extract.log"
+            find "inspection/extracted/$name" -type f | sort > "inspection/archive_lists/${name}_files.txt"
+            echo "EXTRACTED_FILES: $(wc -l < "inspection/archive_lists/${name}_files.txt")" | tee -a inspection/summary.txt
+            echo "TEXTURE_LIKE_FILES:" >> inspection/summary.txt
+            find "inspection/extracted/$name" -type f | grep -Ei '\.(png|jpg|jpeg|tga|bmp|tif|tiff|webp|dds|exr|hdr)$' | sort >> inspection/summary.txt || true
+            echo "----" >> inspection/summary.txt
+          done
+          echo "INSPECTION COMPLETE" | tee -a inspection/summary.txt
+
+      - name: Upload inspection report and extracted archive contents
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-textures-historical-inspection
+          path: inspection/
+          if-no-files-found: error
+          retention-days: 14
