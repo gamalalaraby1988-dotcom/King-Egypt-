@@ -28,18 +28,17 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
-          mkdir -p "$RUNNER_TEMP/blender-install"
-          curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
-          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender-install"
-          find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit > "$RUNNER_TEMP/blender_dir.txt"
+          sudo apt-get install -y --no-install-recommends blender libegl1 libgl1 libxkbcommon0 libwayland-client0
+          BLENDER_BIN="$(command -v blender)"
+          "$BLENDER_BIN" --version
+          printf '%s\n' "$BLENDER_BIN" > "$RUNNER_TEMP/blender_bin.txt"
 
       - name: Create separate royal-material test renders
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p villa04-royal-preview
-          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_dir.txt")"
+          BLENDER_BIN="$(cat "$RUNNER_TEMP/blender_bin.txt")"
           cat > "$RUNNER_TEMP/royal_preview.py" <<'PY'
           import bpy, json
           from pathlib import Path
@@ -159,6 +158,22 @@ jobs:
               bpy.ops.render.render(write_still=True)
               print("Finished view:", view, flush=True)
 
+          blue_candidates = []
+          for obj in meshes:
+              mats = []
+              for slot in obj.material_slots:
+                  mat = slot.material
+                  if not mat:
+                      continue
+                  rgba = tuple(mat.diffuse_color)
+                  if ("blue" in mat.name.lower() or (rgba[2] > rgba[0] * 1.25 and rgba[2] > rgba[1] * 1.12)):
+                      mats.append({"material": mat.name, "diffuse_color": [round(x, 4) for x in rgba]})
+              if mats:
+                  corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+                  omin = [round(min(p[i] for p in corners), 5) for i in range(3)]
+                  omax = [round(max(p[i] for p in corners), 5) for i in range(3)]
+                  blue_candidates.append({"object": obj.name, "materials": mats, "world_bounds_min": omin, "world_bounds_max": omax})
+
           report = {
               "source": "assets/villa04.FBX",
               "source_sha256": __import__("hashlib").sha256(source.read_bytes()).hexdigest(),
@@ -172,7 +187,7 @@ jobs:
           (out/"report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
           print(json.dumps(report, indent=2))
           PY
-          "$BLENDER_DIR/blender" --background --factory-startup --python "$RUNNER_TEMP/royal_preview.py"
+          "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/royal_preview.py"
 
       - name: Upload royal-material preview
         uses: actions/upload-artifact@v4
