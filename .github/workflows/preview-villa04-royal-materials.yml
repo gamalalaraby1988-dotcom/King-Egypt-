@@ -202,6 +202,30 @@ jobs:
                       "likely_thin_base_or_trim": (min(dims_obj) < max(dims_obj) * 0.08 and max(dims_obj) > span * 0.15)
                   })
 
+          base_candidates = []
+          floor_z = lo.z
+          for obj in meshes:
+              corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+              omin = [min(p[i] for p in corners) for i in range(3)]
+              omax = [max(p[i] for p in corners) for i in range(3)]
+              dims_obj = [max(0.0, omax[i] - omin[i]) for i in range(3)]
+              max_dim = max(dims_obj) or 0.000001
+              min_dim = min(dims_obj)
+              # Report geometry near the building's lowest plane, independently
+              # of material color, so blue glass is not mistaken for a base.
+              if omin[2] <= floor_z + span * 0.12 and max_dim >= span * 0.12:
+                  base_candidates.append({
+                      "object": obj.name,
+                      "materials": [slot.material.name for slot in obj.material_slots if slot.material],
+                      "world_bounds_min": [round(v, 5) for v in omin],
+                      "world_bounds_max": [round(v, 5) for v in omax],
+                      "dimensions": [round(v, 6) for v in dims_obj],
+                      "vertex_count": len(obj.data.vertices),
+                      "polygon_count": len(obj.data.polygons),
+                      "thin_horizontal_piece": dims_obj[2] < max(dims_obj[0], dims_obj[1]) * 0.12
+                  })
+          base_candidates.sort(key=lambda item: item["world_bounds_min"][2])
+
           report = {
               "source": "assets/villa04.FBX",
               "source_sha256": __import__("hashlib").sha256(source.read_bytes()).hexdigest(),
@@ -209,6 +233,8 @@ jobs:
               "bounds_dimensions": [round(v, 6) for v in dims],
               "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass",
               "blue_material_object_candidates": blue_candidates,
+              "lowest_geometry_candidates": base_candidates,
+              "lowest_geometry_review": "Geometry near the model's lowest Z plane is listed regardless of material. This helps distinguish a structural plinth/base from blue window glass; inspection only, no edits.",
               "blue_candidate_review": "Dimensions, mesh complexity and world bounds are included to distinguish thin architectural trim/base pieces from window glass. No source geometry or game scenes are changed.",
               "source_file_modified": False,
               "game_scenes_modified": False,
