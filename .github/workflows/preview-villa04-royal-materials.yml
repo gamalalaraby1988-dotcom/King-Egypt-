@@ -15,7 +15,7 @@ permissions:
 jobs:
   royal-material-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Checkout development branch
         uses: actions/checkout@v4
@@ -110,9 +110,10 @@ jobs:
           span = max(dims.x, dims.y, dims.z, 0.1)
 
           scene.render.engine = "BLENDER_EEVEE_NEXT"
-          scene.render.resolution_x = 1200
-          scene.render.resolution_y = 900
-          scene.render.resolution_percentage = 100
+          scene.render.resolution_x = 720
+          scene.render.resolution_y = 540
+          scene.render.resolution_percentage = 65
+          scene.eevee.taa_render_samples = 8
           scene.render.image_settings.file_format = "PNG"
           scene.render.image_settings.color_mode = "RGBA"
           scene.view_settings.view_transform = "AgX"
@@ -151,10 +152,12 @@ jobs:
               "top": Vector((0,0,1))
           }
           for view, direction in views.items():
+              print("Rendering view:", view, flush=True)
               cam.location = center + direction.normalized() * span * 3.8
               cam.rotation_euler = (center-cam.location).to_track_quat("-Z","Y").to_euler()
               scene.render.filepath = str((out / (view + ".png")).resolve())
               bpy.ops.render.render(write_still=True)
+              print("Finished view:", view, flush=True)
 
           report = {
               "source": "assets/villa04.FBX",
