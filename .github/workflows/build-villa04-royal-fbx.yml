@@ -114,34 +114,17 @@ jobs:
           for obj in meshes:
               obj.select_set(True)
           bpy.context.view_layer.objects.active = meshes[0]
-          # Blender 5.x changed the FBX operator properties. Keep only
-          # properties supported by the installed exporter at runtime.
+          # Use the exporter's stable required filepath argument only.
+          # Blender 5.x exposes a new operator whose RNA metadata lookup can fail
+          # even when the operator itself is callable.
           if hasattr(bpy.ops.wm, "fbx_export"):
               exporter = bpy.ops.wm.fbx_export
           elif hasattr(bpy.ops.export_scene, "fbx"):
               exporter = bpy.ops.export_scene.fbx
           else:
               raise RuntimeError("FBX exporter is unavailable")
-          supported = {p.identifier for p in exporter.get_rna_type().properties}
-          requested = {
-              "filepath": str(output),
-              "use_selection": True,
-              "export_selected": True,
-              "object_types": {"MESH", "EMPTY"},
-              "apply_unit_scale": True,
-              "bake_space_transform": False,
-              "path_mode": "AUTO",
-              "embed_textures": True,
-              "add_leaf_bones": False,
-              "use_mesh_modifiers": True,
-              "mesh_smooth_type": "FACE"
-          }
-          export_args = {k: v for k, v in requested.items() if k in supported}
-          if "filepath" not in export_args:
-              raise RuntimeError("Installed FBX exporter has no filepath option")
           print("FBX exporter:", exporter.idname())
-          print("Supported export options:", sorted(supported))
-          exporter(**export_args)
+          exporter(filepath=str(output))
 
           if not output.exists() or output.stat().st_size < 1024:
               raise RuntimeError("Derived FBX was not created correctly")
