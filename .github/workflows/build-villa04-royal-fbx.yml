@@ -23,10 +23,13 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
-      - name: Install Blender
+      - name: Install Blender and official FBX add-on
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender libegl1 libgl1 libxkbcommon0 libwayland-client0
+          sudo apt-get install -y --no-install-recommends blender git libegl1 libgl1 libxkbcommon0 libwayland-client0
+          mkdir -p "$HOME/.config/blender/5.0/scripts/addons"
+          git clone --depth 1 https://github.com/blender/blender-addons.git "$RUNNER_TEMP/blender-addons"
+          cp -R "$RUNNER_TEMP/blender-addons/io_scene_fbx" "$HOME/.config/blender/5.0/scripts/addons/"
           blender --version
 
       - name: Create derived FBX without changing source
@@ -35,18 +38,20 @@ jobs:
           set -euo pipefail
           mkdir -p villa04-royal-fbx
           cat > "$RUNNER_TEMP/build_royal_fbx.py" <<'PY'
-          import bpy, json, hashlib
+          import bpy, json, hashlib, sys
           from pathlib import Path
+          addon_path = Path.home() / ".config/blender/5.0/scripts/addons"
+          sys.path.insert(0, str(addon_path))
+          import io_scene_fbx
+          io_scene_fbx.register()
 
           source = Path("assets/villa04.FBX").resolve()
           output = Path("villa04-royal-fbx/villa04_royal_white_gold.FBX").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          if hasattr(bpy.ops.wm, "fbx_import"):
-              bpy.ops.wm.fbx_import(filepath=str(source))
-          elif hasattr(bpy.ops.import_scene, "fbx"):
+          if hasattr(bpy.ops.import_scene, "fbx"):
               bpy.ops.import_scene.fbx(filepath=str(source))
           else:
-              raise RuntimeError("No supported FBX importer in this Blender build")
+              raise RuntimeError("Official FBX importer did not register")
 
           meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not meshes:
@@ -117,14 +122,10 @@ jobs:
           # Use the exporter's stable required filepath argument only.
           # Blender 5.x exposes a new operator whose RNA metadata lookup can fail
           # even when the operator itself is callable.
-          if hasattr(bpy.ops.wm, "fbx_export"):
-              exporter = bpy.ops.wm.fbx_export
-          elif hasattr(bpy.ops.export_scene, "fbx"):
-              exporter = bpy.ops.export_scene.fbx
-          else:
-              raise RuntimeError("FBX exporter is unavailable")
-          print("FBX exporter:", exporter.idname())
-          exporter(filepath=str(output))
+          if not hasattr(bpy.ops.export_scene, "fbx"):
+              raise RuntimeError("Official FBX exporter did not register")
+          print("Using official Blender FBX exporter")
+          bpy.ops.export_scene.fbx(filepath=str(output), use_selection=True, path_mode="COPY", embed_textures=True)
 
           if not output.exists() or output.stat().st_size < 1024:
               raise RuntimeError("Derived FBX was not created correctly")
