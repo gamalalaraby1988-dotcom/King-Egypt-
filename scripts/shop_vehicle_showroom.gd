@@ -2,23 +2,8 @@ extends Node3D
 ## Independent 3D preview for catalog vehicles that have real GLB assets.
 ## Preview-only: never purchases, changes ownership, or changes selected vehicle.
 
+const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
 const DISPLAY_HEIGHT := 2.15
-const VEHICLE_ASSETS := {
-	"jeep_compass_2021": "res://assets/models/jeep-compass-2021.glb",
-	"jeep_renegade_2016": "res://assets/models/jeep-renegade-2016.glb",
-	"volkswagen_beetle_1963_ivory": "res://assets/models/volkswagen-beetle-1963-classic-ivory.glb",
-	"volkswagen_beetle_1963_blue": "res://assets/models/volkswagen-beetle-1963-pastel-blue.glb",
-	"volkswagen_beetle_1963_red": "res://assets/models/volkswagen-beetle-1963-cherry-red.glb",
-	"volkswagen_beetle_1963_mint": "res://assets/models/volkswagen-beetle-1963-mint-green.glb"
-}
-const DISPLAY_ORDER := [
-	"volkswagen_beetle_1963_ivory",
-	"volkswagen_beetle_1963_blue",
-	"volkswagen_beetle_1963_red",
-	"volkswagen_beetle_1963_mint",
-	"jeep_compass_2021",
-	"jeep_renegade_2016"
-]
 
 var vehicle_root: Node3D
 var camera: Camera3D
@@ -26,12 +11,19 @@ var info_label: Label
 var _touch_index := -1
 var _last_pointer := Vector2.ZERO
 var _loading := false
+var _vehicle_entries: Array[Dictionary] = []
+var _vehicle_catalog: Dictionary = {}
 
 func _ready() -> void:
+	_vehicle_catalog = VehicleStoreManager.get_catalog()
+	_vehicle_entries = ShopAssetDiscovery.discover_vehicle_assets(_vehicle_catalog)
 	_build_stage()
 	_build_camera()
 	_build_ui()
-	await select_vehicle_for_preview(DISPLAY_ORDER[0])
+	if _vehicle_entries.is_empty():
+		info_label.text = "لا توجد سيارات اجتازت اكتشاف الأصول بعد."
+		return
+	await select_vehicle_for_preview(str(_vehicle_entries[0].get("id", "")))
 
 func _build_stage() -> void:
 	var world := WorldEnvironment.new()
@@ -43,21 +35,18 @@ func _build_stage() -> void:
 	environment.ambient_light_energy = 0.7
 	world.environment = environment
 	add_child(world)
-
 	var key_light := DirectionalLight3D.new()
 	key_light.rotation_degrees = Vector3(-35.0, -28.0, 0.0)
 	key_light.light_color = Color("#ffe2ae")
 	key_light.light_energy = 1.35
 	key_light.shadow_enabled = true
 	add_child(key_light)
-
 	var fill_light := OmniLight3D.new()
 	fill_light.position = Vector3(-3.0, 2.8, 3.0)
 	fill_light.light_color = Color("#8da7d5")
 	fill_light.light_energy = 0.8
 	fill_light.omni_range = 10.0
 	add_child(fill_light)
-
 	var platform := MeshInstance3D.new()
 	platform.name = "RoyalVehiclePlatform"
 	var cylinder := CylinderMesh.new()
@@ -72,7 +61,6 @@ func _build_stage() -> void:
 	dark_gold.roughness = 0.24
 	platform.material_override = dark_gold
 	add_child(platform)
-
 	var ring := MeshInstance3D.new()
 	ring.name = "VehiclePlatformGoldRing"
 	var torus := TorusMesh.new()
@@ -109,15 +97,13 @@ func _build_ui() -> void:
 	heading.add_theme_font_size_override("font_size", 23)
 	heading.add_theme_color_override("font_color", Color("#e4bd70"))
 	layer.add_child(heading)
-
 	info_label = Label.new()
 	info_label.name = "VehicleInfo"
 	info_label.position = Vector2(22.0, 52.0)
 	info_label.add_theme_font_size_override("font_size", 17)
 	info_label.add_theme_color_override("font_color", Color("#eee6d5"))
-	info_label.text = "جارٍ تحميل السيارة..."
+	info_label.text = "جارٍ اكتشاف السيارات..."
 	layer.add_child(info_label)
-
 	var hint := Label.new()
 	hint.name = "VehicleRotationHint"
 	hint.text = "اسحب بإصبعك لتدوير السيارة"
@@ -125,14 +111,14 @@ func _build_ui() -> void:
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color("#c9c1b2"))
 	layer.add_child(hint)
-
 	var selector := HBoxContainer.new()
 	selector.name = "VehicleSelector"
 	selector.position = Vector2(18.0, 122.0)
 	selector.add_theme_constant_override("separation", 6)
 	layer.add_child(selector)
-	for vehicle_id in DISPLAY_ORDER:
-		var offer: Dictionary = VehicleStoreManager.get_vehicle(vehicle_id)
+	for entry in _vehicle_entries:
+		var vehicle_id := str(entry.get("id", ""))
+		var offer: Dictionary = _vehicle_catalog.get(vehicle_id, {})
 		var button := Button.new()
 		button.text = str(offer.get("name", vehicle_id))
 		button.custom_minimum_size = Vector2(112.0, 42.0)
@@ -141,20 +127,26 @@ func _build_ui() -> void:
 		selector.add_child(button)
 
 func select_vehicle_for_preview(vehicle_id: String) -> bool:
-	if _loading or not VEHICLE_ASSETS.has(vehicle_id):
+	if _loading:
+		return false
+	var asset_path := ""
+	for entry in _vehicle_entries:
+		if str(entry.get("id", "")) == vehicle_id:
+			asset_path = str(entry.get("path", ""))
+			break
+	if asset_path.is_empty() or not FileAccess.file_exists(asset_path):
 		return false
 	_loading = true
 	if is_instance_valid(vehicle_root):
 		vehicle_root.queue_free()
 		vehicle_root = null
-	var path: String = VEHICLE_ASSETS[vehicle_id]
 	var gltf := GLTFDocument.new()
 	var gltf_state := GLTFState.new()
-	var import_error: Error = gltf.append_from_file(path, gltf_state)
+	var import_error: Error = gltf.append_from_file(asset_path, gltf_state)
 	if import_error != OK:
 		info_label.text = "تعذر تحميل المجسم: " + vehicle_id
 		_loading = false
-		push_error("VEHICLE_SHOWROOM: failed to parse " + path + " error=" + str(import_error))
+		push_error("VEHICLE_SHOWROOM: failed to parse " + asset_path + " error=" + str(import_error))
 		return false
 	var generated_scene := gltf.generate_scene(gltf_state)
 	if generated_scene == null:
@@ -169,12 +161,12 @@ func select_vehicle_for_preview(vehicle_id: String) -> bool:
 	add_child(vehicle_root)
 	await get_tree().process_frame
 	_fit_vehicle_to_platform()
-	var offer: Dictionary = VehicleStoreManager.get_vehicle(vehicle_id)
+	var offer: Dictionary = _vehicle_catalog.get(vehicle_id, {})
 	var price := int(offer.get("price", -1))
 	var price_text := "السعر غير معتمد — الشراء مغلق" if price < 0 else "السعر المعتمد: %d" % price
 	info_label.text = "%s  |  %s  |  معاينة فقط" % [str(offer.get("name", vehicle_id)), price_text]
 	_loading = false
-	return _count_meshes(vehicle_root) > 0
+	return ShopAssetDiscovery.count_renderable_meshes(vehicle_root) > 0
 
 func _fit_vehicle_to_platform() -> void:
 	if not is_instance_valid(vehicle_root):
@@ -204,12 +196,6 @@ func _fit_vehicle_to_platform() -> void:
 	var uniform_scale := DISPLAY_HEIGHT / largest
 	vehicle_root.scale = Vector3.ONE * uniform_scale
 	vehicle_root.position = Vector3(-bounds.get_center().x * uniform_scale, -bounds.position.y * uniform_scale, -bounds.get_center().z * uniform_scale)
-
-func _count_meshes(node: Node) -> int:
-	var count := 1 if node is MeshInstance3D and (node as MeshInstance3D).mesh != null else 0
-	for child in node.get_children():
-		count += _count_meshes(child)
-	return count
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_instance_valid(vehicle_root):
