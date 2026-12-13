@@ -499,12 +499,18 @@ jobs:
               for node in _all_nodes(source_root):
                   if node is MeshInstance3D:
                       (node as MeshInstance3D).visible = false
-              source_skeleton.add_child(target_root)
+              root.add_child(source_root)
+              root.add_child(target_root)
+              # RetargetModifier3D transfers the parent skeleton pose to child skeletons.
+              # Keep the target mesh hierarchy intact while making its skeleton a direct child.
+              target_skeleton.reparent(source_skeleton, true)
+              for node in _all_nodes(target_root):
+                  if node is MeshInstance3D:
+                      (node as MeshInstance3D).skeleton = (node as Node).get_path_to(target_skeleton)
               var modifier := RetargetModifier3D.new()
               modifier.profile = SkeletonProfileHumanoid.new()
               modifier.use_global_pose = false
               source_skeleton.add_child(modifier)
-              root.add_child(source_root)
               report.append("SOURCE_BONES_RENAMED: %d" % source_renamed)
               report.append("TARGET_BONES_RENAMED: %d" % target_renamed)
               report.append("TARGET_BONES: %d" % target_skeleton.get_bone_count())
@@ -521,6 +527,12 @@ jobs:
                   await process_frame
                   source_skeleton.force_update_all_bone_transforms()
                   target_skeleton.force_update_all_bone_transforms()
+                  report.append("%s SOURCE_PLAYER_PLAYING: %s" % [clip, source_player.is_playing()])
+                  var source_idx := source_skeleton.find_bone("Hips")
+                  if source_idx >= 0:
+                      var source_rest := source_skeleton.get_bone_rest(source_idx).basis.get_rotation_quaternion()
+                      var source_pose := source_skeleton.get_bone_pose_rotation(source_idx)
+                      report.append("%s SOURCE_HIPS_ROTATION_DELTA_DEG=%.2f" % [clip, rad_to_deg(source_rest.angle_to(source_pose))])
                   var moved := 0
                   for profile_bone in ["Hips","Spine","Chest","LeftUpperArm","RightUpperArm","LeftUpperLeg","RightUpperLeg"]:
                       var idx := target_skeleton.find_bone(profile_bone)
