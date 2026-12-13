@@ -106,11 +106,46 @@ jobs:
             bpy.context.view_layer.objects.active = target
             scene.frame_start, scene.frame_end = start, end
             scene.frame_set(start)
+            bpy.context.view_layer.update()
+            start_pose = {name: target.pose.bones[name].matrix.copy() for _, name in pairs}
+            scene.frame_set(end)
+            bpy.context.view_layer.update()
+            motion_delta = max((target.pose.bones[name].matrix.translation - start_pose[name].translation).length
+                               for _, name in pairs)
+            if motion_delta < 0.001:
+              raise RuntimeError(f"{slug} clip appears static; refusing export")
+            scene.frame_set(start)
+            # The source GLB contains several original actions. Remove every action except
+            # the baked target action so the exported file contains only this requested clip.
+            for old_action in list(bpy.data.actions):
+              if old_action != baked:
+                bpy.data.actions.remove(old_action)
+            target.animation_data.action = baked
             dest = os.path.join(OUT, f"TF_char_main_{slug}.glb")
             bpy.ops.export_scene.gltf(filepath=dest, export_format="GLB", use_selection=True,
                                       export_animations=True, export_nla_strips=False,
                                       export_current_frame=False)
-            print("EXPORTED", dest, "frames", start, end, "meshes", len(target_meshes), "mapped_bones", len(pairs))
+            # Validate the actual GLB payload: one clip only, and every animated node belongs
+            # to the original character's skin joints.
+            import struct, json
+            with open(dest, "rb") as glb:
+              header = glb.read(12)
+              if header[:4] != b"glTF": raise RuntimeError("Invalid GLB header")
+              chunk_len = struct.unpack("<I", glb.read(4))[0]
+              chunk_type = glb.read(4)
+              if chunk_type != b"JSON": raise RuntimeError("Missing GLB JSON chunk")
+              doc = json.loads(glb.read(chunk_len).decode("utf-8"))
+            animations = doc.get("animations", [])
+            if len(animations) != 1:
+              raise RuntimeError(f"{slug} export has {len(animations)} animations, expected exactly one")
+            joints = {doc["nodes"][i].get("name") for skin in doc.get("skins", []) for i in skin.get("joints", [])}
+            animated_nodes = {doc["nodes"][ch["target"]["node"]].get("name")
+                              for anim in animations for ch in anim.get("channels", [])}
+            if not animated_nodes or not animated_nodes.issubset(joints):
+              raise RuntimeError(f"{slug} export contains non-character animation targets: {sorted(animated_nodes-joints)}")
+            print("VALIDATED_EXPORT", dest, "clip", animations[0].get("name"),
+                  "frames", start, end, "meshes", len(target_meshes),
+                  "animated_joints", len(animated_nodes), "motion_delta", round(motion_delta, 5))
             # Reset scene for the next action: reimport source motion rig and re-use target geometry/rig.
             if slug == "run":
               # Keep baked run action but remove it from the active slot before baking walk.
