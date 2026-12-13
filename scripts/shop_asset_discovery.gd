@@ -1,6 +1,7 @@
 extends RefCounted
 ## Discovers preview candidates only. It never edits purchase, ownership, or player catalogs.
 const VEHICLE_MODEL_DIRECTORY := "res://assets/models"
+const VEHICLE_CANDIDATE_DIRECTORY := "res://assets/vehicles"
 const APPROVED_CHARACTER_PATH := "res://assets/TF_char_main_original_textured-rigged.glb"
 const CHARACTER_MODEL_DIRECTORY := "res://assets/characters"
 
@@ -15,6 +16,23 @@ static func discover_vehicle_assets(catalog: Dictionary) -> Array[Dictionary]:
 		var vehicle_id := file_name.get_basename().replace("-", "_")
 		if catalog.has(vehicle_id):
 			discovered.append({"id": vehicle_id, "path": VEHICLE_MODEL_DIRECTORY.path_join(file_name)})
+	var candidates := DirAccess.open(VEHICLE_CANDIDATE_DIRECTORY)
+	if candidates != null:
+		for file_name in candidates.get_files():
+			if not file_name.to_lower().ends_with(".glb"):
+				continue
+			var candidate_id := file_name.get_basename().to_lower().replace("-", "_").replace(" ", "_")
+			var already_listed := false
+			for entry in discovered:
+				if str(entry.get("id", "")) == candidate_id:
+					already_listed = true
+					break
+			if not already_listed:
+				discovered.append({
+					"id": candidate_id,
+					"path": VEHICLE_CANDIDATE_DIRECTORY.path_join(file_name),
+					"catalogued": false
+				})
 	discovered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return str(a.get("id", "")) < str(b.get("id", ""))
 	)
