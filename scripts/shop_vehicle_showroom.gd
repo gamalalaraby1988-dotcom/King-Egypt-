@@ -3,6 +3,7 @@ extends Node3D
 ## Preview-only: never purchases, changes ownership, or changes selected vehicle.
 
 const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
+const VehicleStoreManagerScript = preload("res://scripts/vehicle_store_manager.gd")
 const DISPLAY_HEIGHT := 2.15
 
 var vehicle_root: Node3D
@@ -13,9 +14,11 @@ var _last_pointer := Vector2.ZERO
 var _loading := false
 var _vehicle_entries: Array[Dictionary] = []
 var _vehicle_catalog: Dictionary = {}
+var _vehicle_store: Node
 
 func _ready() -> void:
-	_vehicle_catalog = VehicleStoreManager.get_catalog()
+	_vehicle_store = VehicleStoreManagerScript.new()
+	_vehicle_catalog = _vehicle_store.get_catalog()
 	_vehicle_entries = ShopAssetDiscovery.discover_vehicle_assets(_vehicle_catalog)
 	_build_stage()
 	_build_camera()
