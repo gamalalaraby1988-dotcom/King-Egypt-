@@ -542,7 +542,7 @@ jobs:
                       var pose_rot := target_skeleton.get_bone_pose_rotation(idx)
                       var delta_angle := rest_rot.angle_to(pose_rot)
                       report.append("%s %s ROTATION_DELTA_DEG=%.2f" % [clip, profile_bone, rad_to_deg(delta_angle)])
-                      if delta_angle > 0.5:
+                      if delta_angle > deg_to_rad(0.5):
                           moved += 1
                   report.append("%s TARGET_BONES_MOVED: %d" % [clip, moved])
                   if moved >= 3:
