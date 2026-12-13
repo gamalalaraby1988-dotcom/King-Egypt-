@@ -1,4 +1,5 @@
 name: Inspect Horus Clothes Archives
+# Read-only audit: inspect both clothing source archives before any rigging or merge.
 
 on:
   push:
