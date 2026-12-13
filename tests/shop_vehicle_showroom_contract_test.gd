@@ -33,8 +33,14 @@ func _run_contract() -> void:
 			_fail("vehicle model failed to load: " + vehicle_id)
 			return
 		var vehicle_root := showroom.get_node_or_null("VehiclePreview_" + vehicle_id)
-		if vehicle_root == null or _count_meshes(vehicle_root) < 1:
-			_fail("vehicle preview has no meshes: " + vehicle_id)
+		if vehicle_root == null:
+			_fail("vehicle preview root is missing: " + vehicle_id)
+			return
+		var mesh_count := _count_meshes(vehicle_root)
+		print("VEHICLE_DIAGNOSTIC id=", vehicle_id, " root_type=", vehicle_root.get_class(), " meshes=", mesh_count, " children=", vehicle_root.get_child_count())
+		if mesh_count < 1:
+			_dump_tree(vehicle_root, 0)
+			_fail("vehicle preview has no renderable mesh instances: " + vehicle_id)
 			return
 	print("SHOP_VEHICLE_SHOWROOM_RESULT status=passed vehicles=", ids.size())
 	quit(0)
@@ -44,6 +50,11 @@ func _count_meshes(node: Node) -> int:
 	for child in node.get_children():
 		count += _count_meshes(child)
 	return count
+
+func _dump_tree(node: Node, depth: int) -> void:
+	print("VEHICLE_NODE ", " ".repeat(depth), node.name, " class=", node.get_class())
+	for child in node.get_children():
+		_dump_tree(child, depth + 1)
 
 func _fail(reason: String) -> void:
 	push_error("SHOP_VEHICLE_SHOWROOM_RESULT status=failed reason=" + reason)
