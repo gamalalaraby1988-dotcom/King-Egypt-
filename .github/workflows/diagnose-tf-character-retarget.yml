@@ -1,0 +1,114 @@
+name: Diagnose TF Character Retarget
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/diagnose-tf-character-retarget.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect original rig and motion rig without changing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-retarget-diagnosis
+          cat > /tmp/diagnose.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          root=os.getcwd()
+          char=os.path.join(root,"assets/TF_char_main_original_textured-rigged.glb")
+          motion=os.path.join(root,"assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb")
+          if not os.path.isfile(char) or not os.path.isfile(motion):
+              raise RuntimeError("Required source GLB file missing")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=char)
+          target_arm=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          if len(target_arm)!=1: raise RuntimeError(f"Original armatures: {len(target_arm)}")
+          target=target_arm[0]
+          target_mesh=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          target_materials=sorted({m.name for o in target_mesh for m in o.data.materials if m})
+          target_groups=sorted({g.name for o in target_mesh for g in o.vertex_groups})
+          target_bones={}
+          for b in target.data.bones:
+              target_bones[b.name]={
+                "parent": b.parent.name if b.parent else None,
+                "head": [round(v,5) for v in b.head_local],
+                "tail": [round(v,5) for v in b.tail_local],
+                "length": round(b.length,5),
+                "local_x": [round(v,5) for v in (b.matrix_local.to_3x3() @ Vector((1,0,0)))],
+                "local_y": [round(v,5) for v in (b.matrix_local.to_3x3() @ Vector((0,1,0)))],
+                "local_z": [round(v,5) for v in (b.matrix_local.to_3x3() @ Vector((0,0,1)))],
+              }
+          bpy.ops.import_scene.gltf(filepath=motion)
+          sources=[o for o in bpy.context.scene.objects if o.type=="ARMATURE" and o!=target]
+          if len(sources)!=1: raise RuntimeError(f"Motion armatures: {len(sources)}")
+          source=sources[0]
+          source_actions=[{"name":a.name,"range":[float(a.frame_range[0]),float(a.frame_range[1])]} for a in bpy.data.actions]
+          source_bones={}
+          for b in source.data.bones:
+              source_bones[b.name]={
+                "parent": b.parent.name if b.parent else None,
+                "head": [round(v,5) for v in b.head_local],
+                "tail": [round(v,5) for v in b.tail_local],
+                "length": round(b.length,5),
+                "local_x": [round(v,5) for v in (b.matrix_local.to_3x3() @ Vector((1,0,0)))],
+                "local_y": [round(v,5) for v in (b.matrix_local.to_3x3() @ Vector((0,1,0)))],
+                "local_z": [round(v,5) for v in (b.matrix_local.to_3x3() @ Vector((0,0,1)))],
+              }
+          mapping={
+            "Hips":"pelvis","Spine":"spine_01","Spine1":"spine_02","Spine2":"spine_03",
+            "Neck":"neck_01","Head":"head",
+            "LeftShoulder":"clavicle_l","LeftArm":"upperarm_l","LeftForeArm":"lowerarm_l","LeftHand":"hand_l",
+            "RightShoulder":"clavicle_r","RightArm":"upperarm_r","RightForeArm":"lowerarm_r","RightHand":"hand_r",
+            "LeftUpLeg":"thigh_l","LeftLeg":"calf_l","LeftFoot":"foot_l","LeftToeBase":"ball_l",
+            "RightUpLeg":"thigh_r","RightLeg":"calf_r","RightFoot":"foot_r","RightToeBase":"ball_r"}
+          for side,suffix in [("Left","l"),("Right","r")]:
+            for finger,name in [("Index","index"),("Middle","middle"),("Ring","ring"),("Pinky","pinky"),("Thumb","thumb")]:
+              for i in range(1,4): mapping[f"{side}Hand{finger}{i}"]=f"{name}_{i:02d}_{suffix}"
+          checks=[]
+          for s,d in mapping.items():
+              sn="mixamorig:"+s
+              checks.append({"source":sn,"target":d,"source_found":sn in source_bones,"target_found":d in target_bones,
+                "source_parent":source_bones.get(sn,{}).get("parent"),"target_parent":target_bones.get(d,{}).get("parent"),
+                "source_length":source_bones.get(sn,{}).get("length"),"target_length":target_bones.get(d,{}).get("length")})
+          report={
+            "original_armature":target.name,"original_bone_count":len(target_bones),
+            "original_meshes":[{"name":o.name,"vertices":len(o.data.vertices),"materials":[m.name if m else None for m in o.data.materials],
+              "vertex_groups":len(o.vertex_groups)} for o in target_mesh],
+            "original_material_names":target_materials,"original_vertex_group_names":target_groups,
+            "motion_armature":source.name,"motion_bone_count":len(source_bones),"motion_actions":source_actions,
+            "mapping_count":len(mapping),"mapping_checks":checks,
+            "original_bones":target_bones,"motion_bones":source_bones}
+          out=os.path.join(root,"tf-retarget-diagnosis","retarget_rig_report.json")
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          with open(os.path.join(root,"tf-retarget-diagnosis","retarget_rig_summary.txt"),"w") as f:
+              f.write(f"Original bones: {len(target_bones)}\\nMotion bones: {len(source_bones)}\\nMapped pairs: {len(mapping)}\\n")
+              f.write(f"Missing source mappings: {sum(not x['source_found'] for x in checks)}\\n")
+              f.write(f"Missing target mappings: {sum(not x['target_found'] for x in checks)}\\n")
+              f.write("Actions: "+repr(source_actions)+"\\n")
+              f.write("Original materials: "+repr(target_materials)+"\\n")
+              f.write("Original meshes: "+repr(report["original_meshes"])+"\\n")
+              for x in checks:
+                  if not x["source_found"] or not x["target_found"] or x["source_parent"]!=("mixamorig:"+x["source"].split(":")[-1].rsplit("Hand",1)[0] if False else x["source_parent"]):
+                      f.write(repr(x)+"\\n")
+          print("DIAGNOSIS_COMPLETE",out)
+          print("Original bones",len(target_bones),"motion bones",len(source_bones),"mapped",len(mapping))
+          print("Original materials",target_materials)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/diagnose.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-retarget-diagnosis
+          path: tf-retarget-diagnosis/*
+          if-no-files-found: error
+          retention-days: 14
