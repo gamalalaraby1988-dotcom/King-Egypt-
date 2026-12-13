@@ -118,7 +118,15 @@ jobs:
           dims = hi - lo
           span = max(dims.x, dims.y, dims.z, 0.1)
 
-          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          # Select an engine supported by the installed Blender build.
+          available_engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+          for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "BLENDER_WORKBENCH"):
+              if engine in available_engines:
+                  scene.render.engine = engine
+                  print("Render engine:", engine, flush=True)
+                  break
+          else:
+              raise RuntimeError("No supported render engine found: " + repr(sorted(available_engines)))
           scene.render.resolution_x = 720
           scene.render.resolution_y = 540
           scene.render.resolution_percentage = 65
