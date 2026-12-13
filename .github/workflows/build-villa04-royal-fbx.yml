@@ -23,10 +23,10 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
-      - name: Install Blender and official FBX add-on
+      - name: Install Blender and Python package installer
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender git libegl1 libgl1 libxkbcommon0 libwayland-client0
+          sudo apt-get install -y --no-install-recommends blender git python3-pip libegl1 libgl1 libxkbcommon0 libwayland-client0
           blender --version
 
       - name: Create derived FBX without changing source
@@ -34,6 +34,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p villa04-royal-fbx
+          PYVER=$(blender --background --factory-startup --python-expr 'import sys; print("BLENDER_PY=" + str(sys.version_info.major) + "." + str(sys.version_info.minor))' 2>&1 | sed -n 's/.*BLENDER_PY=//p' | tail -1)
+          if [[ -z "$PYVER" ]]; then
+            echo "Could not detect Blender's embedded Python version"
+            exit 1
+          fi
+          PYTAG=$(printf '%s' "$PYVER" | tr -d '.')
+          mkdir -p "$RUNNER_TEMP/blender-site-packages"
+          python3 -m pip install --target "$RUNNER_TEMP/blender-site-packages" --only-binary=:all: --python-version "$PYVER" --implementation cp --abi "cp${PYTAG}" --platform manylinux2014_x86_64 numpy
+          export PYTHONPATH="$RUNNER_TEMP/blender-site-packages${PYTHONPATH:+:$PYTHONPATH}"
           cat > "$RUNNER_TEMP/build_royal_fbx.py" <<'PY'
           import bpy, json, hashlib
           from pathlib import Path
@@ -112,9 +121,6 @@ jobs:
           for obj in meshes:
               obj.select_set(True)
           bpy.context.view_layer.objects.active = meshes[0]
-          # Use the exporter's stable required filepath argument only.
-          # Blender 5.x exposes a new operator whose RNA metadata lookup can fail
-          # even when the operator itself is callable.
           if not hasattr(bpy.ops.export_scene, "fbx"):
               raise RuntimeError("Official FBX exporter did not register")
           print("Using official Blender FBX exporter")
