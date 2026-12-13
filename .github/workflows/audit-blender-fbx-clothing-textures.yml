@@ -150,3 +150,5 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
+
+# Trigger audit after workflow file is present on the development branch.
