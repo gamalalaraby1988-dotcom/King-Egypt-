@@ -373,9 +373,9 @@ jobs:
                   push_error("MOTION_REPORT_WRITE_FAILED")
                   quit(1)
                   return
-              file.store_string("\\n".join(report) + "\\n")
+              file.store_string("\n".join(report) + "\n")
               file.close()
-              print("\\n".join(report))
+              print("\n".join(report))
               quit(0)
           func _inspect(label: String, path: String, report: PackedStringArray) -> void:
               var doc := GLTFDocument.new()
