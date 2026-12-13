@@ -9,7 +9,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   inspect-original-character:
     runs-on: ubuntu-latest
@@ -25,15 +24,6 @@ jobs:
         with:
           ref: character-preview-
           path: texture-source
-
-      - name: Recover eye texture from historical archive inspection artifact
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: gamalalaraby1988-dotcom/King-Egypt-
-          run-id: 49098657646
-          name: tf-char-textures-historical-inspection
-          path: /tmp/tf-historical-textures
 
       - name: Verify sources and collect original textures
         shell: bash
@@ -169,7 +159,6 @@ jobs:
           connect_color('Fishnet', 'shirt_fn_color.png')
           connect_normal('Fishnet', 'shirt_normal.png')
           connect_alpha('Fishnet', 'shirt_fn_alpha.png')
-          connect_color('eye', 'eye_color.jpg')
           connect_normal('Skirt', 'shirt_normal.png')
 
           model_objects = [o for o in scene.objects if o.type in {'MESH','ARMATURE'}]
