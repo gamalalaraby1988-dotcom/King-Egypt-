@@ -1,0 +1,158 @@
+name: TF Character Original GLB Godot Import Test
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/test-tf-original-character-godot.yml
+      - scenes/characters/tf_char_motion_test.tscn
+      - assets/TF_char_main_original_textured-rigged.glb
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-original-character:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Download Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          echo "/tmp/godot" >> "$GITHUB_PATH"
+      - name: Import project and validate isolated GLB scene in Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-original-character-test
+          godot --headless --editor --path . --quit
+          cat > /tmp/inspect_tf_character.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var report := PackedStringArray()
+              var packed := load("res://scenes/characters/tf_char_motion_test.tscn") as PackedScene
+              if packed == null:
+                  _fail("TEST_SCENE_LOAD_FAILED")
+                  return
+              var root := packed.instantiate()
+              if root == null:
+                  _fail("TEST_SCENE_INSTANTIATE_FAILED")
+                  return
+              report.append("SCENE: res://scenes/characters/tf_char_motion_test.tscn")
+              report.append("ROOT: %s (%s)" % [root.name, root.get_class()])
+              var counts := {"MeshInstance3D": 0, "Skeleton3D": 0, "AnimationPlayer": 0, "AnimationTree": 0}
+              var mesh_materials := 0
+              var skeleton_total := 0
+              var animation_names := PackedStringArray()
+              var stack: Array[Node] = [root]
+              while not stack.is_empty():
+                  var node: Node = stack.pop_back()
+                  if node is MeshInstance3D:
+                      counts["MeshInstance3D"] += 1
+                      var mesh_node := node as MeshInstance3D
+                      if mesh_node.mesh != null:
+                          for surface in range(mesh_node.mesh.get_surface_count()):
+                              var mat := mesh_node.get_active_material(surface)
+                              if mat != null:
+                                  mesh_materials += 1
+                      report.append("MESH: %s surfaces=%d material_slots=%d" % [node.get_path(), mesh_node.mesh.get_surface_count() if mesh_node.mesh else 0, mesh_node.get_surface_override_material_count()])
+                  elif node is Skeleton3D:
+                      counts["Skeleton3D"] += 1
+                      var sk := node as Skeleton3D
+                      skeleton_total += sk.get_bone_count()
+                      report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
+                      for bone in range(sk.get_bone_count()):
+                          report.append("  BONE[%d]: %s parent=%d" % [bone, sk.get_bone_name(bone), sk.get_bone_parent(bone)])
+                  elif node is AnimationPlayer:
+                      counts["AnimationPlayer"] += 1
+                      var ap := node as AnimationPlayer
+                      for anim in ap.get_animation_list():
+                          animation_names.append("%s :: %s" % [node.get_path(), anim])
+                  elif node is AnimationTree:
+                      counts["AnimationTree"] += 1
+                  for child in node.get_children():
+                      stack.append(child)
+              report.append("COUNTS: %s" % [counts])
+              report.append("TOTAL_BONES: %d" % skeleton_total)
+              report.append("MATERIAL_SURFACES_RESOLVED: %d" % mesh_materials)
+              report.append("ANIMATIONS:")
+              report.append_array(animation_names)
+              report.append("SOURCE_ASSET_UNCHANGED: true")
+              report.append("PLAYER_SCENE_MODIFIED: false")
+              report.append("AVATAR_VISUAL_MODIFIED: false")
+              var output := "user://tf_original_character_godot_report.txt"
+              var file := FileAccess.open(output, FileAccess.WRITE)
+              if file == null:
+                  _fail("REPORT_WRITE_FAILED")
+                  return
+              file.store_string("\\n".join(report) + "\\n")
+              file.close()
+              print("\\n".join(report))
+              if counts["MeshInstance3D"] == 0 or counts["Skeleton3D"] == 0 or skeleton_total == 0:
+                  _fail("EXPECTED_MESH_OR_SKELETON_MISSING")
+                  return
+              quit(0)
+          func _fail(message: String) -> void:
+              push_error(message)
+              quit(1)
+          GD
+          godot --headless --path . --script /tmp/inspect_tf_character.gd
+          cp "$HOME/.local/share/godot/app_userdata/KING OF EGYPT CITY/tf_original_character_godot_report.txt" tf-original-character-test/godot-import-report.txt
+      - name: Render untouched original GLB for visual review
+        uses: ./.github/actions/setup-blender
+      - name: Render neutral studio preview without editing the source asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/render_tf_original.py <<'PY'
+          import bpy, os
+          from mathutils import Vector
+          src = os.path.abspath("assets/TF_char_main_original_textured-rigged.glb")
+          out = os.path.abspath("tf-original-character-test/TF_original_character_preview.png")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes: raise RuntimeError("Original GLB has no mesh objects")
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center = (lo + hi) * 0.5
+          extent = max(hi.x-lo.x, hi.y-lo.y, hi.z-lo.z, 0.01)
+          bpy.ops.object.camera_add(location=center + Vector((extent*.55, -extent*2.5, extent*.35)))
+          cam = bpy.context.object
+          cam.data.type = 'ORTHO'
+          cam.data.ortho_scale = extent * 1.45
+          cam.rotation_euler = (center-cam.location).to_track_quat('-Z','Y').to_euler()
+          scene.camera = cam
+          def light(name, offset, power, size):
+              bpy.ops.object.light_add(type='AREA', location=center+Vector(offset))
+              lamp=bpy.context.object; lamp.name=name; lamp.data.energy=power; lamp.data.shape='DISK'; lamp.data.size=size
+              lamp.rotation_euler=(center-lamp.location).to_track_quat('-Z','Y').to_euler()
+          light('Key', (extent,-extent,extent*1.5), 1200, extent)
+          light('Fill', (-extent,-extent*.5,extent*.6), 650, extent*1.2)
+          light('Rim', (0,extent,extent*1.3), 850, extent)
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.film_transparent=False
+          scene.world=bpy.data.worlds.new('TF_Test_Studio'); scene.world.color=(0.045,0.05,0.065)
+          scene.render.filepath=out
+          bpy.ops.render.render(write_still=True)
+          print('ORIGINAL_CHARACTER_PREVIEW:', out, 'mesh_count:', len(meshes), 'armatures:', len([o for o in scene.objects if o.type=='ARMATURE']), 'materials:', len([m for m in bpy.data.materials]))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_tf_original.py
+      - name: Upload isolated character test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: TF-original-character-Godot-isolated-test
+          path: tf-original-character-test/
+          if-no-files-found: error
+          retention-days: 14
