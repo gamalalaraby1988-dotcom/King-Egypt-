@@ -539,9 +539,9 @@ jobs:
               if file == null:
                   _fail("RETARGET_REPORT_WRITE_FAILED")
                   return
-              file.store_string("\\n".join(report) + "\\n")
+              file.store_string("\n".join(report) + "\n")
               file.close()
-              print("\\n".join(report))
+              print("\n".join(report))
               if checked != 2:
                   _fail("RETARGET_DID_NOT_MOVE_EXPECTED_TARGET_BONES")
                   return
