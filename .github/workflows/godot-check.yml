@@ -1431,4 +1431,589 @@ jobs:
           name: TF-original-character-textured-candidate
           path: tf-original-character-test/
           if-no-files-found: error
+          retention-days: 14  inspect-original-character:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Checkout original texture source branch
+        uses: actions/checkout@v4
+        with:
+          ref: character-preview-
+          path: texture-source
+
+      - name: Verify sources and collect original textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "assets/TF_char_main.blend"
+          test -s "assets/TF_char_main_original_textured-rigged.glb"
+          mkdir -p tf-original-character-test/textures
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f -name "*.png" -exec cp -v {} tf-original-character-test/textures/ \;
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f -name "*.jpg" -exec cp -v {} tf-original-character-test/textures/ \;
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f -name "*.jpeg" -exec cp -v {} tf-original-character-test/textures/ \;
+          test -s tf-original-character-test/textures/body_low-color_.png
+          test -s tf-original-character-test/textures/bag_low-color.png
+          test -s tf-original-character-test/textures/lowerbody_color.png
+          test -s tf-original-character-test/textures/shirt_fn_color.png
+          ls -lh tf-original-character-test/textures
+
+      - name: Prepare Blender
+        uses: ./.github/actions/setup-blender
+
+      - name: Reconnect original textures and create isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/build_tf_candidate.py <<'PY'
+          import bpy, os, json, struct
+          from pathlib import Path
+          from mathutils import Vector
+          root = Path(os.getcwd())
+          out = root / "tf-original-character-test"
+          tex = out / "textures"
+          blend = root / "assets/TF_char_main.blend"
+          source_glb = root / "assets/TF_char_main_original_textured-rigged.glb"
+          candidate = out / "TF_char_main_textured_candidate.glb"
+
+          # Recover the packed hair alpha from the original Blender source, if present.
+          bpy.ops.wm.open_mainfile(filepath=str(blend))
+          hair_alpha_path = tex / "hair_alpha.png"
+          hair_alpha = next((im for im in bpy.data.images if im.name.lower().startswith("hair_alpha")), None)
+          if hair_alpha and hair_alpha.packed_file:
+              hair_alpha.filepath_raw = str(hair_alpha_path)
+              hair_alpha.file_format = 'PNG'
+              hair_alpha.save()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+
+          # Import the already-rigged original GLB, preserving its 66-bone skeleton.
+          bpy.ops.import_scene.gltf(filepath=str(source_glb))
+          scene = bpy.context.scene
+          removed = []
+          for obj in list(scene.objects):
+              if obj.name.lower() == "bag_low_display":
+                  removed.append(obj.name)
+                  bpy.data.objects.remove(obj, do_unlink=True)
+
+          def load_image(filename, colorspace):
+              path = tex / filename
+              if not path.is_file():
+                  raise RuntimeError("Required source texture missing: " + str(path))
+              img = bpy.data.images.load(str(path), check_existing=True)
+              img.colorspace_settings.name = colorspace
+              return img
+
+          material_report = []
+          def material(name):
+              m = bpy.data.materials.get(name)
+              if m is None:
+                  raise RuntimeError("Expected material missing: " + name)
+              m.use_nodes = True
+              bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+              if bsdf is None:
+                  bsdf = m.node_tree.nodes.new('ShaderNodeBsdfPrincipled')
+                  output = next((n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+                  if output is None:
+                      output = m.node_tree.nodes.new('ShaderNodeOutputMaterial')
+                  m.node_tree.links.new(bsdf.outputs['BSDF'], output.inputs['Surface'])
+              return m, bsdf
+
+          def clear_input(m, bsdf, socket_name):
+              target = bsdf.inputs[socket_name]
+              for link in list(m.node_tree.links):
+                  if link.to_node == bsdf and link.to_socket == target:
+                      m.node_tree.links.remove(link)
+
+          def connect_color(mat_name, filename):
+              m, bsdf = material(mat_name)
+              clear_input(m, bsdf, 'Base Color')
+              img = load_image(filename, 'sRGB')
+              node = m.node_tree.nodes.new('ShaderNodeTexImage')
+              node.name = "Restored_" + filename
+              node.image = img
+              m.node_tree.links.new(node.outputs['Color'], bsdf.inputs['Base Color'])
+              material_report.append({"material":mat_name,"base_color_texture":filename,"size":list(img.size)})
+
+          def connect_normal(mat_name, filename):
+              m, bsdf = material(mat_name)
+              clear_input(m, bsdf, 'Normal')
+              img = load_image(filename, 'Non-Color')
+              texnode = m.node_tree.nodes.new('ShaderNodeTexImage')
+              texnode.name = "Restored_Normal_" + filename
+              texnode.image = img
+              normal = m.node_tree.nodes.new('ShaderNodeNormalMap')
+              m.node_tree.links.new(texnode.outputs['Color'], normal.inputs['Color'])
+              m.node_tree.links.new(normal.outputs['Normal'], bsdf.inputs['Normal'])
+              material_report.append({"material":mat_name,"normal_texture":filename,"size":list(img.size)})
+
+          def connect_alpha(mat_name, filename):
+              m, bsdf = material(mat_name)
+              clear_input(m, bsdf, 'Alpha')
+              img = load_image(filename, 'Non-Color')
+              node = m.node_tree.nodes.new('ShaderNodeTexImage')
+              node.name = "Restored_Alpha_" + filename
+              node.image = img
+              m.node_tree.links.new(node.outputs['Color'], bsdf.inputs['Alpha'])
+              try:
+                  m.surface_render_method = 'DITHERED'
+              except Exception:
+                  pass
+              material_report.append({"material":mat_name,"alpha_texture":filename,"size":list(img.size)})
+
+          # Restore only source-backed maps with direct filename/material correspondence.
+          connect_color('bag', 'bag_low-color.png')
+          connect_normal('bag', 'bag_low-normal.png')
+          connect_color('body_', 'body_low-color_.png')
+          connect_normal('body_', 'body_normal_.png')
+          connect_color('body_.001', 'body_low-color_.png')
+          connect_normal('body_.001', 'body_normal_.png')
+          connect_color('pant', 'lowerbody_color.png')
+          connect_normal('pant', 'lowerbody_normal.png')
+          connect_color('Hair_main', 'hair_color.png')
+          connect_normal('Hair_main', 'hair_normal.png')
+          if hair_alpha_path.is_file():
+              connect_alpha('Hair_main', 'hair_alpha.png')
+          connect_color('Fishnet', 'shirt_fn_color.png')
+          connect_normal('Fishnet', 'shirt_normal.png')
+          connect_alpha('Fishnet', 'shirt_fn_alpha.png')
+          connect_normal('Skirt', 'shirt_normal.png')
+
+          # Remove only the 1x1 placeholder image nodes inherited from the source GLB.
+          for mat in bpy.data.materials:
+              if not mat or not mat.use_nodes:
+                  continue
+              for node in list(mat.node_tree.nodes):
+                  if node.type == 'TEX_IMAGE' and node.image:
+                      if int(node.image.size[0]) <= 1 or int(node.image.size[1]) <= 1:
+                          mat.node_tree.nodes.remove(node)
+
+          model_objects = [o for o in scene.objects if o.type in {'MESH','ARMATURE'}]
+          if not any(o.type == 'MESH' for o in model_objects):
+              raise RuntimeError("No character mesh objects after import")
+          bpy.ops.object.select_all(action='DESELECT')
+          for obj in model_objects:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = next(o for o in model_objects if o.type == 'MESH')
+          result = bpy.ops.export_scene.gltf(
+              filepath=str(candidate), export_format='GLB', use_selection=True,
+              export_materials='EXPORT', export_image_format='AUTO',
+              export_texcoords=True, export_normals=True, export_tangents=True,
+              export_skins=True, export_animations=True
+          )
+          if 'FINISHED' not in result or not candidate.is_file() or candidate.stat().st_size < 100000:
+              raise RuntimeError("Textured candidate GLB export failed: " + str(result))
+
+          # Verify that image payloads are real embedded images, not 1x1 placeholder files.
+          data = candidate.read_bytes()
+          magic, version, total = struct.unpack_from('<4sII', data, 0)
+          if magic != b'glTF' or version != 2:
+              raise RuntimeError("Candidate is not a valid GLB 2.0 file")
+          json_len, json_type = struct.unpack_from('<I4s', data, 12)
+          gltf = json.loads(data[20:20+json_len].decode('utf-8').rstrip(' \\t\\r\n'))
+          image_rows = []
+          for im in gltf.get('images', []):
+              view = gltf.get('bufferViews', [])[im['bufferView']]
+              image_rows.append({"name":im.get('name'),"mimeType":im.get('mimeType'),"embedded_bytes":view.get('byteLength',0)})
+          if not image_rows or any(x['embedded_bytes'] < 10000 for x in image_rows):
+              raise RuntimeError("Candidate GLB still contains missing/placeholder image payloads: " + json.dumps(image_rows))
+          report = {
+              "candidate": candidate.name,
+              "candidate_bytes": candidate.stat().st_size,
+              "source_rigged_glb_unchanged": True,
+              "source_blend_unchanged": True,
+              "removed_duplicate_object": removed,
+              "materials_restored": material_report,
+              "embedded_images": image_rows,
+              "mesh_objects": [{"name":o.name,"vertices":len(o.data.vertices)} for o in model_objects if o.type=='MESH'],
+              "armatures": [{"name":o.name,"bones":len(o.data.bones)} for o in model_objects if o.type=='ARMATURE']
+          }
+          (out/'texture-relink-report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/build_tf_candidate.py
+
+      - name: Render final exported candidate for visual review
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/render_tf_candidate.py <<'PY'
+          import bpy, os
+          from mathutils import Vector
+          src = os.path.abspath("tf-original-character-test/TF_char_main_textured_candidate.glb")
+          out = os.path.abspath("tf-original-character-test/TF_original_character_textured_preview.png")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("Candidate GLB has no mesh objects")
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center = (lo + hi) * 0.5
+          extent = max(hi.x-lo.x, hi.y-lo.y, hi.z-lo.z, 0.01)
+          bpy.ops.object.camera_add(location=center + Vector((extent*.55, -extent*2.5, extent*.35)))
+          cam = bpy.context.object
+          cam.data.type = 'ORTHO'
+          cam.data.ortho_scale = extent * 1.12
+          cam.rotation_euler = (center-cam.location).to_track_quat('-Z','Y').to_euler()
+          scene.camera = cam
+          def light(name, offset, power, size):
+              bpy.ops.object.light_add(type='AREA', location=center+Vector(offset))
+              lamp=bpy.context.object
+              lamp.name=name
+              lamp.data.energy=power
+              lamp.data.shape='DISK'
+              lamp.data.size=size
+              lamp.rotation_euler=(center-lamp.location).to_track_quat('-Z','Y').to_euler()
+          light('Key', (extent,-extent,extent*1.5), 260, extent)
+          light('Fill', (-extent,-extent*.5,extent*.6), 110, extent*1.2)
+          light('Rim', (0,extent,extent*1.3), 160, extent)
+          scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.view_settings.view_transform='Standard'
+          scene.view_settings.look='Medium High Contrast'
+          scene.view_settings.exposure=-0.5
+          scene.render.resolution_x=900
+          scene.render.resolution_y=900
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.world=bpy.data.worlds.new('TF_Test_Studio')
+          scene.world.color=(0.045,0.05,0.065)
+          scene.render.filepath=out
+          bpy.ops.render.render(write_still=True)
+          print("TEXTURED_CANDIDATE_PREVIEW:", out)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_tf_candidate.py
+
+      - name: Download Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Inspect textured candidate through Godot glTF runtime loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_tf_character.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var report := PackedStringArray()
+              var doc := GLTFDocument.new()
+              var state := GLTFState.new()
+              var err := doc.append_from_file("res://tf-original-character-test/TF_char_main_textured_candidate.glb", state)
+              if err != OK:
+                  _fail("GLTF_PARSE_FAILED: %s" % error_string(err))
+                  return
+              var root := doc.generate_scene(state)
+              if root == null:
+                  _fail("GLTF_SCENE_GENERATION_FAILED")
+                  return
+              report.append("SOURCE: res://tf-original-character-test/TF_char_main_textured_candidate.glb")
+              report.append("ROOT: %s (%s)" % [root.name, root.get_class()])
+              var mesh_count: int = 0
+              var skeleton_count: int = 0
+              var bone_count: int = 0
+              var material_count: int = 0
+              var animation_count: int = 0
+              var stack: Array[Node] = [root]
+              while not stack.is_empty():
+                  var node: Node = stack.pop_back()
+                  if node is MeshInstance3D:
+                      mesh_count += 1
+                      var mesh_node := node as MeshInstance3D
+                      var surfaces := mesh_node.mesh.get_surface_count() if mesh_node.mesh else 0
+                      report.append("MESH: %s surfaces=%d" % [node.get_path(), surfaces])
+                      if mesh_node.mesh:
+                          for surface in range(surfaces):
+                              var mat := mesh_node.get_active_material(surface)
+                              if mat != null:
+                                  material_count += 1
+                                  report.append("MATERIAL: %s" % mat.resource_name)
+                  elif node is AnimationPlayer:
+                      var ap := node as AnimationPlayer
+                      for anim_name in ap.get_animation_list():
+                          animation_count += 1
+                          report.append("ANIMATION: %s :: %s" % [node.get_path(), anim_name])
+                  elif node is Skeleton3D:
+                      skeleton_count += 1
+                      var sk := node as Skeleton3D
+                      bone_count += sk.get_bone_count()
+                      report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
+                  for child in node.get_children():
+                      stack.append(child)
+              report.append("MESH_COUNT: %d" % mesh_count)
+              report.append("SKELETON_COUNT: %d" % skeleton_count)
+              report.append("TOTAL_BONES: %d" % bone_count)
+              report.append("MATERIAL_SURFACES_RESOLVED: %d" % material_count)
+              report.append("ANIMATION_COUNT: %d" % animation_count)
+              report.append("SOURCE_ASSET_UNCHANGED: true")
+              report.append("PLAYER_SCENE_MODIFIED: false")
+              report.append("AVATAR_VISUAL_MODIFIED: false")
+              var file := FileAccess.open("/tmp/tf_original_character_godot_report.txt", FileAccess.WRITE)
+              if file == null:
+                  _fail("REPORT_WRITE_FAILED")
+                  return
+              file.store_string("\n".join(report) + "\n")
+              file.close()
+              print("\n".join(report))
+              if mesh_count == 0 or skeleton_count == 0 or bone_count == 0 or material_count == 0:
+                  _fail("EXPECTED_MESH_SKELETON_OR_MATERIAL_MISSING")
+                  return
+              quit(0)
+          func _fail(message: String) -> void:
+              push_error(message)
+              quit(1)
+          GD
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_character.gd
+          cp /tmp/tf_original_character_godot_report.txt tf-original-character-test/godot-import-report.txt
+
+      - name: Inspect walk-run source and target skeleton compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_tf_motion_sources.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var report := PackedStringArray()
+              _inspect("TARGET", "res://tf-original-character-test/TF_char_main_textured_candidate.glb", report)
+              _inspect("MOTION_SOURCE", "res://assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb", report)
+              var file := FileAccess.open("/tmp/tf_motion_compatibility_report.txt", FileAccess.WRITE)
+              if file == null:
+                  push_error("MOTION_REPORT_WRITE_FAILED")
+                  quit(1)
+                  return
+              file.store_string("\n".join(report) + "\n")
+              file.close()
+              print("\n".join(report))
+              quit(0)
+          func _inspect(label: String, path: String, report: PackedStringArray) -> void:
+              var doc := GLTFDocument.new()
+              var state := GLTFState.new()
+              var err := doc.append_from_file(path, state)
+              if err != OK:
+                  report.append("%s_LOAD_ERROR: %s" % [label, error_string(err)])
+                  return
+              var root := doc.generate_scene(state)
+              if root == null:
+                  report.append("%s_SCENE_ERROR" % label)
+                  return
+              report.append("=== %s ===" % label)
+              var stack: Array[Node] = [root]
+              while not stack.is_empty():
+                  var node: Node = stack.pop_back()
+                  if node is Skeleton3D:
+                      var sk := node as Skeleton3D
+                      report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
+                      for bone in range(sk.get_bone_count()):
+                          report.append("BONE: %s" % sk.get_bone_name(bone))
+                  elif node is AnimationPlayer:
+                      var ap := node as AnimationPlayer
+                      for anim_name in ap.get_animation_list():
+                          var anim := ap.get_animation(anim_name)
+                          report.append("ANIMATION: %s" % anim_name)
+                          report.append("  LENGTH: %.3f" % anim.length)
+                          report.append("  TRACKS: %d" % anim.get_track_count())
+                          for track in range(anim.get_track_count()):
+                              report.append("  TRACK_PATH: %s" % anim.track_get_path(track))
+                  for child in node.get_children():
+                      stack.append(child)
+          GD
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_motion_sources.gd
+          cp /tmp/tf_motion_compatibility_report.txt tf-original-character-test/motion-compatibility-report.txt
+
+      - name: Test Godot humanoid retarget on isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/test_tf_retarget.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var report := PackedStringArray()
+              var target_doc := GLTFDocument.new()
+              var target_state := GLTFState.new()
+              var target_err := target_doc.append_from_file("res://tf-original-character-test/TF_char_main_textured_candidate.glb", target_state)
+              if target_err != OK:
+                  _fail("TARGET_LOAD_FAILED")
+                  return
+              var target_root := target_doc.generate_scene(target_state)
+              var source_doc := GLTFDocument.new()
+              var source_state := GLTFState.new()
+              var source_err := source_doc.append_from_file("res://assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb", source_state)
+              if source_err != OK:
+                  _fail("SOURCE_LOAD_FAILED")
+                  return
+              var source_root := source_doc.generate_scene(source_state)
+              var source_skeleton := _find_skeleton(source_root)
+              var target_skeleton := _find_skeleton(target_root)
+              var source_player := _find_player(source_root)
+              if source_skeleton == null or target_skeleton == null or source_player == null:
+                  _fail("REQUIRED_SOURCE_OR_TARGET_NODES_MISSING")
+                  return
+
+              var target_map := {
+                  "Root":"root", "Hips":"pelvis", "Spine":"spine_01", "Chest":"spine_02",
+                  "UpperChest":"spine_03", "Neck":"neck_01", "Head":"head",
+                  "LeftShoulder":"clavicle_l", "LeftUpperArm":"upperarm_l", "LeftLowerArm":"lowerarm_l", "LeftHand":"hand_l",
+                  "LeftThumbMetacarpal":"thumb_01_l", "LeftThumbProximal":"thumb_02_l", "LeftThumbDistal":"thumb_03_l",
+                  "LeftIndexProximal":"index_01_l", "LeftIndexIntermediate":"index_02_l", "LeftIndexDistal":"index_03_l",
+                  "LeftMiddleProximal":"middle_01_l", "LeftMiddleIntermediate":"middle_02_l", "LeftMiddleDistal":"middle_03_l",
+                  "LeftRingProximal":"ring_01_l", "LeftRingIntermediate":"ring_02_l", "LeftRingDistal":"ring_03_l",
+                  "LeftLittleProximal":"pinky_01_l", "LeftLittleIntermediate":"pinky_02_l", "LeftLittleDistal":"pinky_03_l",
+                  "RightShoulder":"clavicle_r", "RightUpperArm":"upperarm_r", "RightLowerArm":"lowerarm_r", "RightHand":"hand_r",
+                  "RightThumbMetacarpal":"thumb_01_r", "RightThumbProximal":"thumb_02_r", "RightThumbDistal":"thumb_03_r",
+                  "RightIndexProximal":"index_01_r", "RightIndexIntermediate":"index_02_r", "RightIndexDistal":"index_03_r",
+                  "RightMiddleProximal":"middle_01_r", "RightMiddleIntermediate":"middle_02_r", "RightMiddleDistal":"middle_03_r",
+                  "RightRingProximal":"ring_01_r", "RightRingIntermediate":"ring_02_r", "RightRingDistal":"ring_03_r",
+                  "RightLittleProximal":"pinky_01_r", "RightLittleIntermediate":"pinky_02_r", "RightLittleDistal":"pinky_03_r",
+                  "LeftUpperLeg":"thigh_l", "LeftLowerLeg":"calf_l", "LeftFoot":"foot_l", "LeftToes":"ball_l",
+                  "RightUpperLeg":"thigh_r", "RightLowerLeg":"calf_r", "RightFoot":"foot_r", "RightToes":"ball_r"
+              }
+              var source_map := {
+                  "Hips":"mixamorig_Hips", "Spine":"mixamorig_Spine", "Chest":"mixamorig_Spine1",
+                  "UpperChest":"mixamorig_Spine2", "Neck":"mixamorig_Neck", "Head":"mixamorig_Head",
+                  "LeftShoulder":"mixamorig_LeftShoulder", "LeftUpperArm":"mixamorig_LeftArm",
+                  "LeftLowerArm":"mixamorig_LeftForeArm", "LeftHand":"mixamorig_LeftHand",
+                  "LeftThumbMetacarpal":"mixamorig_LeftHandThumb1", "LeftThumbProximal":"mixamorig_LeftHandThumb2",
+                  "LeftThumbDistal":"mixamorig_LeftHandThumb3",
+                  "LeftIndexProximal":"mixamorig_LeftHandIndex1", "LeftIndexIntermediate":"mixamorig_LeftHandIndex2",
+                  "LeftIndexDistal":"mixamorig_LeftHandIndex3",
+                  "LeftMiddleProximal":"mixamorig_LeftHandMiddle1", "LeftMiddleIntermediate":"mixamorig_LeftHandMiddle2",
+                  "LeftMiddleDistal":"mixamorig_LeftHandMiddle3",
+                  "LeftRingProximal":"mixamorig_LeftHandRing1", "LeftRingIntermediate":"mixamorig_LeftHandRing2",
+                  "LeftRingDistal":"mixamorig_LeftHandRing3",
+                  "LeftLittleProximal":"mixamorig_LeftHandPinky1", "LeftLittleIntermediate":"mixamorig_LeftHandPinky2",
+                  "LeftLittleDistal":"mixamorig_LeftHandPinky3",
+                  "RightShoulder":"mixamorig_RightShoulder", "RightUpperArm":"mixamorig_RightArm",
+                  "RightLowerArm":"mixamorig_RightForeArm", "RightHand":"mixamorig_RightHand",
+                  "RightThumbMetacarpal":"mixamorig_RightHandThumb1", "RightThumbProximal":"mixamorig_RightHandThumb2",
+                  "RightThumbDistal":"mixamorig_RightHandThumb3",
+                  "RightIndexProximal":"mixamorig_RightHandIndex1", "RightIndexIntermediate":"mixamorig_RightHandIndex2",
+                  "RightIndexDistal":"mixamorig_RightHandIndex3",
+                  "RightMiddleProximal":"mixamorig_RightHandMiddle1", "RightMiddleIntermediate":"mixamorig_RightHandMiddle2",
+                  "RightMiddleDistal":"mixamorig_RightHandMiddle3",
+                  "RightRingProximal":"mixamorig_RightHandRing1", "RightRingIntermediate":"mixamorig_RightHandRing2",
+                  "RightRingDistal":"mixamorig_RightHandRing3",
+                  "RightLittleProximal":"mixamorig_RightHandPinky1", "RightLittleIntermediate":"mixamorig_RightHandPinky2",
+                  "RightLittleDistal":"mixamorig_RightHandPinky3",
+                  "LeftUpperLeg":"mixamorig_LeftUpLeg", "LeftLowerLeg":"mixamorig_LeftLeg",
+                  "LeftFoot":"mixamorig_LeftFoot", "LeftToes":"mixamorig_LeftToeBase",
+                  "RightUpperLeg":"mixamorig_RightUpLeg", "RightLowerLeg":"mixamorig_RightLeg",
+                  "RightFoot":"mixamorig_RightFoot", "RightToes":"mixamorig_RightToeBase"
+              }
+              var source_renamed := _rename_skeleton(source_skeleton, source_map)
+              var target_renamed := _rename_skeleton(target_skeleton, target_map)
+              _rewrite_animation_paths(source_player, source_map)
+              for node in _all_nodes(source_root):
+                  if node is MeshInstance3D:
+                      (node as MeshInstance3D).visible = false
+              source_skeleton.add_child(target_root)
+              var modifier := RetargetModifier3D.new()
+              modifier.profile = SkeletonProfileHumanoid.new()
+              modifier.use_global_pose = false
+              source_skeleton.add_child(modifier)
+              root.add_child(source_root)
+              report.append("SOURCE_BONES_RENAMED: %d" % source_renamed)
+              report.append("TARGET_BONES_RENAMED: %d" % target_renamed)
+              report.append("TARGET_BONES: %d" % target_skeleton.get_bone_count())
+              report.append("RETARGET_MODIFIER_CREATED: true")
+              var checked := 0
+              for clip in ["Walking", "Running"]:
+                  if not source_player.has_animation(clip):
+                      report.append("CLIP_MISSING: " + clip)
+                      continue
+                  source_player.play(clip)
+                  source_player.seek(0.0, true)
+                  await process_frame
+                  source_player.advance(0.3)
+                  await process_frame
+                  source_skeleton.force_update_all_bone_transforms()
+                  target_skeleton.force_update_all_bone_transforms()
+                  var moved := 0
+                  for profile_bone in ["Hips","Spine","Chest","LeftUpperArm","RightUpperArm","LeftUpperLeg","RightUpperLeg"]:
+                      var idx := target_skeleton.find_bone(profile_bone)
+                      if idx < 0:
+                          continue
+                      var rest_rot := target_skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+                      var pose_rot := target_skeleton.get_bone_pose_rotation(idx)
+                      var delta_angle := rest_rot.angle_to(pose_rot)
+                      report.append("%s %s ROTATION_DELTA_DEG=%.2f" % [clip, profile_bone, rad_to_deg(delta_angle)])
+                      if delta_angle > 0.5:
+                          moved += 1
+                  report.append("%s TARGET_BONES_MOVED: %d" % [clip, moved])
+                  if moved >= 3:
+                      checked += 1
+              var file := FileAccess.open("/tmp/tf_retarget_test_report.txt", FileAccess.WRITE)
+              if file == null:
+                  _fail("RETARGET_REPORT_WRITE_FAILED")
+                  return
+              file.store_string("\n".join(report) + "\n")
+              file.close()
+              print("\n".join(report))
+              if checked != 2:
+                  _fail("RETARGET_DID_NOT_MOVE_EXPECTED_TARGET_BONES")
+                  return
+              quit(0)
+          func _find_skeleton(node: Node) -> Skeleton3D:
+              for child in node.get_children():
+                  if child is Skeleton3D:
+                      return child as Skeleton3D
+                  var found := _find_skeleton(child)
+                  if found != null:
+                      return found
+              return null
+          func _find_player(node: Node) -> AnimationPlayer:
+              if node is AnimationPlayer:
+                  return node as AnimationPlayer
+              for child in node.get_children():
+                  var found := _find_player(child)
+                  if found != null:
+                      return found
+              return null
+          func _all_nodes(node: Node) -> Array[Node]:
+              var out: Array[Node] = [node]
+              for child in node.get_children():
+                  out.append_array(_all_nodes(child))
+              return out
+          func _rename_skeleton(sk: Skeleton3D, mapping: Dictionary) -> int:
+              var count := 0
+              for profile_name in mapping:
+                  var idx := sk.find_bone(StringName(mapping[profile_name]))
+                  if idx >= 0:
+                      sk.set_bone_name(idx, StringName(profile_name))
+                      count += 1
+              return count
+          func _rewrite_animation_paths(player: AnimationPlayer, mapping: Dictionary) -> void:
+              for clip in player.get_animation_list():
+                  var anim := player.get_animation(clip)
+                  for track in range(anim.get_track_count()):
+                      var path_text := str(anim.track_get_path(track))
+                      for profile_name in mapping:
+                          path_text = path_text.replace(String(mapping[profile_name]), String(profile_name))
+                      anim.track_set_path(track, NodePath(path_text))
+          func _fail(message: String) -> void:
+              push_error(message)
+              quit(1)
+          GD
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/test_tf_retarget.gd
+          cp /tmp/tf_retarget_test_report.txt tf-original-character-test/retarget-test-report.txt
+
+      - name: Upload isolated textured character candidate and preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: TF-original-character-textured-candidate
+          path: tf-original-character-test/
+          if-no-files-found: error
           retention-days: 14
