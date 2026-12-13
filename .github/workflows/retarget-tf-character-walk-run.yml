@@ -131,3 +131,5 @@ jobs:
           path: tf-character-retarget/*.glb
           if-no-files-found: error
           retention-days: 14
+
+# Trigger isolated retarget preview workflow.
