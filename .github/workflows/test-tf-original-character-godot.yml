@@ -113,7 +113,7 @@ jobs:
               var skeleton_count := 0
               var bone_count := 0
               var material_count := 0
-              var animation_count := state.get_animation_count()
+              var animation_count: int = 0
               var stack: Array[Node] = [root]
               while not stack.is_empty():
                   var node: Node = stack.pop_back()
@@ -128,6 +128,11 @@ jobs:
                               if mat != null:
                                   material_count += 1
                                   report.append("  MATERIAL: %s" % mat.resource_name)
+                  elif node is AnimationPlayer:
+                      var ap := node as AnimationPlayer
+                      for anim_name in ap.get_animation_list():
+                          animation_count += 1
+                          report.append("ANIMATION: %s :: %s" % [node.get_path(), anim_name])
                   elif node is Skeleton3D:
                       skeleton_count += 1
                       var sk := node as Skeleton3D
