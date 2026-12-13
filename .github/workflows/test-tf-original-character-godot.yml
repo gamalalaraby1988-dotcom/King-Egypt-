@@ -4,6 +4,7 @@ on:
     branches: [feature/expanded-city-master-plan]
     paths:
       - .github/workflows/test-tf-original-character-godot.yml
+      - assets/TF_char_main.blend
       - assets/TF_char_main_original_textured-rigged.glb
   workflow_dispatch:
 permissions:
@@ -11,39 +12,205 @@ permissions:
 jobs:
   inspect-original-character:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout development branch
         uses: actions/checkout@v4
         with:
           ref: feature/expanded-city-master-plan
 
-      - name: Verify original source asset exists
+      - name: Checkout original texture source branch
+        uses: actions/checkout@v4
+        with:
+          ref: character-preview-
+          path: texture-source
+
+      - name: Verify sources and collect original textures
         shell: bash
         run: |
           set -euo pipefail
+          test -s "assets/TF_char_main.blend"
           test -s "assets/TF_char_main_original_textured-rigged.glb"
-          ls -lh "assets/TF_char_main_original_textured-rigged.glb"
-          mkdir -p tf-original-character-test
+          mkdir -p tf-original-character-test/textures
+          find "texture-source/home/runner/work/_temp/character-preview/textures" -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \\) -exec cp -v {} tf-original-character-test/textures/ \\;
+          test -s tf-original-character-test/textures/body_low-color_.png
+          test -s tf-original-character-test/textures/bag_low-color.png
+          test -s tf-original-character-test/textures/lowerbody_color.png
+          test -s tf-original-character-test/textures/shirt_fn_color.png
+          ls -lh tf-original-character-test/textures
 
       - name: Prepare Blender
         uses: ./.github/actions/setup-blender
 
-      - name: Render untouched original GLB for visual review
+      - name: Reconnect original textures and create isolated candidate
         shell: bash
         run: |
           set -euo pipefail
-          cat > /tmp/render_tf_original.py <<'PY'
+          cat > /tmp/build_tf_candidate.py <<'PY'
+          import bpy, os, json, struct
+          from pathlib import Path
+          from mathutils import Vector
+          root = Path(os.getcwd())
+          out = root / "tf-original-character-test"
+          tex = out / "textures"
+          blend = root / "assets/TF_char_main.blend"
+          source_glb = root / "assets/TF_char_main_original_textured-rigged.glb"
+          candidate = out / "TF_char_main_textured_candidate.glb"
+
+          # Recover the packed hair alpha from the original Blender source, if present.
+          bpy.ops.wm.open_mainfile(filepath=str(blend))
+          hair_alpha_path = tex / "hair_alpha.png"
+          hair_alpha = next((im for im in bpy.data.images if im.name.lower().startswith("hair_alpha")), None)
+          if hair_alpha and hair_alpha.packed_file:
+              hair_alpha.filepath_raw = str(hair_alpha_path)
+              hair_alpha.file_format = 'PNG'
+              hair_alpha.save()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+
+          # Import the already-rigged original GLB, preserving its 66-bone skeleton.
+          bpy.ops.import_scene.gltf(filepath=str(source_glb))
+          scene = bpy.context.scene
+          removed = []
+          for obj in list(scene.objects):
+              if obj.name.lower() == "bag_low_display":
+                  removed.append(obj.name)
+                  bpy.data.objects.remove(obj, do_unlink=True)
+
+          def load_image(filename, colorspace):
+              path = tex / filename
+              if not path.is_file():
+                  raise RuntimeError("Required source texture missing: " + str(path))
+              img = bpy.data.images.load(str(path), check_existing=True)
+              img.colorspace_settings.name = colorspace
+              return img
+
+          material_report = []
+          def material(name):
+              m = bpy.data.materials.get(name)
+              if m is None:
+                  raise RuntimeError("Expected material missing: " + name)
+              m.use_nodes = True
+              bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+              if bsdf is None:
+                  bsdf = m.node_tree.nodes.new('ShaderNodeBsdfPrincipled')
+                  output = next((n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+                  if output is None:
+                      output = m.node_tree.nodes.new('ShaderNodeOutputMaterial')
+                  m.node_tree.links.new(bsdf.outputs['BSDF'], output.inputs['Surface'])
+              return m, bsdf
+
+          def connect_color(mat_name, filename):
+              m, bsdf = material(mat_name)
+              img = load_image(filename, 'sRGB')
+              node = m.node_tree.nodes.new('ShaderNodeTexImage')
+              node.name = "Restored_" + filename
+              node.image = img
+              m.node_tree.links.new(node.outputs['Color'], bsdf.inputs['Base Color'])
+              material_report.append({"material":mat_name,"base_color_texture":filename,"size":list(img.size)})
+
+          def connect_normal(mat_name, filename):
+              m, bsdf = material(mat_name)
+              img = load_image(filename, 'Non-Color')
+              texnode = m.node_tree.nodes.new('ShaderNodeTexImage')
+              texnode.name = "Restored_Normal_" + filename
+              texnode.image = img
+              normal = m.node_tree.nodes.new('ShaderNodeNormalMap')
+              m.node_tree.links.new(texnode.outputs['Color'], normal.inputs['Color'])
+              m.node_tree.links.new(normal.outputs['Normal'], bsdf.inputs['Normal'])
+              material_report.append({"material":mat_name,"normal_texture":filename,"size":list(img.size)})
+
+          def connect_alpha(mat_name, filename):
+              m, bsdf = material(mat_name)
+              img = load_image(filename, 'Non-Color')
+              node = m.node_tree.nodes.new('ShaderNodeTexImage')
+              node.name = "Restored_Alpha_" + filename
+              node.image = img
+              m.node_tree.links.new(node.outputs['Color'], bsdf.inputs['Alpha'])
+              try:
+                  m.surface_render_method = 'DITHERED'
+              except Exception:
+                  pass
+              material_report.append({"material":mat_name,"alpha_texture":filename,"size":list(img.size)})
+
+          # Restore only source-backed maps with direct filename/material correspondence.
+          connect_color('bag', 'bag_low-color.png')
+          connect_normal('bag', 'bag_low-normal.png')
+          connect_color('body_', 'body_low-color_.png')
+          connect_normal('body_', 'body_normal_.png')
+          connect_color('body_.001', 'body_low-color_.png')
+          connect_normal('body_.001', 'body_normal_.png')
+          connect_color('pant', 'lowerbody_color.png')
+          connect_normal('pant', 'lowerbody_normal.png')
+          connect_color('Hair_main', 'hair_color.png')
+          connect_normal('Hair_main', 'hair_normal.png')
+          if hair_alpha_path.is_file():
+              connect_alpha('Hair_main', 'hair_alpha.png')
+          connect_color('Fishnet', 'shirt_fn_color.png')
+          connect_normal('Fishnet', 'shirt_normal.png')
+          connect_alpha('Fishnet', 'shirt_fn_alpha.png')
+          connect_color('eye', 'eye_color.jpg')
+          connect_normal('Skirt', 'shirt_normal.png')
+
+          model_objects = [o for o in scene.objects if o.type in {'MESH','ARMATURE'}]
+          if not any(o.type == 'MESH' for o in model_objects):
+              raise RuntimeError("No character mesh objects after import")
+          bpy.ops.object.select_all(action='DESELECT')
+          for obj in model_objects:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = next(o for o in model_objects if o.type == 'MESH')
+          result = bpy.ops.export_scene.gltf(
+              filepath=str(candidate), export_format='GLB', use_selection=True,
+              export_materials='EXPORT', export_image_format='AUTO',
+              export_texcoords=True, export_normals=True, export_tangents=True,
+              export_skins=True, export_animations=True
+          )
+          if 'FINISHED' not in result or not candidate.is_file() or candidate.stat().st_size < 100000:
+              raise RuntimeError("Textured candidate GLB export failed: " + str(result))
+
+          # Verify that image payloads are real embedded images, not 1x1 placeholder files.
+          data = candidate.read_bytes()
+          magic, version, total = struct.unpack_from('<4sII', data, 0)
+          if magic != b'glTF' or version != 2:
+              raise RuntimeError("Candidate is not a valid GLB 2.0 file")
+          json_len, json_type = struct.unpack_from('<I4s', data, 12)
+          gltf = json.loads(data[20:20+json_len].decode('utf-8').rstrip(' \\t\\r\\n'))
+          image_rows = []
+          for im in gltf.get('images', []):
+              view = gltf.get('bufferViews', [])[im['bufferView']]
+              image_rows.append({"name":im.get('name'),"mimeType":im.get('mimeType'),"embedded_bytes":view.get('byteLength',0)})
+          if not image_rows or any(x['embedded_bytes'] < 10000 for x in image_rows):
+              raise RuntimeError("Candidate GLB still contains missing/placeholder image payloads: " + json.dumps(image_rows))
+          report = {
+              "candidate": candidate.name,
+              "candidate_bytes": candidate.stat().st_size,
+              "source_rigged_glb_unchanged": True,
+              "source_blend_unchanged": True,
+              "removed_duplicate_object": removed,
+              "materials_restored": material_report,
+              "embedded_images": image_rows,
+              "mesh_objects": [{"name":o.name,"vertices":len(o.data.vertices)} for o in model_objects if o.type=='MESH'],
+              "armatures": [{"name":o.name,"bones":len(o.data.bones)} for o in model_objects if o.type=='ARMATURE']
+          }
+          (out/'texture-relink-report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/build_tf_candidate.py
+
+      - name: Render final exported candidate for visual review
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/render_tf_candidate.py <<'PY'
           import bpy, os
           from mathutils import Vector
-          src = os.path.abspath("assets/TF_char_main_original_textured-rigged.glb")
-          out = os.path.abspath("tf-original-character-test/TF_original_character_preview.png")
+          src = os.path.abspath("tf-original-character-test/TF_char_main_textured_candidate.glb")
+          out = os.path.abspath("tf-original-character-test/TF_original_character_textured_preview.png")
           bpy.ops.wm.read_factory_settings(use_empty=True)
           bpy.ops.import_scene.gltf(filepath=src)
           scene = bpy.context.scene
           meshes = [o for o in scene.objects if o.type == "MESH"]
           if not meshes:
-              raise RuntimeError("Original GLB has no mesh objects")
+              raise RuntimeError("Candidate GLB has no mesh objects")
           points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
           hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
@@ -70,35 +237,17 @@ jobs:
           scene.view_settings.view_transform='Standard'
           scene.view_settings.look='Medium High Contrast'
           scene.view_settings.exposure=-0.5
-          scene.view_settings.gamma=1.0
           scene.render.resolution_x=900
           scene.render.resolution_y=900
           scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
-          scene.render.film_transparent=False
           scene.world=bpy.data.worlds.new('TF_Test_Studio')
           scene.world.color=(0.045,0.05,0.065)
           scene.render.filepath=out
           bpy.ops.render.render(write_still=True)
-          armatures = [o for o in scene.objects if o.type=='ARMATURE']
-          mats = [m for m in bpy.data.materials if m is not None]
-          with open('tf-original-character-test/blender-inspection.txt','w') as f:
-              f.write(f"mesh_count={len(meshes)}\\narmatures={len(armatures)}\\nmaterials={len(mats)}\\n")
-              for img in bpy.data.images:
-                  f.write(f"image={img.name}; size={img.size[:]} ; source={img.source}\\n")
-              for mat in mats:
-                  f.write(f"material={mat.name}; has_nodes={mat.use_nodes}\\n")
-                  if mat.use_nodes:
-                      for node in mat.node_tree.nodes:
-                          if node.type == 'TEX_IMAGE' and node.image:
-                              f.write(f"texture_node={mat.name}; image={node.image.name}; size={node.image.size[:]}\\n")
-                          if node.type == 'BSDF_PRINCIPLED':
-                              f.write(f"principled={mat.name}; base_color={tuple(node.inputs['Base Color'].default_value)}; metallic={node.inputs['Metallic'].default_value}; roughness={node.inputs['Roughness'].default_value}\\n")
-              for arm in armatures:
-                  f.write(f"armature={arm.name}; bones={len(arm.data.bones)}\\n")
-          print('ORIGINAL_CHARACTER_PREVIEW:', out, 'mesh_count:', len(meshes), 'armatures:', len(armatures), 'materials:', len(mats))
+          print("TEXTURED_CANDIDATE_PREVIEW:", out)
           PY
-          blender -b -t 2 --python-exit-code 1 --python /tmp/render_tf_original.py
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_tf_candidate.py
 
       - name: Download Godot 4.7.2
         shell: bash
@@ -108,7 +257,7 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
 
-      - name: Inspect original GLB through Godot glTF runtime loader
+      - name: Inspect textured candidate through Godot glTF runtime loader
         shell: bash
         run: |
           set -euo pipefail
@@ -120,7 +269,7 @@ jobs:
               var report := PackedStringArray()
               var doc := GLTFDocument.new()
               var state := GLTFState.new()
-              var err := doc.append_from_file("res://assets/TF_char_main_original_textured-rigged.glb", state)
+              var err := doc.append_from_file("res://tf-original-character-test/TF_char_main_textured_candidate.glb", state)
               if err != OK:
                   _fail("GLTF_PARSE_FAILED: %s" % error_string(err))
                   return
@@ -128,12 +277,12 @@ jobs:
               if root == null:
                   _fail("GLTF_SCENE_GENERATION_FAILED")
                   return
-              report.append("SOURCE: res://assets/TF_char_main_original_textured-rigged.glb")
+              report.append("SOURCE: res://tf-original-character-test/TF_char_main_textured_candidate.glb")
               report.append("ROOT: %s (%s)" % [root.name, root.get_class()])
-              var mesh_count := 0
-              var skeleton_count := 0
-              var bone_count := 0
-              var material_count := 0
+              var mesh_count: int = 0
+              var skeleton_count: int = 0
+              var bone_count: int = 0
+              var material_count: int = 0
               var animation_count: int = 0
               var stack: Array[Node] = [root]
               while not stack.is_empty():
@@ -148,7 +297,7 @@ jobs:
                               var mat := mesh_node.get_active_material(surface)
                               if mat != null:
                                   material_count += 1
-                                  report.append("  MATERIAL: %s" % mat.resource_name)
+                                  report.append("MATERIAL: %s" % mat.resource_name)
                   elif node is AnimationPlayer:
                       var ap := node as AnimationPlayer
                       for anim_name in ap.get_animation_list():
@@ -159,15 +308,13 @@ jobs:
                       var sk := node as Skeleton3D
                       bone_count += sk.get_bone_count()
                       report.append("SKELETON: %s bones=%d" % [node.get_path(), sk.get_bone_count()])
-                      for bone in range(sk.get_bone_count()):
-                          report.append("  BONE[%d]: %s" % [bone, sk.get_bone_name(bone)])
                   for child in node.get_children():
                       stack.append(child)
               report.append("MESH_COUNT: %d" % mesh_count)
               report.append("SKELETON_COUNT: %d" % skeleton_count)
               report.append("TOTAL_BONES: %d" % bone_count)
               report.append("MATERIAL_SURFACES_RESOLVED: %d" % material_count)
-              report.append("GLTF_ANIMATION_COUNT: %d" % animation_count)
+              report.append("ANIMATION_COUNT: %d" % animation_count)
               report.append("SOURCE_ASSET_UNCHANGED: true")
               report.append("PLAYER_SCENE_MODIFIED: false")
               report.append("AVATAR_VISUAL_MODIFIED: false")
@@ -178,8 +325,8 @@ jobs:
               file.store_string("\\n".join(report) + "\\n")
               file.close()
               print("\\n".join(report))
-              if mesh_count == 0 or skeleton_count == 0 or bone_count == 0:
-                  _fail("EXPECTED_MESH_OR_SKELETON_MISSING")
+              if mesh_count == 0 or skeleton_count == 0 or bone_count == 0 or material_count == 0:
+                  _fail("EXPECTED_MESH_SKELETON_OR_MATERIAL_MISSING")
                   return
               quit(0)
           func _fail(message: String) -> void:
@@ -189,10 +336,10 @@ jobs:
           /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_tf_character.gd
           cp /tmp/tf_original_character_godot_report.txt tf-original-character-test/godot-import-report.txt
 
-      - name: Upload isolated character test results
+      - name: Upload isolated textured character candidate and preview
         uses: actions/upload-artifact@v4
         with:
-          name: TF-original-character-Godot-isolated-test
+          name: TF-original-character-textured-candidate
           path: tf-original-character-test/
           if-no-files-found: error
           retention-days: 14
