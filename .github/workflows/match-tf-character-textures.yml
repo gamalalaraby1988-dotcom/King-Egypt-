@@ -103,6 +103,7 @@ jobs:
           print("MATCH_SUMMARY",json.dumps({"meshes":len(report["mesh_material_assignments"]),"materials":len(report["materials"]),"archive_textures":len(archive),"fbx_image_links":sum(len(m["image_nodes"]) for m in report["materials"])}))
           PY
           "$BLENDER_BIN" -b --factory-startup --python work/match.py
+          cat artifacts/texture-material-match-report.json
 
       - name: Upload read-only matching report
         uses: actions/upload-artifact@v4
