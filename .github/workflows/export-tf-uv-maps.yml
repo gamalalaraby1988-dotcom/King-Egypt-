@@ -1,0 +1,58 @@
+name: Export TF Character UV Maps
+on:
+  push:
+    paths:
+      - "inspection/RUN_EXPORT_TF_UV_MAPS.txt"
+      - ".github/workflows/export-tf-uv-maps.yml"
+permissions:
+  contents: read
+jobs:
+  export-uv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: dev
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          path: inspection
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
+      - name: Export UV layouts without modifying source
+        run: |
+          mkdir -p output
+          cat > export_uv.py <<'PY'
+          import bpy, os, json
+          src=os.path.abspath("dev/assets/TF_char_main.blend")
+          bpy.ops.wm.open_mainfile(filepath=src)
+          targets=["Hair","shirt_low","shirt_low_fishnet","pant_low_","bag_low_"]
+          results=[]
+          for name in targets:
+              obj=bpy.data.objects.get(name)
+              if not obj or obj.type!="MESH":
+                  results.append({"object":name,"status":"missing"})
+                  continue
+              bpy.ops.object.select_all(action="DESELECT")
+              obj.select_set(True)
+              bpy.context.view_layer.objects.active=obj
+              if bpy.context.mode!="OBJECT":
+                  bpy.ops.object.mode_set(mode="OBJECT")
+              bpy.ops.object.mode_set(mode="EDIT")
+              bpy.ops.mesh.select_all(action="SELECT")
+              bpy.ops.object.mode_set(mode="OBJECT")
+              path=os.path.abspath("output/"+name.replace("/","_")+"_UV.png")
+              bpy.ops.uv.export_layout(filepath=path,size=(2048,2048),opacity=0.0,export_all=False)
+              results.append({"object":name,"uv_layer":obj.data.uv_layers.active.name if obj.data.uv_layers.active else None,"file":os.path.basename(path),"polygons":len(obj.data.polygons),"materials":[m.name if m else None for m in obj.data.materials]})
+          with open("output/uv-map-index.json","w") as f: json.dump({"source":"dev/assets/TF_char_main.blend","source_modified":False,"exports":results},f,indent=2)
+          print(json.dumps(results,indent=2))
+          PY
+          blender -b --python export_uv.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-uv-maps
+          path: output/
+          if-no-files-found: error
