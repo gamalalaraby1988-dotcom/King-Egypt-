@@ -28,7 +28,7 @@ jobs:
             /tmp/godot
             /tmp/godot-4.7.2.zip
             ~/.cache/pip
-          key: ${{ runner.os }}-horus-selene-godot-4.7.2-test-v1
+          key: ${{ runner.os }}-horus-selene-godot-4.7.2-test-v2
 
       - name: Install extraction tools
         run: |
@@ -99,14 +99,35 @@ jobs:
           mkdir -p horus-selene-godot-test
           cp /tmp/horus-selene-optimized/* horus-selene-godot-test/ 2>/dev/null || true
 
+      - name: Prepare isolated minimal Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_PROJECT=/tmp/horus-selene-godot-project
+          mkdir -p "$TEST_PROJECT/assets/horus_selene_candidate"
+          cp -a assets/horus_selene_candidate/. "$TEST_PROJECT/assets/horus_selene_candidate/"
+          cat > "$TEST_PROJECT/project.godot" <<'GODOT'
+          config_version=5
+
+          [application]
+          config/name="Horus Selene Isolated Import Test"
+
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          GODOT
+          echo "Prepared isolated project: $TEST_PROJECT"
+          find "$TEST_PROJECT/assets/horus_selene_candidate" -type f -printf '%P %s bytes\n' | sort
+
       - name: Import original candidate with Godot
         shell: bash
         run: |
           set -euo pipefail
           GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          TEST_PROJECT=/tmp/horus-selene-godot-project
           LOG=/tmp/horus-selene-godot-import.log
           set +e
-          "$GODOT" --headless --editor --path . --import 2>&1 | tee "$LOG"
+          "$GODOT" --headless --editor --path "$TEST_PROJECT" --import 2>&1 | tee "$LOG"
           STATUS=${PIPESTATUS[0]}
           set -e
           if [ "$STATUS" -ne 0 ]; then
@@ -181,7 +202,7 @@ jobs:
               push_error(message)
               quit(1)
           GD
-          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_horus_selene.gd
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path /tmp/horus-selene-godot-project --script /tmp/inspect_horus_selene.gd
           cp /tmp/horus-selene-godot-report.txt horus-selene-godot-test/
 
       - name: Upload isolated Godot import test report and optimized textures
