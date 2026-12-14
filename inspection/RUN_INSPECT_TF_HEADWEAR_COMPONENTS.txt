@@ -1,1 +1,1 @@
-Run headwear component inspection; source files remain untouched.\n
+Run headwear component inspection using the cached verified Blender installation; original source remains untouched.
