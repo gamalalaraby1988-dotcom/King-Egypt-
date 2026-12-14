@@ -1,1 +1,1 @@
-Run headwear component inspection with Blender 4.2 Eevee Next; original source remains untouched.
+Render the complete original TF character with all original materials and textures; do not modify source.
