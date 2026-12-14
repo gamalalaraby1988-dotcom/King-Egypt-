@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-royal-fbx:
@@ -243,3 +243,19 @@ jobs:
           path: villa04-royal-fbx/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Commit approved royal palace FBX asset to development branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/models/royal-palace
+          install -m 0644 villa04-royal-fbx/villa04_royal_white_gold.FBX assets/models/royal-palace/villa04_royal_white_gold.FBX
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/royal-palace/villa04_royal_white_gold.FBX
+          if git diff --cached --quiet; then
+            echo "Royal palace FBX already matches the built artifact."
+            exit 0
+          fi
+          git commit -m "Add approved royal white-gold palace FBX asset"
+          git push origin HEAD:feature/expanded-city-master-plan
