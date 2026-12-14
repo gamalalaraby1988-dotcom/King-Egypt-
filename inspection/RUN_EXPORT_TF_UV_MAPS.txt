@@ -1,1 +1,1 @@
-Run read-only UV layout export for TF character outfit parts.
+Run SVG UV export for TF character parts; no GPU required.
