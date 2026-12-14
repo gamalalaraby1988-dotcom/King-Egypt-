@@ -181,7 +181,7 @@ jobs:
               push_error(message)
               quit(1)
           GD
-          "$GODOT" --headless --path . --script /tmp/inspect_horus_selene.gd
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --script /tmp/inspect_horus_selene.gd
           cp /tmp/horus-selene-godot-report.txt horus-selene-godot-test/
 
       - name: Upload isolated Godot import test report and optimized textures
