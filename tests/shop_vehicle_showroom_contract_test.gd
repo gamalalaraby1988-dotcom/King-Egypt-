@@ -35,9 +35,9 @@ func _run_contract() -> void:
 		if not loaded:
 			_fail("vehicle model failed to load: " + vehicle_id)
 			return
-		var vehicle_root := showroom.get_node_or_null("VehiclePreview_" + vehicle_id)
-		if vehicle_root == null:
-			_fail("vehicle preview root is missing: " + vehicle_id)
+		var vehicle_root: Node3D = showroom.vehicle_root
+		if not is_instance_valid(vehicle_root):
+			_fail("vehicle preview root is missing after selection: " + vehicle_id)
 			return
 		var mesh_count := ShopAssetDiscovery.count_renderable_meshes(vehicle_root)
 		print("VEHICLE_DIAGNOSTIC id=", vehicle_id, " meshes=", mesh_count)
