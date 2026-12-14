@@ -1,0 +1,122 @@
+name: Inspect Horus Selene Sidewalk Asset
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/horus-selene-sidewalk-inspection
+    paths:
+      - assets/Horus selene.7z
+      - .github/workflows/inspect-horus-selene-sidewalk.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-sidewalk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/horus-selene-sidewalk-inspection
+
+      - name: Install archive and image inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+          python3 -m pip install --user Pillow
+
+      - name: Inspect archive and assets in temporary workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/Horus selene.7z"
+          test -f "$ARCHIVE"
+          mkdir -p /tmp/horus-selene-inspect
+          7z t "$ARCHIVE" | tee /tmp/horus-selene-inspect/archive-test.txt
+          7z l -slt "$ARCHIVE" > /tmp/horus-selene-inspect/archive-list.txt
+          7z x "$ARCHIVE" -o/tmp/horus-selene-inspect/extracted -y >/tmp/horus-selene-inspect/extract-log.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import hashlib, json, re, struct
+          from PIL import Image
+
+          root=Path('/tmp/horus-selene-inspect/extracted')
+          report=[]
+          def add(s=''): report.append(str(s))
+          files=[p for p in root.rglob('*') if p.is_file()]
+          add('# Horus Selene sidewalk asset inspection')
+          add('')
+          add('- Source archive: `assets/Horus selene.7z`')
+          add('- Inspection branch: `feature/horus-selene-sidewalk-inspection`')
+          add('- Original archive in the repository was not modified.')
+          add('- Extraction was limited to the temporary GitHub Actions runner workspace.')
+          add(f'- Files: {len(files)}')
+          add(f'- Total extracted size: {sum(p.stat().st_size for p in files):,} bytes')
+          add('')
+          counts=Counter(p.suffix.lower() or '[no extension]' for p in files)
+          add('## File types')
+          for ext,n in counts.most_common(): add(f'- {ext}: {n}')
+          add('')
+          add('## Asset inventory and dimensions')
+          candidates=[]
+          for p in sorted(files):
+              rel=p.relative_to(root).as_posix()
+              size=p.stat().st_size
+              extra=''
+              ext=p.suffix.lower()
+              if ext in {'.png','.jpg','.jpeg','.webp','.tga','.bmp'}:
+                  try:
+                      with Image.open(p) as im:
+                          extra=f' | image {im.width}x{im.height} {im.mode}'
+                  except Exception as e: extra=f' | image read error: {e}'
+              elif ext=='.obj':
+                  txt=p.read_text(errors='replace')
+                  verts=sum(1 for l in txt.splitlines() if l.startswith('v '))
+                  faces=sum(1 for l in txt.splitlines() if l.startswith('f '))
+                  extra=f' | vertices={verts} polygon_faces={faces}'
+                  candidates.append((rel,ext))
+              elif ext=='.fbx':
+                  raw=p.read_bytes()
+                  extra=' | FBX binary' if raw.startswith(b'Kaydara FBX Binary') else ' | FBX text'
+                  if not raw.startswith(b'Kaydara FBX Binary'):
+                      txt=raw.decode(errors='replace')
+                      extra+=f' | vertices={len(re.findall(r"\bVertices:",txt))} geometry_blocks={len(re.findall(r"\bGeometry:",txt))}'
+                  candidates.append((rel,ext))
+              elif ext=='.blend':
+                  raw=p.read_bytes()[:12]
+                  extra=f' | Blender header={raw!r}'
+                  candidates.append((rel,ext))
+              elif ext in {'.gltf','.glb','.dae','.stl','.mtl'}:
+                  candidates.append((rel,ext))
+              add(f'- `{rel}` — {size:,} bytes{extra}')
+          add('')
+          add('## 3D model candidates')
+          if candidates:
+              for rel,ext in candidates: add(f'- `{rel}` ({ext})')
+          else: add('- No common 3D model file was detected.')
+          add('')
+          add('## Assessment')
+          add('- Archive integrity was checked before extraction.')
+          add('- This pass inventories model files and texture dimensions; it does not import the asset into Godot or change the city.')
+          add('- Final sidewalk suitability requires a visual/model review and a scale/material check.')
+          Path('horus-selene-inspection-report.md').write_text('\n'.join(report)+'\n')
+          Path('horus-selene-file-inventory.json').write_text(json.dumps([
+              {'path':p.relative_to(root).as_posix(),'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+              for p in sorted(files)
+          ],indent=2))
+          PY
+
+      - name: Upload inspection report and inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-selene-sidewalk-inspection
+          path: |
+            horus-selene-inspection-report.md
+            horus-selene-file-inventory.json
+            /tmp/horus-selene-inspect/archive-test.txt
+            /tmp/horus-selene-inspect/archive-list.txt
+          if-no-files-found: error
+          retention-days: 14
