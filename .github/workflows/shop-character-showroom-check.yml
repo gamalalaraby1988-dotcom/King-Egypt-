@@ -2,7 +2,9 @@ name: Shop character showroom check
 
 on:
   push:
-    branches: [feature/shop-character-showroom-preview]
+    branches: [feature/shop-character-showroom-preview, feature/automatic-shop-asset-discovery-dev]
+  pull_request:
+    branches: [feature/expanded-city-master-plan]
   workflow_dispatch:
 
 permissions:

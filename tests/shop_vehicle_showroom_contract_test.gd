@@ -9,13 +9,20 @@ func _initialize() -> void:
 func _run_contract() -> void:
 	var packed := load("res://scenes/shop_vehicle_showroom.tscn") as PackedScene
 	if packed == null:
-		_fail("vehicle showroom scene did not load")
+		_fail("showroom scene did not load")
 		return
 	var vehicle_store := VehicleStoreManagerScript.new()
 	var catalog: Dictionary = vehicle_store.get_catalog()
 	var discovered: Array[Dictionary] = ShopAssetDiscovery.discover_vehicle_assets(catalog)
-	if discovered.size() != 6:
-		_fail("expected six catalog-backed vehicle assets, discovered " + str(discovered.size()))
+	var catalogued_count := 0
+	for entry in discovered:
+		if bool(entry.get("catalogued", false)):
+			catalogued_count += 1
+	if catalogued_count != 6:
+		_fail("expected six catalog-backed vehicle assets, discovered " + str(catalogued_count))
+		return
+	if discovered.size() < catalogued_count:
+		_fail("unregistered vehicle assets were not included as preview candidates")
 		return
 	var showroom := packed.instantiate()
 	root.add_child(showroom)
@@ -44,7 +51,7 @@ func _run_contract() -> void:
 		if mesh_count < 1:
 			_fail("vehicle preview has no renderable mesh instances: " + vehicle_id)
 			return
-	print("SHOP_VEHICLE_SHOWROOM_RESULT status=passed vehicles=", discovered.size())
+	print("SHOP_VEHICLE_SHOWROOM_RESULT status=passed catalogued=", catalogued_count, " discovered=", discovered.size())
 	root.remove_child(showroom)
 	showroom.free()
 	vehicle_store.free()

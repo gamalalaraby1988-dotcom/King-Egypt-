@@ -6,6 +6,35 @@ func _initialize() -> void:
 	call_deferred("_run_contract")
 
 func _run_contract() -> void:
+	var fixture_root := "user://shop_asset_discovery_contract"
+	var fixture_character_dir := fixture_root.path_join("characters")
+	var fixture_nested_dir := fixture_character_dir.path_join("nested")
+	var fixture_vehicle_dir := fixture_root.path_join("vehicles")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(fixture_nested_dir))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(fixture_vehicle_dir))
+	var character_path := fixture_nested_dir.path_join("new_rigged_character.gltf")
+	var vehicle_path := fixture_vehicle_dir.path_join("new_showroom_vehicle.gltf")
+	var character_file := FileAccess.open(character_path, FileAccess.WRITE)
+	var vehicle_file := FileAccess.open(vehicle_path, FileAccess.WRITE)
+	if character_file == null or vehicle_file == null:
+		_fail("could not create discovery fixtures")
+		return
+	character_file.store_string("{}")
+	vehicle_file.store_string("{}")
+	character_file.close()
+	vehicle_file.close()
+
+	var fixture_characters := ShopAssetDiscovery.discover_character_assets("", fixture_character_dir)
+	if not fixture_characters.has(character_path):
+		_fail("new nested GLTF character was not discovered automatically")
+		return
+	var fixture_vehicles := ShopAssetDiscovery.discover_vehicle_assets({}, fixture_root.path_join("missing_models"), fixture_vehicle_dir)
+	if fixture_vehicles.size() != 1:
+		_fail("new unregistered GLTF vehicle was not discovered as a preview candidate")
+		return
+	if str(fixture_vehicles[0].get("id", "")) != "new_showroom_vehicle" or not bool(fixture_vehicles[0].get("preview_only", false)):
+		_fail("unregistered vehicle candidate metadata is incorrect")
+
 	var packed := load("res://scenes/shop_character_showroom.tscn") as PackedScene
 	if packed == null:
 		_fail("showroom scene did not load")
@@ -33,7 +62,7 @@ func _run_contract() -> void:
 	if ShopAssetDiscovery.count_renderable_meshes(avatar) < 1 or not ShopAssetDiscovery.has_skeleton(avatar):
 		_fail("character preview must contain a mesh and Skeleton3D")
 		return
-	print("SHOP_CHARACTER_SHOWROOM_RESULT status=passed candidates=", candidates.size())
+	print("SHOP_CHARACTER_SHOWROOM_RESULT status=passed candidates=", candidates.size(), " nested_glTF=passed")
 	quit(0)
 
 func _fail(reason: String) -> void:
