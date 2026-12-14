@@ -1,0 +1,1 @@
+Inspect exact material slots and image nodes for the original TF character source. Preserve all original colors; prepare additive outfit variants only.
