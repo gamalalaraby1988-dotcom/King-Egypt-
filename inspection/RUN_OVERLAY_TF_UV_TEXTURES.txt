@@ -1,1 +1,1 @@
-Run UV overlays on original TF character textures
+Run UV overlays on original TF character textures - regenerated in same workflow
