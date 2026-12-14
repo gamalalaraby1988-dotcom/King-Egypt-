@@ -27,6 +27,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libwayland-client0 libgl1-mesa-dri libegl-mesa0
+          echo "EGL_PLATFORM=surfaceless" >> "$GITHUB_ENV"
           VERSION="4.5.17"
           ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
           BASE_URL="https://download.blender.org/release/Blender4.5"
