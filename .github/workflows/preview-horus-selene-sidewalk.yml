@@ -22,10 +22,10 @@ jobs:
         with:
           ref: feature/horus-selene-sidewalk-inspection
 
-      - name: Install extraction and Blender tools
+      - name: Install extraction, Blender and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full unrar blender
+          sudo apt-get install -y p7zip-full unrar blender python3-numpy
 
       - name: Extract model and texture archive
         shell: bash
@@ -41,7 +41,9 @@ jobs:
         shell: bash
         run: |
           cat > /tmp/horus-selene-preview/render.py <<'PY'
-          import bpy, math, os
+          import sys
+          sys.path.append("/usr/lib/python3/dist-packages")
+          import bpy, os
           from mathutils import Vector
           root = "/tmp/horus-selene-preview/source/Horus selene"
           out = "/tmp/horus-selene-preview/render"
@@ -61,18 +63,15 @@ jobs:
           size = max(maxs - mins)
           if size <= 0:
               raise RuntimeError("Model has invalid dimensions")
-          # Resolve external image textures from the extracted nested archive.
           for img in bpy.data.images:
               if img.source == 'FILE' and not os.path.exists(bpy.path.abspath(img.filepath)):
-                  candidates = []
                   for base, _, files in os.walk(root):
-                      for name in files:
-                          if name.lower() == os.path.basename(img.filepath).lower():
-                              candidates.append(os.path.join(base, name))
-                  if candidates:
-                      img.filepath = candidates[0]
-                      try: img.reload()
-                      except: pass
+                      match = next((os.path.join(base, n) for n in files if n.lower() == os.path.basename(img.filepath).lower()), None)
+                      if match:
+                          img.filepath = match
+                          try: img.reload()
+                          except: pass
+                          break
           scene = bpy.context.scene
           scene.render.engine = 'BLENDER_EEVEE_NEXT'
           scene.render.resolution_x = 1400
@@ -83,7 +82,6 @@ jobs:
           scene.world.color = (0.12, 0.12, 0.12)
           scene.view_settings.view_transform = 'Standard'
           scene.view_settings.look = 'AgX - Medium High Contrast'
-          # Neutral studio ground and lighting.
           bpy.ops.mesh.primitive_plane_add(size=size*8, location=(center.x, mins.y-size*0.03, center.z))
           ground = bpy.context.object
           ground.name = "Preview Ground"
@@ -119,12 +117,12 @@ jobs:
           render_view("horus-selene-front.png", (0.0, 0.35, 2.8), True)
           render_view("horus-selene-top.png", (0.0, 3.0, 0.01), True)
           with open(os.path.join(out, "model-report.txt"), "w") as f:
-              f.write("Mesh objects: %d\\n" % len(meshes))
-              f.write("Vertices: %d\\n" % sum(len(o.data.vertices) for o in meshes))
-              f.write("Polygons: %d\\n" % sum(len(o.data.polygons) for o in meshes))
-              f.write("Dimensions (Blender units): %.4f x %.4f x %.4f\\n" % tuple(maxs-mins))
-              f.write("Materials: %d\\n" % len(bpy.data.materials))
-              f.write("Images: %d\\n" % len(bpy.data.images))
+              f.write("Mesh objects: %d\n" % len(meshes))
+              f.write("Vertices: %d\n" % sum(len(o.data.vertices) for o in meshes))
+              f.write("Polygons: %d\n" % sum(len(o.data.polygons) for o in meshes))
+              f.write("Dimensions (Blender units): %.4f x %.4f x %.4f\n" % tuple(maxs-mins))
+              f.write("Materials: %d\n" % len(bpy.data.materials))
+              f.write("Images: %d\n" % len(bpy.data.images))
           PY
           blender -b --python /tmp/horus-selene-preview/render.py
 
