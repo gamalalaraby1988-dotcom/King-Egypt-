@@ -44,9 +44,9 @@ func _capture_city() -> void:
 		},
 		{
 			"name": "03_northern_beach_and_sea",
-			"position": Vector3(0.0, 10.0, -390.0),
-			"target": Vector3(0.0, 0.0, -525.0),
-			"fov": 68.0
+			"position": Vector3(0.0, 5.0, -510.0),
+			"target": Vector3(0.0, -0.05, -660.0),
+			"fov": 58.0
 		},
 		{
 			"name": "04_main_road_surface",
@@ -62,8 +62,8 @@ func _capture_city() -> void:
 		},
 		{
 			"name": "06_sky_and_horizon",
-			"position": Vector3(0.0, 3.0, 0.0),
-			"target": Vector3(0.0, 95.0, -150.0),
+			"position": Vector3(0.0, 80.0, 0.0),
+			"target": Vector3(0.0, 110.0, -200.0),
 			"fov": 72.0
 		}
 	]
