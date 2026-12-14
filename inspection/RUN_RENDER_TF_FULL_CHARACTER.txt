@@ -1,0 +1,1 @@
+Render full character with original materials and textures. Source must remain unchanged.
