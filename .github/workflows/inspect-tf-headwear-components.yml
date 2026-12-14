@@ -60,7 +60,8 @@ jobs:
           for p in mesh.polygons: p.material_index=face_to_comp[p.index]
           for other in bpy.data.objects:
               if other.type=="MESH" and other!=obj: other.hide_render=True
-          scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE'
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE_NEXT'
           scene.render.resolution_x=1600; scene.render.resolution_y=1600; scene.render.resolution_percentage=100
           scene.render.image_settings.file_format='PNG'
           pts=[obj.matrix_world @ Vector(c) for c in obj.bound_box]
