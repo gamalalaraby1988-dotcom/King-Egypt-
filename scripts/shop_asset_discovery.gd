@@ -4,6 +4,12 @@ const VEHICLE_MODEL_DIRECTORY := "res://assets/models"
 const VEHICLE_CANDIDATE_DIRECTORY := "res://assets/vehicles"
 const APPROVED_CHARACTER_PATH := "res://assets/TF_char_main_original_textured-rigged.glb"
 const CHARACTER_MODEL_DIRECTORY := "res://assets/characters"
+const VEHICLE_FILE_ID_OVERRIDES := {
+	"volkswagen-beetle-1963-classic-ivory.glb": "volkswagen_beetle_1963_ivory",
+	"volkswagen-beetle-1963-pastel-blue.glb": "volkswagen_beetle_1963_blue",
+	"volkswagen-beetle-1963-cherry-red.glb": "volkswagen_beetle_1963_red",
+	"volkswagen-beetle-1963-mint-green.glb": "volkswagen_beetle_1963_mint"
+}
 
 static func discover_vehicle_assets(catalog: Dictionary) -> Array[Dictionary]:
 	var discovered: Array[Dictionary] = []
@@ -13,7 +19,7 @@ static func discover_vehicle_assets(catalog: Dictionary) -> Array[Dictionary]:
 	for file_name in directory.get_files():
 		if not file_name.to_lower().ends_with(".glb"):
 			continue
-		var vehicle_id := file_name.get_basename().replace("-", "_")
+		var vehicle_id := str(VEHICLE_FILE_ID_OVERRIDES.get(file_name.to_lower(), file_name.get_basename().replace("-", "_")))
 		if catalog.has(vehicle_id):
 			discovered.append({"id": vehicle_id, "path": VEHICLE_MODEL_DIRECTORY.path_join(file_name)})
 	var candidates := DirAccess.open(VEHICLE_CANDIDATE_DIRECTORY)
