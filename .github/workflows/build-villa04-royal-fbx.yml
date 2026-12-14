@@ -33,7 +33,7 @@ jobs:
           curl -fL "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
           CHECKSUM_FILE="blender-${VERSION}.sha256"
           curl -fL "${BASE_URL}/${CHECKSUM_FILE}" -o "${CHECKSUM_FILE}"
-          sha256sum --check "${CHECKSUM_FILE}"
+          grep -F "  ${ARCHIVE}" "${CHECKSUM_FILE}" | sha256sum --check -
           tar -xf "${ARCHIVE}"
           echo "BLENDER_BIN=$PWD/blender-${VERSION}-linux-x64/blender" >> "$GITHUB_ENV"
           "$PWD/blender-${VERSION}-linux-x64/blender" --version
