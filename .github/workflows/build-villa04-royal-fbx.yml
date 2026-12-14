@@ -168,6 +168,7 @@ jobs:
           scene.render.image_settings.color_mode = "RGBA"
           scene.view_settings.view_transform = "AgX"
           scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = -1.5
           scene.world = bpy.data.worlds.new("Royal Palace Review World")
           scene.world.use_nodes = True
           scene.world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.12, 0.12, 0.12, 1.0)
@@ -191,9 +192,9 @@ jobs:
               obj.location = center + Vector(offset) * span
               obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
 
-          add_area_light("Royal Key Light", (1.8, -2.2, 2.5), 2200, span * 1.2)
-          add_area_light("Royal Fill Light", (-2.0, -1.0, 1.0), 1100, span * 1.4)
-          add_area_light("Royal Rim Light", (0.5, 2.0, 1.8), 1800, span * 1.1)
+          add_area_light("Royal Key Light", (1.8, -2.2, 2.5), 220, span * 1.2)
+          add_area_light("Royal Fill Light", (-2.0, -1.0, 1.0), 110, span * 1.4)
+          add_area_light("Royal Rim Light", (0.5, 2.0, 1.8), 180, span * 1.1)
 
           camera_data = bpy.data.cameras.new("Royal Palace Review Camera")
           camera = bpy.data.objects.new("Royal Palace Review Camera", camera_data)
