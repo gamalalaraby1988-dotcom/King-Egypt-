@@ -2772,7 +2772,28 @@ void fragment() {
 	return material
 
 
-func _asphalt_material() -> ShaderMaterial:
+func _asphalt_material() -> Material:
+	# Reuse the uploaded ambientCG Asphalt 032 PBR maps across all vehicle roads.
+	# The procedural shader remains a safe fallback if an imported map is missing.
+	var color_path := "res://assets/textures/road_asphalt032/Asphalt032_Color.jpg"
+	var normal_path := "res://assets/textures/road_asphalt032/Asphalt032_NormalGL.jpg"
+	var roughness_path := "res://assets/textures/road_asphalt032/Asphalt032_Roughness.jpg"
+	var color_map := load(color_path) as Texture2D if ResourceLoader.exists(color_path) else null
+	var normal_map := load(normal_path) as Texture2D if ResourceLoader.exists(normal_path) else null
+	var roughness_map := load(roughness_path) as Texture2D if ResourceLoader.exists(roughness_path) else null
+	if color_map != null:
+		var pbr := StandardMaterial3D.new()
+		pbr.albedo_texture = color_map
+		pbr.albedo_color = Color(0.78, 0.78, 0.78)
+		pbr.roughness = 0.96
+		pbr.uv1_scale = Vector3(3.0, 3.0, 1.0)
+		if normal_map != null:
+			pbr.normal_enabled = true
+			pbr.normal_texture = normal_map
+			pbr.normal_scale = 0.55
+		if roughness_map != null:
+			pbr.roughness_texture = roughness_map
+		return pbr
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -2785,9 +2806,9 @@ void fragment() {
 	ROUGHNESS = 0.97;
 }
 """
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	return material
+	var fallback := ShaderMaterial.new()
+	fallback.shader = shader
+	return fallback
 
 
 func _build_city_side_boundaries() -> void:
