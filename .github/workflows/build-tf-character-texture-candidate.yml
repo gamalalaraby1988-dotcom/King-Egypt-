@@ -99,7 +99,17 @@ jobs:
                   ("Studio_Rim", (center.x, center.y+4, center.z+3), 1000, 3)]:
                   data = bpy.data.lights.new(name, 'AREA'); data.energy = power; data.shape='DISK'; data.size=size
                   obj = bpy.data.objects.new(name, data); scene.collection.objects.link(obj); obj.location=loc; aim(obj, center)
-          scene.world.color = (0.18,0.18,0.18)
+          # Force a neutral studio world; the previous source world rendered magenta.
+          if scene.world is None:
+              scene.world = bpy.data.worlds.new("TF_Neutral_Studio_World")
+          scene.world.use_nodes = True
+          bg = scene.world.node_tree.nodes.get("Background")
+          bg.inputs["Color"].default_value = (0.22, 0.22, 0.22, 1.0)
+          bg.inputs["Strength"].default_value = 0.8
+          scene.view_settings.view_transform = 'Standard'
+          scene.view_settings.look = 'Medium High Contrast'
+          scene.view_settings.exposure = 0.0
+          scene.view_settings.gamma = 1.0
           for view, ysign, filename in [("front",-1,"preview_front.png"),("back",1,"preview_back.png")]:
               cam.location = (center.x, center.y + ysign*span*2.7, center.z + span*0.08)
               aim(cam, center)
