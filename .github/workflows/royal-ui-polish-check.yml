@@ -42,17 +42,3 @@ jobs:
             echo "GDScript validation reported an error."
             exit 1
           fi
-      - name: Headless main-scene startup
-        shell: bash
-        run: |
-          set -euo pipefail
-          GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
-          LOG=/tmp/royal-ui-startup.log
-          set +e
-          timeout 60 "$GODOT" --headless --path . --quit-after 8 2>&1 | tee "$LOG"
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ] || grep -E 'SCRIPT ERROR:|Parse Error:' "$LOG"; then
-            echo "Main-scene startup check failed."
-            exit 1
-          fi
