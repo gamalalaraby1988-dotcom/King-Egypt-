@@ -1,0 +1,1 @@
+Run isolated outfit-region inspection for TF character. Do not modify source assets.
