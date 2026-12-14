@@ -1,13 +1,13 @@
-name: Inspect TF Hair Headwear Components
+name: Render TF Character Original Full Body
 on:
   push:
     paths:
-      - "inspection/RUN_INSPECT_TF_HEADWEAR_COMPONENTS.txt"
+      - "inspection/RUN_RENDER_TF_FULL_CHARACTER.txt"
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  inspect:
+  render:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,80 +18,77 @@ jobs:
         with:
           ref: inspect/tf-char-textures-archives
           path: inspection
-      - name: Use cached verified Blender from development storage
+      - name: Use pinned cached Blender
         uses: ./dev/.github/actions/setup-blender
-      - name: Color-code disconnected headwear and hair geometry
+      - name: Extract original texture archives
         run: |
-          cat > inspect_components.py <<'PY'
-          import bpy, json, os
-          from collections import defaultdict
+          set -euo pipefail
+          sudo apt-get install -y p7zip-full
+          mkdir -p extracted output/texture-reference
+          7z x "inspection/assets/TF_char_Textures.7z" -oextracted/one -y
+          7z x "inspection/assets/TF_char_Textures 2.7z" -oextracted/two -y
+          find extracted -type f -print
+      - name: Render complete character with original materials
+        run: |
+          cat > render_full.py <<'PY'
+          import bpy, os, json, glob, shutil
           from mathutils import Vector
           src=os.path.abspath("dev/assets/TF_char_main.blend")
-          out=os.path.abspath("output"); os.makedirs(out,exist_ok=True)
+          out=os.path.abspath("output"); texroot=os.path.abspath("extracted")
+          os.makedirs(out,exist_ok=True)
           bpy.ops.wm.open_mainfile(filepath=src)
-          obj=bpy.data.objects.get("Hair")
-          if not obj or obj.type!="MESH": raise RuntimeError("Hair mesh missing")
-          mesh=obj.data
-          edge_faces=defaultdict(list)
-          for p in mesh.polygons:
-              for ek in p.edge_keys: edge_faces[tuple(sorted(ek))].append(p.index)
-          adj=[set() for _ in mesh.polygons]
-          for fs in edge_faces.values():
-              for a in fs: adj[a].update(b for b in fs if b!=a)
-          unseen=set(range(len(mesh.polygons))); comps=[]
-          while unseen:
-              seed=unseen.pop(); q=[seed]; comp=[seed]
-              while q:
-                  cur=q.pop()
-                  for nxt in adj[cur]:
-                      if nxt in unseen: unseen.remove(nxt); q.append(nxt); comp.append(nxt)
-              comps.append(comp)
-          diag_mats=[]
-          for i,comp in enumerate(comps):
-              m=bpy.data.materials.new("DIAG_Hair_Component_%03d"%i)
-              m.diffuse_color=(((i*37)%70+18)/100,((i*59)%70+18)/100,((i*83)%70+18)/100,1)
-              m.use_nodes=True
-              bs=m.node_tree.nodes.get("Principled BSDF")
-              if bs: bs.inputs["Base Color"].default_value=m.diffuse_color
-              diag_mats.append(m)
-          obj.data.materials.clear()
-          for m in diag_mats: obj.data.materials.append(m)
-          face_to_comp={fi:ci for ci,c in enumerate(comps) for fi in c}
-          for p in mesh.polygons: p.material_index=face_to_comp[p.index]
-          for other in bpy.data.objects:
-              if other.type=="MESH" and other!=obj: other.hide_render=True
-          scene=bpy.context.scene
-          scene.render.engine='BLENDER_EEVEE_NEXT'
-          scene.render.resolution_x=1600; scene.render.resolution_y=1600; scene.render.resolution_percentage=100
-          scene.render.image_settings.file_format='PNG'
-          pts=[obj.matrix_world @ Vector(c) for c in obj.bound_box]
-          lo=Vector(tuple(min(p[k] for p in pts) for k in range(3)))
-          hi=Vector(tuple(max(p[k] for p in pts) for k in range(3)))
-          center=(lo+hi)*0.5; span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z,1)
-          cam=scene.camera
-          if cam is None:
-              cd=bpy.data.cameras.new("Headwear_Diagnostic_Camera"); cam=bpy.data.objects.new("Headwear_Diagnostic_Camera",cd); scene.collection.objects.link(cam); scene.camera=cam
-          cam.data.type='ORTHO'; cam.data.ortho_scale=span*1.25
-          def aim(o,t): o.rotation_euler=(Vector(t)-o.location).to_track_quat('-Z','Y').to_euler()
-          lights=[o for o in scene.objects if o.type=="LIGHT"]
-          if not lights:
-              ld=bpy.data.lights.new("Diagnostic_Area",'AREA'); ld.energy=1400; ld.shape='DISK'; ld.size=5
-              l=bpy.data.objects.new("Diagnostic_Area",ld); scene.collection.objects.link(l); l.location=center+Vector((0,-span*2,span*2)); aim(l,center)
-          scene.world.color=(0.25,0.25,0.25)
-          for dy,name in [(-1,"hair-components-front.png"),(1,"hair-components-back.png")]:
-              cam.location=center+Vector((0,dy*span*2.8,span*0.05)); aim(cam,center)
-              scene.render.filepath=os.path.join(out,name); bpy.ops.render.render(write_still=True)
-          report={"source":"dev/assets/TF_char_main.blend","source_modified":False,"object":"Hair","component_count":len(comps),
-                  "components":[{"index":i,"faces":len(c),"vertices":len({v for fi in c for v in mesh.polygons[fi].vertices}),
-                    "local_bounds_min":[round(min(mesh.vertices[v].co[k] for fi in c for v in mesh.polygons[fi].vertices),4) for k in range(3)],
-                    "local_bounds_max":[round(max(mesh.vertices[v].co[k] for fi in c for v in mesh.polygons[fi].vertices),4) for k in range(3)]}
-                    for i,c in enumerate(comps)]}
-          open(os.path.join(out,"hair-components.json"),"w").write(json.dumps(report,indent=2))
+          images={}
+          for p in glob.glob(texroot+"/**/*",recursive=True):
+              if os.path.isfile(p): images.setdefault(os.path.basename(p).lower(),p)
+          relink=[]
+          for im in bpy.data.images:
+              key=os.path.basename(bpy.path.abspath(im.filepath)).lower()
+              if key in images and not im.packed_file:
+                  im.filepath=images[key]
+                  try: im.reload()
+                  except: pass
+                  relink.append({"image":im.name,"file":os.path.basename(images[key])})
+          meshes=[o for o in bpy.data.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No character meshes found")
+          for o in meshes: o.hide_render=False; o.hide_set(False)
+          scene=bpy.context.scene; scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.eevee.taa_render_samples=64
+          scene.render.resolution_x=1200; scene.render.resolution_y=1600; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"; scene.render.film_transparent=False
+          scene.view_settings.view_transform="AgX"
+          corners=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(v[i] for v in corners) for i in range(3)))
+          hi=Vector(tuple(max(v[i] for v in corners) for i in range(3)))
+          center=(lo+hi)*0.5; span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z,1.0)
+          cd=bpy.data.cameras.new("TF_FullCharacter_Camera"); cam=bpy.data.objects.new("TF_FullCharacter_Camera",cd)
+          scene.collection.objects.link(cam); scene.camera=cam; cam.data.type="ORTHO"; cam.data.ortho_scale=span*1.22
+          def aim(obj,target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+          for name,offset,power,size in [("Key",(-span*2.4,-span*3,span*2.4),1800,span*1.2),("Fill",(span*2.8,-span*1.5,span*.8),1100,span*1.5),("Rim",(0,span*2.5,span*2),1600,span)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=size
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob); ob.location=center+Vector(offset); aim(ob,center)
+          world=scene.world or bpy.data.worlds.new("TF_Studio_World"); scene.world=world; world.use_nodes=True
+          bg=world.node_tree.nodes.get("Background"); bg.inputs["Color"].default_value=(.055,.065,.085,1); bg.inputs["Strength"].default_value=.7
+          for name,direction in [("front",(0,-1,.04)),("side",(1,0,.04)),("back",(0,1,.04))]:
+              cam.location=center+Vector(direction).normalized()*span*3.2; aim(cam,center)
+              scene.render.filepath=os.path.join(out,"tf-character-"+name+".png"); bpy.ops.render.render(write_still=True)
+          copied=[]
+          for p in sorted(set(images.values())):
+              dst=os.path.join(out,"texture-reference",os.path.basename(p))
+              if not os.path.exists(dst): shutil.copy2(p,dst); copied.append(os.path.basename(p))
+          mats=[]
+          for m in bpy.data.materials:
+              row={"material":m.name,"images":[]}
+              if m.use_nodes and m.node_tree:
+                  for n in m.node_tree.nodes:
+                      if n.type=="TEX_IMAGE" and n.image: row["images"].append(n.image.name)
+              if row["images"] or m.name in ["Hair_main","Skirt","Fishnet","pant","bag","body_","boot","eye"]: mats.append(row)
+          report={"source":"dev/assets/TF_char_main.blend","source_modified":False,"rendered_mesh_objects":[o.name for o in meshes],"character_bounds_world":{"min":list(lo),"max":list(hi)},"relinked_images":relink,"material_image_links":mats,"texture_files_copied":copied,"note":"Original materials and colors preserved; diagnostic renders/report only."}
+          with open(os.path.join(out,"full-character-audit.json"),"w") as f: json.dump(report,f,indent=2)
           print(json.dumps(report,indent=2))
           PY
-          blender -b --python inspect_components.py
+          blender -b --python render_full.py
       - uses: actions/upload-artifact@v4
         with:
-          name: tf-character-headwear-component-audit
+          name: tf-character-full-original-render
           path: output/
           if-no-files-found: error
