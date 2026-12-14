@@ -15,17 +15,23 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout isolated inspection branch
         uses: actions/checkout@v4
         with:
           ref: feature/horus-selene-sidewalk-inspection
 
-      - name: Install extraction, Blender and Python dependencies
+      - name: Install extraction dependencies and Blender LTS
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y p7zip-full unrar blender python3-numpy
+          sudo apt-get install -y p7zip-full unrar python3-numpy curl xz-utils
+          curl -fL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
+          mkdir -p /opt/blender
+          sudo tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          /opt/blender/blender --version | head -n 2
 
       - name: Extract model and texture archive
         shell: bash
@@ -37,7 +43,7 @@ jobs:
           find /tmp/horus-selene-preview/source -type f | sort > /tmp/horus-selene-preview/files.txt
           cat /tmp/horus-selene-preview/files.txt
 
-      - name: Render model previews with Blender
+      - name: Render model previews with Blender LTS
         shell: bash
         run: |
           cat > /tmp/horus-selene-preview/render.py <<'PY'
@@ -124,7 +130,7 @@ jobs:
               f.write("Materials: %d\n" % len(bpy.data.materials))
               f.write("Images: %d\n" % len(bpy.data.images))
           PY
-          blender -b --python /tmp/horus-selene-preview/render.py
+          /opt/blender/blender -b --python /tmp/horus-selene-preview/render.py
 
       - name: Upload visual preview and model report
         uses: actions/upload-artifact@v4
