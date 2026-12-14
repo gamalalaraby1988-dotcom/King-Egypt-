@@ -23,6 +23,12 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
+      - name: Restore cached Blender 4.5 LTS archive
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/blender
+          key: blender-4.5.17-linux-x64
+
       - name: Install pinned Blender 4.5 LTS
         shell: bash
         run: |
@@ -32,10 +38,18 @@ jobs:
           echo "EGL_PLATFORM=surfaceless" >> "$GITHUB_ENV"
           VERSION="4.5.17"
           ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
-          BASE_URL="https://download.blender.org/release/Blender4.5"
-          curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
           CHECKSUM_FILE="blender-${VERSION}.sha256"
-          curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${CHECKSUM_FILE}" -o "${CHECKSUM_FILE}"
+          BASE_URL="https://download.blender.org/release/Blender4.5"
+          mkdir -p .cache/blender
+          if [ -s ".cache/blender/${ARCHIVE}" ] && [ -s ".cache/blender/${CHECKSUM_FILE}" ]; then
+            echo "Using cached Blender archive and checksum"
+          else
+            echo "Blender cache miss; downloading pinned release"
+            curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${ARCHIVE}" -o ".cache/blender/${ARCHIVE}"
+            curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${CHECKSUM_FILE}" -o ".cache/blender/${CHECKSUM_FILE}"
+          fi
+          cp ".cache/blender/${ARCHIVE}" "${ARCHIVE}"
+          cp ".cache/blender/${CHECKSUM_FILE}" "${CHECKSUM_FILE}"
           grep -F "  ${ARCHIVE}" "${CHECKSUM_FILE}" | sha256sum --check -
           tar -xf "${ARCHIVE}"
           BLENDER_BIN="$PWD/blender-${VERSION}-linux-x64/blender"
@@ -43,6 +57,13 @@ jobs:
           echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
           "$BLENDER_BIN" --version
           "$BLENDER_BIN" --background --factory-startup --threads 1 --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"), "FBX importer unavailable"; assert hasattr(bpy.ops.export_scene, "fbx"), "FBX exporter unavailable"; print("BLENDER_FBX_OPERATORS=AVAILABLE")'
+
+      - name: Save Blender archive to cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/blender
+          key: blender-4.5.17-linux-x64
 
       - name: Verify FBX operators without loading the large source
         shell: bash
