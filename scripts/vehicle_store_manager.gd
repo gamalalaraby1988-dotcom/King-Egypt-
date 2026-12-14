@@ -1,6 +1,11 @@
 extends Node
 const ProfileConfigStore = preload("res://scripts/profile_config_store.gd")
 
+# Resolve the wallet autoload at runtime so this manager can also be contract-tested
+# from an isolated SceneTree without changing normal project autoload behavior.
+func _wallet_manager() -> Node:
+	return get_node_or_null("/root/WalletManager")
+
 ## مرجع ملكية المركبات وعمليات شرائها. لا يمثل وجود هذا الكتالوج توافر مجسمات 3D لكل مركبة.
 const DEFAULT_OWNED := ["pharaonic_scooter", "toyota_corolla", "hyundai_elantra", "byd_qin_plus"]
 const VEHICLES := {
@@ -74,7 +79,7 @@ func select_vehicle(vehicle_id: String) -> bool:
 	if err != OK and FileAccess.file_exists(_save_path()):
 		return false
 	config.set_value("profile", "selected_vehicle_id", vehicle_id)
-	if not WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips")):
+	if not _wallet_manager().save_profile_update(config, _wallet_manager().get_balance("money"), _wallet_manager().get_balance("chips")):
 		return false
 	selected_vehicle_id = vehicle_id
 	return true
@@ -90,7 +95,7 @@ func purchase_vehicle(vehicle_id: String) -> bool:
 	var next_owned := get_owned_vehicles()
 	next_owned.append(vehicle_id)
 	var tx_id := "vehicle_purchase_" + vehicle_id
-	if not WalletManager.purchase_once(tx_id, currency, price, "Vehicle purchase: " + vehicle_id, {"owned_vehicles": next_owned}):
+	if not _wallet_manager().purchase_once(tx_id, currency, price, "Vehicle purchase: " + vehicle_id, {"owned_vehicles": next_owned}):
 		return false
 	return true
 
@@ -114,7 +119,7 @@ func purchase_horus_color(color_id: String) -> bool:
 	next_owned.append(color_id)
 	var price := int(HORUS_COLORS[color_id].price)
 	var tx_id := "horus_color_" + color_id
-	return WalletManager.purchase_once(tx_id, "gems", price, "Horus 2030 color: " + color_id, {
+	return _wallet_manager().purchase_once(tx_id, "gems", price, "Horus 2030 color: " + color_id, {
 		"owned_horus_colors": next_owned,
 		"selected_horus_color": color_id
 	})
@@ -127,7 +132,7 @@ func select_horus_color(color_id: String) -> bool:
 	if err != OK:
 		return false
 	config.set_value("profile", "selected_horus_color", color_id)
-	return WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips"))
+	return _wallet_manager().save_profile_update(config, _wallet_manager().get_balance("money"), _wallet_manager().get_balance("chips"))
 
 
 func get_selected_suzuki_carry_color() -> String:
@@ -145,4 +150,4 @@ func select_suzuki_carry_color(color_id: String) -> bool:
 	if config.load(_save_path()) != OK:
 		return false
 	config.set_value("profile", "selected_suzuki_carry_color", color_id)
-	return WalletManager.save_profile_update(config, WalletManager.get_balance("money"), WalletManager.get_balance("chips"))
+	return _wallet_manager().save_profile_update(config, _wallet_manager().get_balance("money"), _wallet_manager().get_balance("chips"))
