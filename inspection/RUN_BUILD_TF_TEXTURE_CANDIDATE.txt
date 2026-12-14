@@ -1,0 +1,1 @@
+Trigger isolated TF character texture relink candidate build. Original assets must remain unchanged.
