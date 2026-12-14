@@ -129,6 +129,68 @@ jobs:
 
           if not output.exists() or output.stat().st_size < 1024:
               raise RuntimeError("Derived FBX was not created correctly")
+
+          # Render review images from the already-imported and recolored scene.
+          # This avoids importing the large FBX a second time in another job.
+          from mathutils import Vector
+          preview_dir = Path("villa04-royal-fbx")
+          scene = bpy.context.scene
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.eevee.taa_render_samples = 8
+          scene.render.resolution_x = 900
+          scene.render.resolution_y = 675
+          scene.render.resolution_percentage = 75
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.world = bpy.data.worlds.new("Royal Palace Review World")
+          scene.world.use_nodes = True
+          scene.world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.12, 0.12, 0.12, 1.0)
+          scene.world.node_tree.nodes.get("Background").inputs["Strength"].default_value = 0.35
+
+          bpy.context.view_layer.update()
+          corners = [obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
+          low = Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+          high = Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+          center = (low + high) / 2
+          dimensions = high - low
+          span = max(dimensions.x, dimensions.y, dimensions.z, 0.1)
+
+          def add_area_light(name, offset, power, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = power
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+          add_area_light("Royal Key Light", (1.8, -2.2, 2.5), 2200, span * 1.2)
+          add_area_light("Royal Fill Light", (-2.0, -1.0, 1.0), 1100, span * 1.4)
+          add_area_light("Royal Rim Light", (0.5, 2.0, 1.8), 1800, span * 1.1)
+
+          camera_data = bpy.data.cameras.new("Royal Palace Review Camera")
+          camera = bpy.data.objects.new("Royal Palace Review Camera", camera_data)
+          scene.collection.objects.link(camera)
+          scene.camera = camera
+          camera_data.type = "ORTHO"
+          camera_data.ortho_scale = span * 1.55
+
+          views = {
+              "front": Vector((0, -1, 0.20)),
+              "back": Vector((0, 1, 0.20)),
+              "side": Vector((1, 0, 0.20)),
+              "top": Vector((0, 0, 1))
+          }
+          for view_name, direction in views.items():
+              camera.location = center + direction.normalized() * span * 3.8
+              camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
+              scene.render.filepath = str((preview_dir / (view_name + ".png")).resolve())
+              print("Rendering review view:", view_name, flush=True)
+              bpy.ops.render.render(write_still=True)
+
           report = {
               "source_file": "assets/villa04.FBX",
               "derived_file": output.name,
@@ -141,6 +203,7 @@ jobs:
               "source_file_modified": False,
               "game_scenes_modified": False,
               "committed_to_game": False,
+              "review_renders": ["front.png", "back.png", "side.png", "top.png"],
               "notes": "Separate FBX derivative for review only. Original source and game scenes remain untouched. Geometry and transforms were not intentionally edited."
           }
           Path("villa04-royal-fbx/report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
