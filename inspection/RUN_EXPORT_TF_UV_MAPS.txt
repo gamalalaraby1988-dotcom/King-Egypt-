@@ -1,0 +1,1 @@
+Run read-only UV layout export for TF character outfit parts.
