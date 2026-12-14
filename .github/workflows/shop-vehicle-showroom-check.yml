@@ -2,7 +2,7 @@ name: Shop vehicle showroom check
 
 on:
   push:
-    branches: [feature/shop-vehicle-showroom-preview]
+    branches: [feature/shop-vehicle-showroom-preview, feature/automatic-shop-asset-discovery-dev]
   workflow_dispatch:
 
 permissions:
