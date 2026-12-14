@@ -43,7 +43,7 @@ jobs:
             echo "Shop vehicle showroom contract failed."
             exit 1
           fi
-          grep -q 'SHOP_VEHICLE_SHOWROOM_RESULT status=passed vehicles=6' "$LOG"
+          grep -q 'SHOP_VEHICLE_SHOWROOM_RESULT status=passed catalogued=6' "$LOG"
 
       - name: Verify character showroom and discovered rigged characters
         shell: bash
