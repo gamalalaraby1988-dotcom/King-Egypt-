@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           # Blender is not needed for this texture-only validation. Remove source
           # Blender files only from the ephemeral Actions checkout, never from Git.
-          find . -type f \\( -name '*.blend' -o -name '*.blend1' \\) -delete
+          find . -type f \( -name '*.blend' -o -name '*.blend1' \) -delete
 
       - name: Import project textures and resources
         shell: bash
