@@ -19,8 +19,11 @@ static func discover_vehicle_assets(
 ) -> Array[Dictionary]:
 	var discovered: Array[Dictionary] = []
 	var seen_ids: Dictionary = {}
-	_collect_vehicle_directory(model_directory, catalog, discovered, seen_ids, true)
-	_collect_vehicle_directory(candidate_directory, catalog, discovered, seen_ids, false)
+	# The models root also contains buildings and props; only scan its root by default.
+	# Dedicated nested vehicle/car folders are scanned recursively.
+	_collect_vehicle_directory(model_directory, catalog, discovered, seen_ids, true, false)
+	# The vehicles folder is reserved for vehicle candidates, including nested folders.
+	_collect_vehicle_directory(candidate_directory, catalog, discovered, seen_ids, false, true)
 	discovered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return str(a.get("id", "")) < str(b.get("id", ""))
 	)
@@ -31,10 +34,11 @@ static func _collect_vehicle_directory(
 	catalog: Dictionary,
 	discovered: Array[Dictionary],
 	seen_ids: Dictionary,
-	is_primary_directory: bool
+	is_primary_directory: bool,
+	allow_all_nested: bool
 ) -> void:
 	var files: Array[String] = []
-	_collect_supported_files(directory_path, files)
+	_collect_vehicle_files(directory_path, files, allow_all_nested, true)
 	files.sort()
 	for asset_path in files:
 		var file_name := asset_path.get_file()
@@ -52,6 +56,30 @@ static func _collect_vehicle_directory(
 			"preview_only": not catalog.has(vehicle_id),
 			"source": "models" if is_primary_directory else "vehicles"
 		})
+
+static func _collect_vehicle_files(
+	directory_path: String,
+	output: Array[String],
+	allow_all_nested: bool,
+	is_root: bool
+) -> void:
+	var directory := DirAccess.open(directory_path)
+	if directory == null:
+		return
+	var file_names := directory.get_files()
+	file_names.sort()
+	for file_name in file_names:
+		if file_name.get_extension().to_lower() in SUPPORTED_MODEL_EXTENSIONS:
+			output.append(directory_path.path_join(file_name))
+	var subdirectories := directory.get_directories()
+	subdirectories.sort()
+	for subdirectory in subdirectories:
+		if subdirectory.begins_with("."):
+			continue
+		var normalized_directory := subdirectory.to_lower()
+		var is_vehicle_folder := normalized_directory.contains("vehicle") or normalized_directory.contains("car")
+		if allow_all_nested or (is_root and is_vehicle_folder):
+			_collect_vehicle_files(directory_path.path_join(subdirectory), output, allow_all_nested, false)
 
 static func discover_character_assets(
 	approved_character_path: String = APPROVED_CHARACTER_PATH,
