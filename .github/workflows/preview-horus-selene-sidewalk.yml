@@ -1,0 +1,137 @@
+name: Preview Horus Selene Sidewalk Model
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/horus-selene-sidewalk-inspection
+    paths:
+      - 'assets/Horus selene.7z'
+      - '.github/workflows/preview-horus-selene-sidewalk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/horus-selene-sidewalk-inspection
+
+      - name: Install extraction and Blender tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full unrar blender
+
+      - name: Extract model and texture archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/horus-selene-preview/source /tmp/horus-selene-preview/render
+          7z x "assets/Horus selene.7z" -o/tmp/horus-selene-preview/source -y
+          unrar x -o+ "/tmp/horus-selene-preview/source/Horus selene/selene texture.rar" "/tmp/horus-selene-preview/source/Horus selene/"
+          find /tmp/horus-selene-preview/source -type f | sort > /tmp/horus-selene-preview/files.txt
+          cat /tmp/horus-selene-preview/files.txt
+
+      - name: Render model previews with Blender
+        shell: bash
+        run: |
+          cat > /tmp/horus-selene-preview/render.py <<'PY'
+          import bpy, math, os
+          from mathutils import Vector
+          root = "/tmp/horus-selene-preview/source/Horus selene"
+          out = "/tmp/horus-selene-preview/render"
+          fbx = os.path.join(root, "Horus Selene.fbx")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=fbx, automatic_bone_orientation=False)
+          meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+          if not meshes:
+              raise RuntimeError("FBX imported but contains no mesh objects")
+          bpy.context.view_layer.update()
+          points = []
+          for obj in meshes:
+              points.extend([obj.matrix_world @ Vector(corner) for corner in obj.bound_box])
+          mins = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+          maxs = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+          center = (mins + maxs) * 0.5
+          size = max(maxs - mins)
+          if size <= 0:
+              raise RuntimeError("Model has invalid dimensions")
+          # Resolve external image textures from the extracted nested archive.
+          for img in bpy.data.images:
+              if img.source == 'FILE' and not os.path.exists(bpy.path.abspath(img.filepath)):
+                  candidates = []
+                  for base, _, files in os.walk(root):
+                      for name in files:
+                          if name.lower() == os.path.basename(img.filepath).lower():
+                              candidates.append(os.path.join(base, name))
+                  if candidates:
+                      img.filepath = candidates[0]
+                      try: img.reload()
+                      except: pass
+          scene = bpy.context.scene
+          scene.render.engine = 'BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x = 1400
+          scene.render.resolution_y = 1000
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = 'PNG'
+          scene.render.film_transparent = False
+          scene.world.color = (0.12, 0.12, 0.12)
+          scene.view_settings.view_transform = 'Standard'
+          scene.view_settings.look = 'AgX - Medium High Contrast'
+          # Neutral studio ground and lighting.
+          bpy.ops.mesh.primitive_plane_add(size=size*8, location=(center.x, mins.y-size*0.03, center.z))
+          ground = bpy.context.object
+          ground.name = "Preview Ground"
+          mat = bpy.data.materials.new("Neutral Preview Ground")
+          mat.diffuse_color = (0.12, 0.14, 0.16, 1)
+          ground.data.materials.append(mat)
+          def aim(obj, target):
+              obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z', 'Y').to_euler()
+          def area(name, loc, power, scale):
+              bpy.ops.object.light_add(type='AREA', location=loc)
+              lamp = bpy.context.object
+              lamp.name = name
+              lamp.data.energy = power
+              lamp.data.shape = 'DISK'
+              lamp.data.size = scale
+              aim(lamp, center)
+          area("Key Softbox", center + Vector((size*1.6, size*2.2, size*1.7)), 1800, size*1.5)
+          area("Fill Softbox", center + Vector((-size*1.8, size*1.1, size*0.8)), 1100, size*1.8)
+          area("Rim Softbox", center + Vector((size*0.2, size*1.6, -size*2)), 1500, size*1.2)
+          bpy.ops.object.camera_add(location=center + Vector((size*2.0, size*1.5, size*2.0)))
+          cam = bpy.context.object
+          cam.data.lens = 50
+          aim(cam, center)
+          scene.camera = cam
+          def render_view(filename, direction, ortho=False):
+              cam.location = center + Vector(direction).normalized() * size * (3.0 if not ortho else 2.5)
+              aim(cam, center)
+              cam.data.type = 'ORTHO' if ortho else 'PERSP'
+              cam.data.ortho_scale = size * 2.25
+              scene.render.filepath = os.path.join(out, filename)
+              bpy.ops.render.render(write_still=True)
+          render_view("horus-selene-perspective.png", (2.0, 1.6, 2.0))
+          render_view("horus-selene-front.png", (0.0, 0.35, 2.8), True)
+          render_view("horus-selene-top.png", (0.0, 3.0, 0.01), True)
+          with open(os.path.join(out, "model-report.txt"), "w") as f:
+              f.write("Mesh objects: %d\\n" % len(meshes))
+              f.write("Vertices: %d\\n" % sum(len(o.data.vertices) for o in meshes))
+              f.write("Polygons: %d\\n" % sum(len(o.data.polygons) for o in meshes))
+              f.write("Dimensions (Blender units): %.4f x %.4f x %.4f\\n" % tuple(maxs-mins))
+              f.write("Materials: %d\\n" % len(bpy.data.materials))
+              f.write("Images: %d\\n" % len(bpy.data.images))
+          PY
+          blender -b --python /tmp/horus-selene-preview/render.py
+
+      - name: Upload visual preview and model report
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-selene-sidewalk-visual-preview
+          path: /tmp/horus-selene-preview/render/
+          if-no-files-found: error
+          retention-days: 14
