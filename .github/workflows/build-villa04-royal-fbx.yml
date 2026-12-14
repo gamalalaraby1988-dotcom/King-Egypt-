@@ -23,19 +23,23 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
-      - name: Install Blender from Ubuntu packages
+      - name: Install pinned Blender 4.5 LTS
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends blender python3-numpy
-          export PYTHONPATH="/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
-          echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
-          BLENDER_BIN="$(command -v blender)"
+          VERSION="4.5.17"
+          ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
+          BASE_URL="https://download.blender.org/release/Blender4.5"
+          curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
+          CHECKSUM_FILE="blender-${VERSION}.sha256"
+          curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${CHECKSUM_FILE}" -o "${CHECKSUM_FILE}"
+          grep -F "  ${ARCHIVE}" "${CHECKSUM_FILE}" | sha256sum --check -
+          tar -xf "${ARCHIVE}"
+          BLENDER_BIN="$PWD/blender-${VERSION}-linux-x64/blender"
           test -x "$BLENDER_BIN"
           echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
           "$BLENDER_BIN" --version
-          "$BLENDER_BIN" --background --factory-startup --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"), "FBX importer unavailable"; assert hasattr(bpy.ops.export_scene, "fbx"), "FBX exporter unavailable"; print("BLENDER_FBX_OPERATORS=AVAILABLE")'
+          "$BLENDER_BIN" --background --factory-startup --threads 1 --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"), "FBX importer unavailable"; assert hasattr(bpy.ops.export_scene, "fbx"), "FBX exporter unavailable"; print("BLENDER_FBX_OPERATORS=AVAILABLE")'
 
       - name: Test FBX import and export before recoloring
         timeout-minutes: 5
@@ -53,12 +57,19 @@ jobs:
           source_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not source_meshes:
               raise RuntimeError("FBX smoke test: source import produced no meshes")
-          print("FBX_IMPORT_SMOKE_TEST=PASS")
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in source_meshes:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = source_meshes[0]
+          bpy.ops.export_scene.fbx(filepath=str(probe), use_selection=True, path_mode="AUTO", embed_textures=False)
+          if not probe.exists() or probe.stat().st_size < 1024:
+              raise RuntimeError("FBX smoke test: export did not create a valid-sized file")
+          print("FBX_IMPORT_EXPORT_SMOKE_TEST=PASS")
           print("SOURCE_MESH_COUNT=" + str(len(source_meshes)))
-          print("TEXTURE_SEARCH=DISABLED")
-          print("EXPORT_ROUNDTRIP=DEFERRED_TO_DERIVED_BUILD")
+          print("PROBE_SIZE_BYTES=" + str(probe.stat().st_size))
+          print("TEXTURE_EMBEDDING=DISABLED_TO_LIMIT_MEMORY")
           PY
-          timeout --signal=INT --kill-after=15s 180s "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/fbx_io_smoke.py"
+          timeout --signal=INT --kill-after=15s 240s "$BLENDER_BIN" --background --factory-startup --threads 1 --python "$RUNNER_TEMP/fbx_io_smoke.py"
 
       - name: Create derived FBX without changing source
         shell: bash
@@ -159,7 +170,7 @@ jobs:
           Path("villa04-royal-fbx/report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
           print(json.dumps(report, indent=2))
           PY
-          "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/build_royal_fbx.py"
+          timeout --signal=INT --kill-after=15s 240s "$BLENDER_BIN" --background --factory-startup --threads 1 --python "$RUNNER_TEMP/build_royal_fbx.py"
 
       - name: Upload derived FBX for review
         uses: actions/upload-artifact@v4
