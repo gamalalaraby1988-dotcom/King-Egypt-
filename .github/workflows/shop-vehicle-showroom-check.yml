@@ -3,6 +3,8 @@ name: Shop vehicle showroom check
 on:
   push:
     branches: [feature/shop-vehicle-showroom-preview, feature/automatic-shop-asset-discovery-dev]
+  pull_request:
+    branches: [feature/expanded-city-master-plan]
   workflow_dispatch:
 
 permissions:
