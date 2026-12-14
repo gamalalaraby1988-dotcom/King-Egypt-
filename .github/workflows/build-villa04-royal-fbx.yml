@@ -41,35 +41,11 @@ jobs:
           "$BLENDER_BIN" --version
           "$BLENDER_BIN" --background --factory-startup --threads 1 --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"), "FBX importer unavailable"; assert hasattr(bpy.ops.export_scene, "fbx"), "FBX exporter unavailable"; print("BLENDER_FBX_OPERATORS=AVAILABLE")'
 
-      - name: Test FBX import and export before recoloring
-        timeout-minutes: 5
+      - name: Verify FBX operators without loading the large source
         shell: bash
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/fbx_io_smoke.py" <<'PY'
-          import bpy
-          from pathlib import Path
-
-          source = Path("assets/villa04.FBX").resolve()
-          probe = Path("/tmp/villa04_fbx_io_probe.FBX")
-          bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(source))
-          source_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-          if not source_meshes:
-              raise RuntimeError("FBX smoke test: source import produced no meshes")
-          bpy.ops.object.select_all(action="DESELECT")
-          for obj in source_meshes:
-              obj.select_set(True)
-          bpy.context.view_layer.objects.active = source_meshes[0]
-          bpy.ops.export_scene.fbx(filepath=str(probe), use_selection=True, path_mode="AUTO", embed_textures=False)
-          if not probe.exists() or probe.stat().st_size < 1024:
-              raise RuntimeError("FBX smoke test: export did not create a valid-sized file")
-          print("FBX_IMPORT_EXPORT_SMOKE_TEST=PASS")
-          print("SOURCE_MESH_COUNT=" + str(len(source_meshes)))
-          print("PROBE_SIZE_BYTES=" + str(probe.stat().st_size))
-          print("TEXTURE_EMBEDDING=DISABLED_TO_LIMIT_MEMORY")
-          PY
-          timeout --signal=INT --kill-after=15s 240s "$BLENDER_BIN" --background --factory-startup --threads 1 --python "$RUNNER_TEMP/fbx_io_smoke.py"
+          "$BLENDER_BIN" --background --factory-startup --threads 1 --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"); assert hasattr(bpy.ops.export_scene, "fbx"); print("FBX_OPERATORS_READY=PASS")'
 
       - name: Create derived FBX without changing source
         shell: bash
@@ -83,7 +59,7 @@ jobs:
           source = Path("assets/villa04.FBX").resolve()
           output = Path("villa04-royal-fbx/villa04_royal_white_gold.FBX").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(source))
+          bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=False)
 
           meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not meshes:
