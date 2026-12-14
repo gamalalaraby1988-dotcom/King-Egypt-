@@ -1,1 +1,1 @@
-Trigger isolated TF character texture relink candidate build. Original assets must remain unchanged.
+Retry isolated TF character texture relink candidate build after Blender Eevee engine compatibility fix.
