@@ -16,6 +16,11 @@ var _vehicle_entries: Array[Dictionary] = []
 var _vehicle_catalog: Dictionary = {}
 var _vehicle_store: Node
 
+func _exit_tree() -> void:
+	if is_instance_valid(_vehicle_store):
+		_vehicle_store.free()
+		_vehicle_store = null
+
 func _ready() -> void:
 	_vehicle_store = VehicleStoreManagerScript.new()
 	_vehicle_catalog = _vehicle_store.get_catalog()
