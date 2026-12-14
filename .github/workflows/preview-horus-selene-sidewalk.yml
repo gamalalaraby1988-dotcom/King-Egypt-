@@ -22,15 +22,28 @@ jobs:
         with:
           ref: feature/horus-selene-sidewalk-inspection
 
+      - name: Restore Blender and package cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/blender
+            /tmp/blender.tar.xz
+            /var/cache/apt/archives/*.deb
+          key: ${{ runner.os }}-horus-selene-blender-4.5.17-v2
+
       - name: Install extraction dependencies and Blender LTS
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y p7zip-full unrar python3-numpy curl xz-utils
-          curl -fL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
-          mkdir -p /opt/blender
-          sudo tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          sudo apt-get install -y --no-install-recommends p7zip-full unrar python3-numpy curl xz-utils libegl1 libgl1
+          if [ ! -x /opt/blender/blender ]; then
+            if [ ! -s /tmp/blender.tar.xz ]; then
+              curl -fL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
+            fi
+            sudo mkdir -p /opt/blender
+            sudo tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          fi
           /opt/blender/blender --version | head -n 2
 
       - name: Extract model and texture archive
@@ -125,12 +138,12 @@ jobs:
           render_view("horus-selene-front.png", (0.0, 0.35, 2.8), True)
           render_view("horus-selene-top.png", (0.0, 3.0, 0.01), True)
           with open(os.path.join(out, "model-report.txt"), "w") as f:
-              f.write("Mesh objects: %d\n" % len(meshes))
-              f.write("Vertices: %d\n" % sum(len(o.data.vertices) for o in meshes))
-              f.write("Polygons: %d\n" % sum(len(o.data.polygons) for o in meshes))
-              f.write("Dimensions (Blender units): %.4f x %.4f x %.4f\n" % tuple(maxs-mins))
-              f.write("Materials: %d\n" % len(bpy.data.materials))
-              f.write("Images: %d\n" % len(bpy.data.images))
+              f.write("Mesh objects: %d\\n" % len(meshes))
+              f.write("Vertices: %d\\n" % sum(len(o.data.vertices) for o in meshes))
+              f.write("Polygons: %d\\n" % sum(len(o.data.polygons) for o in meshes))
+              f.write("Dimensions (Blender units): %.4f x %.4f x %.4f\\n" % tuple(maxs-mins))
+              f.write("Materials: %d\\n" % len(bpy.data.materials))
+              f.write("Images: %d\\n" % len(bpy.data.images))
           PY
           /opt/blender/blender -b --python /tmp/horus-selene-preview/render.py
 
