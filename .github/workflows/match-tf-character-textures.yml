@@ -8,6 +8,7 @@ on:
       - .github/workflows/match-tf-character-textures.yml
       - inspection/RUN_TEXTURE_MATERIAL_MATCH_FIXED.txt
       - inspection/RUN_TEXTURE_MATERIAL_MATCH_REPORT.txt
+      - inspection/RUN_SOURCE_IDENTITY_AUDIT.txt
 
 permissions:
   contents: read
@@ -106,6 +107,52 @@ jobs:
           PY
           "$BLENDER_BIN" -b --factory-startup --python work/match.py
           cat artifacts/texture-material-match-report.json
+
+
+      - name: Audit canonical TF character Blender and FBX sources (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > work/audit_sources.py <<'PY'
+          import bpy, json
+          from pathlib import Path
+
+          root = Path.cwd()
+          results = []
+          def snapshot(label, path, loader):
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              loader(path)
+              meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+              armatures = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+              mats = {}
+              for m in bpy.data.materials:
+                  imgs=[]
+                  if m.use_nodes and m.node_tree:
+                      for n in m.node_tree.nodes:
+                          if n.type == "TEX_IMAGE" and n.image:
+                              im=n.image
+                              imgs.append({"node":n.name,"image":im.name,"size":list(im.size),"packed":bool(im.packed_file),"filepath":im.filepath})
+                  mats[m.name]=imgs
+              results.append({
+                  "source":label,
+                  "objects":[{"name":o.name,"type":o.type} for o in bpy.data.objects],
+                  "mesh_count":len(meshes),
+                  "mesh_names":[o.name for o in meshes],
+                  "material_names":sorted(mats),
+                  "materials":mats,
+                  "armatures":[{"name":a.name,"bone_count":len(a.data.bones),"bones":[b.name for b in a.data.bones]} for a in armatures],
+                  "mesh_material_assignments":[{"mesh":o.name,"materials":[s.material.name if s.material else None for s in o.material_slots]} for o in meshes]
+              })
+          blend=root/"devsrc/assets/TF_char_main.blend"
+          fbx=root/"devsrc/assets/TF_char_main.fbx"
+          if not blend.is_file() or not fbx.is_file():
+              raise SystemExit("Canonical TF_char_main source file missing from development checkout")
+          snapshot("assets/TF_char_main.blend",str(blend),lambda p:bpy.ops.wm.open_mainfile(filepath=p))
+          snapshot("assets/TF_char_main.fbx",str(fbx),lambda p:bpy.ops.import_scene.fbx(filepath=p))
+          (root/"artifacts/tf-character-source-identity-audit.json").write_text(json.dumps({"read_only":True,"sources":results},indent=2))
+          print("SOURCE_AUDIT_SUMMARY",json.dumps([{"source":x["source"],"mesh_count":x["mesh_count"],"materials":len(x["material_names"]),"armatures":[(a["name"],a["bone_count"]) for a in x["armatures"]],"image_nodes":sum(len(v) for v in x["materials"].values())} for x in results]))
+          PY
+          "$BLENDER_BIN" -b --factory-startup --python work/audit_sources.py
 
       - name: Upload read-only matching report
         uses: actions/upload-artifact@v4
