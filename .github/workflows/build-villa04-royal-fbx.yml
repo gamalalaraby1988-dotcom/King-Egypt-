@@ -39,6 +39,7 @@ jobs:
           "$PWD/blender-${VERSION}-linux-x64/blender" --version
 
       - name: Test FBX import and export before recoloring
+        timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
@@ -70,7 +71,7 @@ jobs:
           print("ROUNDTRIP_MESH_COUNT=" + str(len(roundtrip_meshes)))
           print("PROBE_SIZE_BYTES=" + str(probe.stat().st_size))
           PY
-          "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/fbx_io_smoke.py"
+          timeout --signal=INT --kill-after=15s 180s "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/fbx_io_smoke.py"
 
       - name: Create derived FBX without changing source
         shell: bash
