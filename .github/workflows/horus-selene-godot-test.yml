@@ -1,0 +1,195 @@
+name: Horus Selene Godot Import Candidate Test
+
+on:
+  push:
+    branches:
+      - feature/horus-selene-sidewalk-inspection
+    paths:
+      - '.github/workflows/horus-selene-godot-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  godot-import-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout isolated inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/horus-selene-sidewalk-inspection
+
+      - name: Restore Godot and extraction cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot
+            /tmp/godot-4.7.2.zip
+            ~/.cache/pip
+          key: ${{ runner.os }}-horus-selene-godot-4.7.2-test-v1
+
+      - name: Install extraction tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends p7zip-full unrar
+          python3 -m pip install --user --upgrade pillow
+
+      - name: Install Godot 4.7.2 if not cached
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 ]; then
+            mkdir -p /tmp/godot
+            if [ ! -s /tmp/godot-4.7.2.zip ]; then
+              curl -fL --retry 3 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot-4.7.2.zip
+            fi
+            unzip -oq /tmp/godot-4.7.2.zip -d /tmp/godot
+            chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          fi
+          /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 --version
+
+      - name: Extract candidate into temporary project test area
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/horus_selene_candidate
+          7z x -y "assets/Horus selene.7z" -o/tmp/horus-selene-source
+          FBX="$(find /tmp/horus-selene-source -type f -iname 'Horus Selene.fbx' -print -quit)"
+          RAR="$(find /tmp/horus-selene-source -type f -iname 'selene texture.rar' -print -quit)"
+          test -n "$FBX"
+          test -n "$RAR"
+          cp "$FBX" assets/horus_selene_candidate/
+          unrar x -o+ "$RAR" assets/horus_selene_candidate/
+          echo "Candidate files:"
+          find assets/horus_selene_candidate -type f -printf '%P %s bytes\n' | sort
+
+      - name: Create phone-optimized texture copies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/horus-selene-optimized
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import json
+          src = Path("assets/horus_selene_candidate")
+          out = Path("/tmp/horus-selene-optimized")
+          rows=[]
+          for p in sorted(src.rglob("*")):
+              if not p.is_file() or p.suffix.lower() not in {".png",".jpg",".jpeg",".tga",".tif",".tiff",".bmp",".webp"}:
+                  continue
+              try:
+                  im=Image.open(p)
+                  original=im.size
+                  im.thumbnail((2048,2048), Image.Resampling.LANCZOS)
+                  target=out/(p.stem + (".png" if "A" in im.getbands() else ".jpg"))
+                  if "A" in im.getbands():
+                      im.save(target, format="PNG", optimize=True)
+                  else:
+                      if im.mode not in ("RGB","L"): im=im.convert("RGB")
+                      im.save(target, format="JPEG", quality=88, optimize=True, progressive=True)
+                  rows.append({"source":str(p.relative_to(src)),"optimized":target.name,"original_size":original,"optimized_size":im.size,"bytes":target.stat().st_size})
+              except Exception as e:
+                  rows.append({"source":str(p.relative_to(src)),"error":str(e)})
+          (out/"optimization-report.json").write_text(json.dumps(rows,indent=2))
+          print(json.dumps(rows,indent=2))
+          PY
+          mkdir -p horus-selene-godot-test
+          cp /tmp/horus-selene-optimized/* horus-selene-godot-test/ 2>/dev/null || true
+
+      - name: Import original candidate with Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+          LOG=/tmp/horus-selene-godot-import.log
+          set +e
+          "$GODOT" --headless --editor --path . --import 2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            echo "Godot import exited with code $STATUS"
+            exit "$STATUS"
+          fi
+          if grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:' "$LOG"; then
+            echo "Godot reported import errors."
+            exit 1
+          fi
+
+      - name: Inspect imported FBX scene and materials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect_horus_selene.gd <<'GD'
+          extends SceneTree
+          func _initialize() -> void:
+              call_deferred("_run")
+          func _run() -> void:
+              var path := "res://assets/horus_selene_candidate/Horus Selene.fbx"
+              var packed := load(path) as PackedScene
+              if packed == null:
+                  _fail("FBX_NOT_IMPORTED_AS_PACKED_SCENE: " + path)
+                  return
+              var root := packed.instantiate()
+              if root == null:
+                  _fail("FBX_SCENE_INSTANTIATION_FAILED")
+                  return
+              var stack: Array[Node] = [root]
+              var meshes := 0
+              var skeletons := 0
+              var bones := 0
+              var materials := 0
+              var animations := 0
+              var rows := PackedStringArray()
+              while not stack.is_empty():
+                  var node := stack.pop_back()
+                  if node is MeshInstance3D:
+                      meshes += 1
+                      var mi := node as MeshInstance3D
+                      var count := mi.mesh.get_surface_count() if mi.mesh else 0
+                      rows.append("MESH %s surfaces=%d" % [node.get_path(),count])
+                      if mi.mesh:
+                          for i in range(count):
+                              var mat := mi.get_active_material(i)
+                              if mat != null:
+                                  materials += 1
+                                  rows.append("MATERIAL %s" % mat.resource_name)
+                  if node is Skeleton3D:
+                      skeletons += 1
+                      bones += (node as Skeleton3D).get_bone_count()
+                  if node is AnimationPlayer:
+                      for name in (node as AnimationPlayer).get_animation_list():
+                          animations += 1
+                          rows.append("ANIMATION " + name)
+                  for child in node.get_children():
+                      stack.append(child)
+              rows.append("MESHES=%d SKELETONS=%d BONES=%d MATERIALS=%d ANIMATIONS=%d" % [meshes,skeletons,bones,materials,animations])
+              rows.append("PROJECT_SCENE_CHANGED=false")
+              rows.append("SOURCE_ARCHIVE_CHANGED=false")
+              print("\n".join(rows))
+              var report := FileAccess.open("/tmp/horus-selene-godot-report.txt",FileAccess.WRITE)
+              report.store_string("\n".join(rows)+"\n")
+              report.close()
+              root.free()
+              if meshes == 0 or materials == 0:
+                  _fail("EXPECTED_MESH_OR_MATERIAL_MISSING")
+                  return
+              quit(0)
+          func _fail(message: String) -> void:
+              push_error(message)
+              quit(1)
+          GD
+          "$GODOT" --headless --path . --script /tmp/inspect_horus_selene.gd
+          cp /tmp/horus-selene-godot-report.txt horus-selene-godot-test/
+
+      - name: Upload isolated Godot import test report and optimized textures
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-selene-godot-import-test
+          path: |
+            horus-selene-godot-test/
+            /tmp/horus-selene-godot-import.log
+          if-no-files-found: error
+          retention-days: 14
