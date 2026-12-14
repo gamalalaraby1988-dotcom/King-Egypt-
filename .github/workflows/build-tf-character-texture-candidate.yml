@@ -1,0 +1,150 @@
+name: Build TF Character Texture Candidate
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "inspection/RUN_BUILD_TF_TEXTURE_CANDIDATE.txt"
+permissions:
+  contents: read
+jobs:
+  build-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development source
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: dev
+      - name: Checkout texture archives
+        uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          path: inspection
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender p7zip-full
+      - name: Extract original texture archives
+        run: |
+          mkdir -p extracted
+          7z x "inspection/assets/TF_char_Textures.7z" -oextracted/archive1 -y
+          7z x "inspection/assets/TF_char_Textures 2.7z" -oextracted/archive2 -y
+          find extracted -type f | sort > extracted-files.txt
+      - name: Build candidate and render previews
+        run: |
+          cat > build_candidate.py <<'PY'
+          import bpy, os, math, json
+          from mathutils import Vector
+          src = os.path.abspath("dev/assets/TF_char_main.blend")
+          out = os.path.abspath("output")
+          texroot = os.path.abspath("extracted")
+          os.makedirs(out, exist_ok=True)
+          bpy.ops.wm.open_mainfile(filepath=src)
+          # Build a deterministic exact-basename texture index; never fuzzy-match.
+          index = {}
+          for root, dirs, files in os.walk(texroot):
+              for fn in files:
+                  index.setdefault(fn.lower(), os.path.join(root, fn))
+          relinked, skipped, hidden = [], [], []
+          for obj in bpy.data.objects:
+              if obj.name == "bag_low_display":
+                  obj.hide_render = True
+                  obj.hide_viewport = True
+                  obj.hide_set(True)
+                  hidden.append(obj.name)
+          for image in bpy.data.images:
+              base = os.path.basename(image.filepath or image.name).lower()
+              # Keep packed alpha and the unavailable original finger-normal unchanged.
+              if image.packed_file or base == "body_normal_fix_finger.png":
+                  continue
+              match = index.get(base)
+              if match:
+                  image.filepath = match
+                  image.reload()
+                  relinked.append({"image": image.name, "file": os.path.basename(match)})
+              else:
+                  skipped.append({"image": image.name, "basename": base})
+          # Keep original mesh/material design; only normalize render settings.
+          scene = bpy.context.scene
+          scene.render.engine = 'BLENDER_EEVEE_NEXT' if hasattr(bpy.types, "SceneEEVEE") else 'BLENDER_EEVEE'
+          scene.render.resolution_x = 1200
+          scene.render.resolution_y = 1200
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = 'PNG'
+          scene.render.film_transparent = False
+          scene.render.image_settings.color_mode = 'RGBA'
+          scene.render.filepath = os.path.join(out, "preview_front.png")
+          # Bounds from visible mesh geometry.
+          meshes = [o for o in scene.objects if o.type == 'MESH' and not o.hide_render]
+          if not meshes:
+              raise RuntimeError("No visible mesh objects found")
+          points = []
+          for o in meshes:
+              for corner in o.bound_box:
+                  points.append(o.matrix_world @ Vector(corner))
+          lo = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+          hi = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+          center = (lo + hi) * 0.5
+          span = max(hi.x-lo.x, hi.y-lo.y, hi.z-lo.z, 1.0)
+          # Grounded studio setup; camera looks toward model from its local front (-Y).
+          if scene.camera is None:
+              cam_data = bpy.data.cameras.new("TF_Candidate_Camera")
+              cam = bpy.data.objects.new("TF_Candidate_Camera", cam_data)
+              scene.collection.objects.link(cam)
+              scene.camera = cam
+          cam = scene.camera
+          cam.data.type = 'ORTHO'
+          cam.data.ortho_scale = span * 1.22
+          def aim(obj, target):
+              obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z','Y').to_euler()
+          # Reuse existing lights, add broad studio lights only if none exist.
+          lights = [o for o in scene.objects if o.type == 'LIGHT']
+          if not lights:
+              for name, loc, power, size in [
+                  ("Studio_Key", (center.x-3, center.y-5, center.z+4), 1100, 5),
+                  ("Studio_Fill", (center.x+4, center.y-2, center.z+1), 750, 4),
+                  ("Studio_Rim", (center.x, center.y+4, center.z+3), 1000, 3)]:
+                  data = bpy.data.lights.new(name, 'AREA'); data.energy = power; data.shape='DISK'; data.size=size
+                  obj = bpy.data.objects.new(name, data); scene.collection.objects.link(obj); obj.location=loc; aim(obj, center)
+          scene.world.color = (0.18,0.18,0.18)
+          # Use model's own material textures; do not recolor or modify materials.
+          for view, ysign, filename in [("front",-1,"preview_front.png"),("back",1,"preview_back.png")]:
+              cam.location = (center.x, center.y + ysign*span*2.7, center.z + span*0.08)
+              aim(cam, center)
+              scene.render.filepath = os.path.join(out, filename)
+              bpy.ops.render.render(write_still=True)
+          # Save a separate candidate .blend; original checkout remains untouched.
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "TF_char_main_textures_relinked_candidate.blend"))
+          # Export only visible character mesh and its materials; retain original scene content in blend candidate.
+          bpy.ops.object.select_all(action='DESELECT')
+          for o in meshes:
+              o.select_set(True)
+          bpy.context.view_layer.objects.active = meshes[0]
+          bpy.ops.export_scene.gltf(filepath=os.path.join(out, "TF_char_main_textures_relinked_candidate.glb"),
+                                    export_format='GLB', use_selection=True, export_apply=False)
+          report = {
+              "source": "dev/assets/TF_char_main.blend",
+              "relinked_exact_basename": relinked,
+              "skipped_unmatched_or_preserved": skipped,
+              "hidden_candidate_only": hidden,
+              "visible_meshes": [o.name for o in meshes],
+              "armatures_in_source_scene": [o.name for o in scene.objects if o.type == 'ARMATURE'],
+              "materials": sorted({m.name for o in meshes for m in o.data.materials if m}),
+              "original_source_modified": False,
+              "palette_changed": False
+          }
+          with open(os.path.join(out, "candidate-audit.json"), "w") as f: json.dump(report, f, indent=2)
+          print(json.dumps(report, indent=2))
+          PY
+          blender -b --python build_candidate.py
+      - name: Upload candidate and real renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-texture-candidate
+          path: |
+            output/TF_char_main_textures_relinked_candidate.blend
+            output/TF_char_main_textures_relinked_candidate.glb
+            output/preview_front.png
+            output/preview_back.png
+            output/candidate-audit.json
+          if-no-files-found: error
