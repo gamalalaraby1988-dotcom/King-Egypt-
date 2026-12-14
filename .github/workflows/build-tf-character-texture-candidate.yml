@@ -23,7 +23,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender p7zip-full
+          sudo apt-get install -y blender p7zip-full libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
       - name: Extract original texture archives
         run: |
           mkdir -p extracted
