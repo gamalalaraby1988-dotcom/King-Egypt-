@@ -47,7 +47,7 @@ jobs:
           source = Path("assets/villa04.FBX").resolve()
           probe = Path("/tmp/villa04_fbx_io_probe.FBX")
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=False, use_anim=False)
+          bpy.ops.import_scene.fbx(filepath=str(source), use_anim=False)
           source_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not source_meshes:
               raise RuntimeError("FBX smoke test: source import produced no meshes")
@@ -70,7 +70,7 @@ jobs:
           source = Path("assets/villa04.FBX").resolve()
           output = Path("villa04-royal-fbx/villa04_royal_white_gold.FBX").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=False, use_anim=False)
+          bpy.ops.import_scene.fbx(filepath=str(source), use_anim=False)
 
           meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
           if not meshes:
