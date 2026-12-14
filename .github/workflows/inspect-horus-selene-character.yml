@@ -1,0 +1,126 @@
+name: Inspect Horus Selene Character Rig and Materials
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/horus-selene-sidewalk-inspection
+    paths:
+      - '.github/workflows/inspect-horus-selene-character.yml'
+      - 'assets/Horus selene.7z'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated inspection branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/horus-selene-sidewalk-inspection
+
+      - name: Restore Blender and package cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/blender
+            /tmp/blender.tar.xz
+          key: ${{ runner.os }}-horus-selene-blender-4.5.17-v2
+
+      - name: Install extraction tools and Blender runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends p7zip-full unrar curl xz-utils libegl1 libgl1
+          if [ ! -x /opt/blender/blender ]; then
+            if [ ! -s /tmp/blender.tar.xz ]; then
+              curl -fL --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz
+            fi
+            sudo mkdir -p /opt/blender
+            sudo tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          fi
+          /opt/blender/blender --version | head -n 2
+
+      - name: Extract original model and textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/horus-character/source /tmp/horus-character/report
+          7z x "assets/Horus selene.7z" -o/tmp/horus-character/source -y
+          unrar x -o+ "/tmp/horus-character/source/Horus selene/selene texture.rar" "/tmp/horus-character/source/Horus selene/"
+          find /tmp/horus-character/source -type f -printf '%P\n' | sort > /tmp/horus-character/report/files.txt
+
+      - name: Inspect rig, animation, materials and texture links
+        shell: bash
+        run: |
+          cat > /tmp/horus-character/inspect.py <<'PY'
+          import bpy, os, json
+          from collections import Counter
+          root = "/tmp/horus-character/source/Horus selene"
+          fbx = os.path.join(root, "Horus Selene.fbx")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=fbx)
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          armatures = [o for o in scene.objects if o.type == "ARMATURE"]
+          report = []
+          report.append("HORUS SELENE CHARACTER TECHNICAL INSPECTION")
+          report.append("Meshes: %d" % len(meshes))
+          report.append("Armatures: %d" % len(armatures))
+          report.append("Actions: %d" % len(bpy.data.actions))
+          report.append("Total vertices: %d" % sum(len(o.data.vertices) for o in meshes))
+          report.append("Total polygons: %d" % sum(len(o.data.polygons) for o in meshes))
+          report.append("Unique materials: %d" % len(bpy.data.materials))
+          report.append("Images loaded: %d" % len(bpy.data.images))
+          for arm in armatures:
+              report.append("\nARMATURE: %s bones=%d" % (arm.name, len(arm.data.bones)))
+              report.append("Bone names: " + ", ".join(b.name for b in arm.data.bones))
+          for obj in meshes:
+              report.append("\nMESH: %s verts=%d faces=%d" % (obj.name, len(obj.data.vertices), len(obj.data.polygons)))
+              report.append("Parent: %s" % (obj.parent.name if obj.parent else "None"))
+              report.append("Vertex groups: %d" % len(obj.vertex_groups))
+              report.append("Materials: " + ", ".join(m.name if m else "None" for m in obj.data.materials))
+              if obj.vertex_groups:
+                  weighted = sum(1 for v in obj.data.vertices if any(g.group < len(obj.vertex_groups) and g.weight > 0 for g in v.groups))
+                  report.append("Vertices with weights: %d/%d" % (weighted, len(obj.data.vertices)))
+          for mat in bpy.data.materials:
+              report.append("\nMATERIAL: %s nodes=%s" % (mat.name, mat.use_nodes))
+              if mat.use_nodes and mat.node_tree:
+                  for node in mat.node_tree.nodes:
+                      if node.type == "TEX_IMAGE":
+                          img = node.image
+                          report.append("  IMAGE: %s path=%s exists=%s" % (img.name if img else "None", bpy.path.abspath(img.filepath) if img else "", bool(img and os.path.exists(bpy.path.abspath(img.filepath)))))
+          for img in bpy.data.images:
+              if img.source == "FILE":
+                  path = bpy.path.abspath(img.filepath)
+                  if not os.path.exists(path):
+                      base = os.path.basename(img.filepath)
+                      match = next((os.path.join(dp, f) for dp, _, fs in os.walk(root) for f in fs if f.lower() == base.lower()), None)
+                      if match:
+                          img.filepath = match
+                          try: img.reload()
+                          except Exception: pass
+                          path = match
+                  report.append("\nTEXTURE: %s path=%s exists=%s size=%s" % (img.name, path, os.path.exists(path), (img.size[:] if img.has_data else "not-loaded")))
+          report.append("\nANIMATION ACTIONS:")
+          for action in bpy.data.actions:
+              report.append("  %s frames=%s fcurves=%d" % (action.name, tuple(action.frame_range), len(action.fcurves)))
+          with open("/tmp/horus-character/report/character-inspection.txt", "w") as f:
+              f.write("\n".join(report) + "\n")
+          with open("/tmp/horus-character/report/summary.json", "w") as f:
+              json.dump({"meshes":len(meshes),"armatures":len(armatures),"actions":len(bpy.data.actions),"materials":len(bpy.data.materials),"images":len(bpy.data.images),"vertices":sum(len(o.data.vertices) for o in meshes),"polygons":sum(len(o.data.polygons) for o in meshes)}, f, indent=2)
+          PY
+          /opt/blender/blender -b --python /tmp/horus-character/inspect.py
+          cat /tmp/horus-character/report/character-inspection.txt
+
+      - name: Upload character inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-selene-character-technical-inspection
+          path: /tmp/horus-character/report/
+          if-no-files-found: error
+          retention-days: 14
