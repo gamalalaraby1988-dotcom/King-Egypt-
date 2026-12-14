@@ -725,7 +725,6 @@ func _make_hud_panel_style() -> StyleBoxFlat:
 	style.border_color = Color(0.78, 0.61, 0.30, 0.96)
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(16)
-	style.set_corner_detail(6)
 	style.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
 	style.shadow_size = 12
 	style.shadow_offset = Vector2(0, 5)
