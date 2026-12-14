@@ -165,7 +165,7 @@ jobs:
               var animations := 0
               var rows := PackedStringArray()
               while not stack.is_empty():
-                  var node := stack.pop_back()
+                  var node: Node = stack.pop_back()
                   if node is MeshInstance3D:
                       meshes += 1
                       var mi := node as MeshInstance3D
