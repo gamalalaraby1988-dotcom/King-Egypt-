@@ -1,0 +1,81 @@
+name: Overlay TF UV Maps on Original Textures
+on:
+  push:
+    paths:
+      - "inspection/RUN_OVERLAY_TF_UV_TEXTURES.txt"
+      - ".github/workflows/overlay-tf-uv-textures.yml"
+permissions:
+  contents: read
+jobs:
+  overlay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          path: inspection
+      - name: Install extraction and image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full python3-pil python3-cairosvg
+      - name: Extract original texture archives
+        run: |
+          mkdir -p textures output
+          7z x "inspection/assets/TF_char_Textures.7z" -otextures -y
+          7z x "inspection/assets/TF_char_Textures 2.7z" -otextures -y
+          find textures -type f -printf '%f\n' | sort
+      - name: Composite UV outlines over matching original texture maps
+        run: |
+          cat > composite.py <<'PY'
+          from pathlib import Path
+          import re, io
+          import cairosvg
+          from PIL import Image
+          root=Path(".")
+          specs=[
+            ("Hair_UV.svg","hair_color.png","hair_uv_on_original_texture.png"),
+            ("shirt_low_UV.svg","shirt_fn_color.png","shirt_uv_on_original_texture.png"),
+            ("shirt_low_fishnet_UV.svg","shirt_fn_color.png","fishnet_uv_on_original_texture.png"),
+            ("pant_low__UV.svg","lowerbody_color.png","pants_uv_on_original_texture.png"),
+            ("bag_low__UV.svg","bag_low-color.png","bag_uv_on_original_texture.png"),
+          ]
+          texfiles=list(Path("textures").rglob("*"))
+          def find_texture(name):
+              hits=[p for p in texfiles if p.is_file() and p.name.lower()==name.lower()]
+              if not hits: raise FileNotFoundError(name)
+              return hits[0]
+          for svg_name, tex_name, out_name in specs:
+              svg_path=Path("inspection")/"unused"
+              candidates=list(Path(".").rglob(svg_name))
+              candidates=[p for p in candidates if "output" not in p.parts]
+              # UV SVGs are generated from the same checked-in successful artifact files.
+              import zipfile
+              with zipfile.ZipFile("uvmaps.zip") as z:
+                  svg_text=z.read(svg_name).decode("utf-8")
+              svg_text=re.sub(r'<rect[^>]*/>', '', svg_text)
+              texture=Image.open(find_texture(tex_name)).convert("RGBA")
+              w,h=texture.size
+              overlay=cairosvg.svg2png(bytestring=svg_text.encode(),output_width=w,output_height=h)
+              layer=Image.open(io.BytesIO(overlay)).convert("RGBA")
+              if layer.size != texture.size: layer=layer.resize(texture.size)
+              texture.alpha_composite(layer)
+              texture.convert("RGB").save(Path("output")/out_name,quality=95)
+              print(f"{out_name}: {w}x{h} over {tex_name}")
+          PY
+          # Download the latest successful UV artifact from the repository's Actions artifact endpoint.
+          python3 - <<'PY'
+          import json, urllib.request
+          url="https://api.github.com/repos/gamalalaraby1988-dotcom/King-Egypt-/actions/runs/49372352260/artifacts"
+          req=urllib.request.Request(url,headers={"Accept":"application/vnd.github+json","User-Agent":"github-actions"})
+          data=json.load(urllib.request.urlopen(req))
+          arts=[a for a in data.get("artifacts",[]) if a.get("name")=="tf-character-uv-maps-svg" and not a.get("expired")]
+          if not arts: raise SystemExit("UV artifact not found")
+          print(arts[0]["archive_download_url"])
+          urllib.request.urlretrieve(arts[0]["archive_download_url"],"uvmaps.zip")
+          PY
+          python3 composite.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-uv-texture-overlays
+          path: output/
+          if-no-files-found: error
