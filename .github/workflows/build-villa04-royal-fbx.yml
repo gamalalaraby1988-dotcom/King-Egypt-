@@ -23,20 +23,17 @@ jobs:
           ref: feature/expanded-city-master-plan
           lfs: true
 
-      - name: Install pinned Blender 4.5 LTS
+      - name: Install Blender from Ubuntu packages
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="4.5.17"
-          ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
-          BASE_URL="https://download.blender.org/release/Blender4.5"
-          curl -fL "${BASE_URL}/${ARCHIVE}" -o "${ARCHIVE}"
-          CHECKSUM_FILE="blender-${VERSION}.sha256"
-          curl -fL "${BASE_URL}/${CHECKSUM_FILE}" -o "${CHECKSUM_FILE}"
-          grep -F "  ${ARCHIVE}" "${CHECKSUM_FILE}" | sha256sum --check -
-          tar -xf "${ARCHIVE}"
-          echo "BLENDER_BIN=$PWD/blender-${VERSION}-linux-x64/blender" >> "$GITHUB_ENV"
-          "$PWD/blender-${VERSION}-linux-x64/blender" --version
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender
+          BLENDER_BIN="$(command -v blender)"
+          test -x "$BLENDER_BIN"
+          echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
+          "$BLENDER_BIN" --version
+          "$BLENDER_BIN" --background --factory-startup --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"), "FBX importer unavailable"; assert hasattr(bpy.ops.export_scene, "fbx"), "FBX exporter unavailable"; print("BLENDER_FBX_OPERATORS=AVAILABLE")'
 
       - name: Test FBX import and export before recoloring
         timeout-minutes: 5
