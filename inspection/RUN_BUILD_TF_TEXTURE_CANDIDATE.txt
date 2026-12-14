@@ -1,1 +1,3 @@
 Retry isolated TF character texture relink candidate build after Blender Eevee engine compatibility fix.
+
+Retry with EGL runtime dependencies: 2026-12-14
