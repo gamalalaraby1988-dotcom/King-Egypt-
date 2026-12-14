@@ -45,6 +45,10 @@ func _run_contract() -> void:
 			_fail("vehicle preview has no renderable mesh instances: " + vehicle_id)
 			return
 	print("SHOP_VEHICLE_SHOWROOM_RESULT status=passed vehicles=", discovered.size())
+	root.remove_child(showroom)
+	showroom.free()
+	vehicle_store.free()
+	await process_frame
 	quit(0)
 
 func _fail(reason: String) -> void:
