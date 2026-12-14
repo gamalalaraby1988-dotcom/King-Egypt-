@@ -1,4 +1,5 @@
 name: Inspect Horus Selene Character Rig and Materials
+# Isolated technical audit; original archive remains untouched.
 
 on:
   workflow_dispatch:
