@@ -1,1 +1,1 @@
-Run headwear component inspection using the cached verified Blender installation; original source remains untouched.
+Run headwear component inspection with Blender 4.2 Eevee Next; original source remains untouched.
