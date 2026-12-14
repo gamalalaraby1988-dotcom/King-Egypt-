@@ -33,14 +33,13 @@ jobs:
       - name: Build candidate and render previews
         run: |
           cat > build_candidate.py <<'PY'
-          import bpy, os, math, json
+          import bpy, os, json
           from mathutils import Vector
           src = os.path.abspath("dev/assets/TF_char_main.blend")
           out = os.path.abspath("output")
           texroot = os.path.abspath("extracted")
           os.makedirs(out, exist_ok=True)
           bpy.ops.wm.open_mainfile(filepath=src)
-          # Build a deterministic exact-basename texture index; never fuzzy-match.
           index = {}
           for root, dirs, files in os.walk(texroot):
               for fn in files:
@@ -54,7 +53,6 @@ jobs:
                   hidden.append(obj.name)
           for image in bpy.data.images:
               base = os.path.basename(image.filepath or image.name).lower()
-              # Keep packed alpha and the unavailable original finger-normal unchanged.
               if image.packed_file or base == "body_normal_fix_finger.png":
                   continue
               match = index.get(base)
@@ -64,17 +62,14 @@ jobs:
                   relinked.append({"image": image.name, "file": os.path.basename(match)})
               else:
                   skipped.append({"image": image.name, "basename": base})
-          # Keep original mesh/material design; only normalize render settings.
           scene = bpy.context.scene
-          scene.render.engine = 'BLENDER_EEVEE_NEXT' if hasattr(bpy.types, "SceneEEVEE") else 'BLENDER_EEVEE'
+          scene.render.engine = 'BLENDER_EEVEE'
           scene.render.resolution_x = 1200
           scene.render.resolution_y = 1200
           scene.render.resolution_percentage = 100
           scene.render.image_settings.file_format = 'PNG'
           scene.render.film_transparent = False
           scene.render.image_settings.color_mode = 'RGBA'
-          scene.render.filepath = os.path.join(out, "preview_front.png")
-          # Bounds from visible mesh geometry.
           meshes = [o for o in scene.objects if o.type == 'MESH' and not o.hide_render]
           if not meshes:
               raise RuntimeError("No visible mesh objects found")
@@ -86,7 +81,6 @@ jobs:
           hi = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
           center = (lo + hi) * 0.5
           span = max(hi.x-lo.x, hi.y-lo.y, hi.z-lo.z, 1.0)
-          # Grounded studio setup; camera looks toward model from its local front (-Y).
           if scene.camera is None:
               cam_data = bpy.data.cameras.new("TF_Candidate_Camera")
               cam = bpy.data.objects.new("TF_Candidate_Camera", cam_data)
@@ -97,7 +91,6 @@ jobs:
           cam.data.ortho_scale = span * 1.22
           def aim(obj, target):
               obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z','Y').to_euler()
-          # Reuse existing lights, add broad studio lights only if none exist.
           lights = [o for o in scene.objects if o.type == 'LIGHT']
           if not lights:
               for name, loc, power, size in [
@@ -107,15 +100,12 @@ jobs:
                   data = bpy.data.lights.new(name, 'AREA'); data.energy = power; data.shape='DISK'; data.size=size
                   obj = bpy.data.objects.new(name, data); scene.collection.objects.link(obj); obj.location=loc; aim(obj, center)
           scene.world.color = (0.18,0.18,0.18)
-          # Use model's own material textures; do not recolor or modify materials.
           for view, ysign, filename in [("front",-1,"preview_front.png"),("back",1,"preview_back.png")]:
               cam.location = (center.x, center.y + ysign*span*2.7, center.z + span*0.08)
               aim(cam, center)
               scene.render.filepath = os.path.join(out, filename)
               bpy.ops.render.render(write_still=True)
-          # Save a separate candidate .blend; original checkout remains untouched.
           bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "TF_char_main_textures_relinked_candidate.blend"))
-          # Export only visible character mesh and its materials; retain original scene content in blend candidate.
           bpy.ops.object.select_all(action='DESELECT')
           for o in meshes:
               o.select_set(True)
