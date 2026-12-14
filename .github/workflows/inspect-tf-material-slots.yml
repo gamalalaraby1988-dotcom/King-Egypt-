@@ -1,0 +1,64 @@
+name: Inspect TF Character Material Slots
+on:
+  push:
+    paths:
+      - "inspection/RUN_INSPECT_TF_MATERIAL_SLOTS.txt"
+      - ".github/workflows/inspect-tf-material-slots.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: dev
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          path: inspection
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender p7zip-full libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
+      - name: Extract source textures
+        run: |
+          mkdir -p extracted
+          7z x "inspection/assets/TF_char_Textures.7z" -oextracted/a -y
+          7z x "inspection/assets/TF_char_Textures 2.7z" -oextracted/b -y
+      - name: Inspect exact mesh material assignments
+        run: |
+          cat > inspect.py <<'PY'
+          import bpy, os, json
+          bpy.ops.wm.open_mainfile(filepath=os.path.abspath("dev/assets/TF_char_main.blend"))
+          report={"objects":[],"materials":{},"images":{}}
+          for obj in bpy.data.objects:
+              if obj.type != 'MESH': continue
+              slots=[]
+              for idx,slot in enumerate(obj.material_slots):
+                  mat=slot.material
+                  slots.append({"slot":idx,"material":mat.name if mat else None})
+                  if not mat: continue
+                  if mat.name not in report["materials"]:
+                      nodes=[]
+                      if mat.use_nodes and mat.node_tree:
+                          for n in mat.node_tree.nodes:
+                              if n.type=="TEX_IMAGE":
+                                  nodes.append({"node":n.name,"image":n.image.name if n.image else None,
+                                                "filepath":n.image.filepath if n.image else None,
+                                                "colorspace":n.image.colorspace_settings.name if n.image else None})
+                      report["materials"][mat.name]={"nodes":nodes}
+              report["objects"].append({"name":obj.name,"materials":slots,"polygons":len(obj.data.polygons)})
+          for im in bpy.data.images:
+              report["images"][im.name]={"filepath":im.filepath,"packed":bool(im.packed_file)}
+          os.makedirs("output",exist_ok=True)
+          with open("output/material-slot-audit.json","w") as f: json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b --python inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-material-slot-audit
+          path: output/material-slot-audit.json
+          if-no-files-found: error
