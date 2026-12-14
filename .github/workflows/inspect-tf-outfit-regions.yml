@@ -1,0 +1,66 @@
+name: Inspect TF Outfit Mesh Regions
+on:
+  push:
+    paths:
+      - "inspection/RUN_INSPECT_TF_OUTFIT_REGIONS.txt"
+      - ".github/workflows/inspect-tf-outfit-regions.yml"
+permissions:
+  contents: read
+jobs:
+  inspect-regions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: dev
+      - uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          path: inspection
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
+      - name: Inspect mesh regions and UV coverage
+        run: |
+          mkdir -p output
+          cat > inspect_regions.py <<'PY'
+          import bpy, os, json
+          from collections import defaultdict
+          src=os.path.abspath("dev/assets/TF_char_main.blend")
+          bpy.ops.wm.open_mainfile(filepath=src)
+          report={"source":"dev/assets/TF_char_main.blend","original_source_modified":False,"meshes":[]}
+          targets={"Hair","shirt_low","shirt_low_fishnet","pant_low_","bag_low_","body_low","head_low","boot_low","boot_low_2"}
+          for obj in bpy.data.objects:
+              if obj.type!="MESH" or obj.name not in targets: continue
+              me=obj.data
+              uv=me.uv_layers.active
+              bymat=defaultdict(lambda:{"polygons":0,"uv_min":[1e9,1e9],"uv_max":[-1e9,-1e9],"sample_uv":[]})
+              for poly in me.polygons:
+                  slot=poly.material_index
+                  mat=me.materials[slot] if slot<len(me.materials) else None
+                  key=mat.name if mat else "NO_MATERIAL"
+                  d=bymat[key]; d["polygons"]+=1
+                  if uv:
+                      for li in poly.loop_indices:
+                          co=uv.data[li].uv
+                          for k in range(2):
+                              d["uv_min"][k]=min(d["uv_min"][k],float(co[k]))
+                              d["uv_max"][k]=max(d["uv_max"][k],float(co[k]))
+                          if len(d["sample_uv"])<12: d["sample_uv"].append([round(float(co.x),5),round(float(co.y),5)])
+              groups=[]
+              for g in obj.vertex_groups:
+                  groups.append(g.name)
+              report["meshes"].append({"object":obj.name,"vertices":len(me.vertices),"polygons":len(me.polygons),
+                  "material_regions":dict(bymat),"uv_layer":uv.name if uv else None,"vertex_groups":groups,
+                  "dimensions":[round(float(v),5) for v in obj.dimensions],"materials":[m.name if m else None for m in me.materials]})
+          with open("output/outfit-region-audit.json","w") as f: json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b --python inspect_regions.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-outfit-region-audit
+          path: output/outfit-region-audit.json
+          if-no-files-found: error
