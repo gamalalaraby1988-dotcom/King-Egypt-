@@ -78,6 +78,7 @@ func _create_room_portal() -> void:
 	portal.set_script(PORTAL_SCRIPT)
 	portal.position = Vector3(0,0,4.35 if door_side == "south" else -4.35)
 	portal.set_meta("palace_portal_target", room_id)
+	portal.set_meta("palace_portal_side", "room")
 	portal.set_meta("palace_portal_label", "دخول " + room_label)
 	portal.set_meta("palace_room_center", palace_center)
 	portal.set_meta("palace_door_side", door_side)
