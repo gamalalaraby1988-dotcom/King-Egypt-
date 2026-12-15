@@ -1,1 +1,1 @@
-Build all TF outfit colors with GLB export dependency and corrected bag palettes - 2026-12-15.
+Rebuild outfit variants after matching texture nodes by image name and path.
