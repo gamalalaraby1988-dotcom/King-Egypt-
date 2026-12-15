@@ -1,0 +1,57 @@
+extends SceneTree
+
+var _failures := 0
+const ROOM_CASES := [
+	{"path":"res://scenes/palace/throne_hall.tscn","root":"ThroneHall","portal":"ThroneDoor","target":"throne","expected":["ThroneDais","ThroneSeat"]},
+	{"path":"res://scenes/palace/celebration_hall.tscn","root":"CelebrationHall","portal":"CelebrationDoor","target":"celebration","expected":["CelebrationTable_0","CelebrationTable_1","CelebrationTable_2"]},
+	{"path":"res://scenes/palace/european_casino.tscn","root":"EuropeanCasino","portal":"CasinoDoor","target":"casino","expected":["vip_royal_classic","vip_diamond_royale","vip_golden_crown"]},
+	{"path":"res://scenes/palace/vip_lounge.tscn","root":"VIPLounge","portal":"VipDoor","target":"vip","expected":["VIPSofa_0","VIPSofa_1"]},
+	{"path":"res://scenes/palace/indoor_garden.tscn","root":"IndoorGarden","portal":"GardenDoor","target":"garden","expected":["GardenPlanter_0","GardenPlant_0","GardenPlanter_1","GardenPlant_1","GardenPlanter_2","GardenPlant_2"]}
+]
+
+
+func _initialize() -> void:
+	call_deferred("_run_test")
+
+
+func _run_test() -> void:
+	for definition in ROOM_CASES:
+		var packed := load(str(definition["path"])) as PackedScene
+		_expect(packed != null, "%s loads as a PackedScene" % str(definition["path"]))
+		if packed == null:
+			continue
+		var room := packed.instantiate() as Node3D
+		_expect(room != null, "%s root is Node3D" % str(definition["path"]))
+		if room == null:
+			continue
+		root.add_child(room)
+		await process_frame
+		for node_name in definition["expected"]:
+			_expect(room.get_node_or_null(str(node_name)) != null, "%s preserves %s" % [str(definition["root"]), str(node_name)])
+		var portal := room.get_node_or_null(str(definition["portal"])) as Node3D
+		_expect(portal != null, "%s has its bidirectional portal" % str(definition["root"]))
+		if portal != null:
+			_expect(portal.is_in_group("city_interactables"), "%s portal remains in city_interactables" % str(definition["root"]))
+			_expect(str(portal.get_meta("palace_portal_target", "")) == str(definition["target"]), "%s keeps its portal target metadata" % str(definition["root"]))
+			_expect(portal.has_meta("palace_room_center"), "%s keeps its room-center return metadata" % str(definition["root"]))
+		var floor_mesh := room.get_node_or_null(str(definition["root"]) + "Floor") as MeshInstance3D
+		_expect(floor_mesh != null and floor_mesh.is_in_group("city_world_geometry"), "%s floor stays in the world-visibility group" % str(definition["root"]))
+		if str(definition["target"]) == "casino":
+			for machine_name in definition["expected"]:
+				var machine := room.get_node_or_null(str(machine_name))
+				_expect(machine != null and machine.has_method("get"), "Casino machine %s remains instantiated" % str(machine_name))
+		room.queue_free()
+		await process_frame
+	if _failures > 0:
+		push_error("Royal palace independent scene test failed: %d assertion(s)." % _failures)
+		quit(1)
+		return
+	print("Royal palace independent scenes passed: five scenes, original room props, collision grouping and bidirectional portal metadata verified.")
+	quit(0)
+
+
+func _expect(condition: bool, message: String) -> void:
+	if condition:
+		return
+	_failures += 1
+	push_error(message)
