@@ -16,6 +16,21 @@ func _ready() -> void:
 	_build_room()
 
 
+func _room_prefix() -> String:
+	match room_id:
+		"throne":
+			return "ThroneHall"
+		"celebration":
+			return "CelebrationHall"
+		"casino":
+			return "EuropeanCasino"
+		"vip":
+			return "VIPLounge"
+		"garden":
+			return "IndoorGarden"
+	return room_id.capitalize()
+
+
 func _build_room() -> void:
 	_create_room_shell()
 	_create_room_portal()
@@ -32,15 +47,16 @@ func _build_room() -> void:
 		"garden":
 			_create_garden_furniture()
 	if room_id != "casino":
-		_create_box(self, room_id.capitalize() + "Feature", Vector3(2.2,0.9,0.9), Vector3(0,0.75,0.7), room_color, true)
+		_create_box(self, _room_prefix() + "Feature", Vector3(2.2,0.9,0.9), Vector3(0,0.75,0.7), room_color, true)
 
 
 func _create_room_shell() -> void:
+	var prefix := _room_prefix()
 	var width := 9.5
 	var depth := 8.0
 	var height := 5.2
 	var wall_color := Color(0.76,0.68,0.54)
-	_create_box(self, room_id.capitalize() + "Floor", Vector3(width,0.3,depth), Vector3(0,0.025,0), room_color.lightened(0.32), true)
+	_create_box(self, prefix + "Floor", Vector3(width,0.3,depth), Vector3(0,0.025,0), room_color.lightened(0.32), true)
 	_create_box(self, room_id.capitalize() + "LeftWall", Vector3(0.3,height,depth), Vector3(-width*0.5,height*0.5,0), wall_color, true)
 	_create_box(self, room_id.capitalize() + "RightWall", Vector3(0.3,height,depth), Vector3(width*0.5,height*0.5,0), wall_color, true)
 	var door_width := 2.8
@@ -56,6 +72,7 @@ func _create_room_shell() -> void:
 
 
 func _create_room_portal() -> void:
+	var prefix := _room_prefix()
 	var portal := Node3D.new()
 	portal.name = room_id.capitalize() + "Door"
 	portal.set_script(PORTAL_SCRIPT)
@@ -77,6 +94,7 @@ func _create_room_portal() -> void:
 
 
 func _create_room_plaque() -> void:
+	var prefix := _room_prefix()
 	var plaque := Label3D.new()
 	plaque.name = room_id.capitalize() + "Plaque"
 	plaque.text = room_label
