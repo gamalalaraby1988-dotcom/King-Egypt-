@@ -1670,6 +1670,12 @@ func _create_palace_portal(root: Node3D, portal_name: String, label: String, pos
 		portal.set_meta("palace_portal_side", "hub")
 	root.add_child(portal)
 	_create_box(portal, "PortalMarker", Vector3(1.7,2.5,0.14), Vector3(0,1.25,0), Color(0.86,0.67,0.30))
+	var light_bar := Node3D.new()
+	light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
+	light_bar.set("indicator_width", 2.8)
+	light_bar.set("interaction_radius", 3.6)
+	light_bar.set("local_offset", Vector3(0.0, 0.98, 0.0))
+	portal.add_child(light_bar)
 	var sign := Label3D.new()
 	sign.text = label
 	sign.position = Vector3(0,3.0,0)
