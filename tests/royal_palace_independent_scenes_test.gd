@@ -2,11 +2,11 @@ extends SceneTree
 
 var _failures := 0
 const ROOM_CASES := [
-	{"path":"res://scenes/palace/throne_hall.tscn","root":"ThroneHall","portal":"ThroneDoor","target":"throne","expected":["ThroneDais","ThroneSeat"]},
-	{"path":"res://scenes/palace/celebration_hall.tscn","root":"CelebrationHall","portal":"CelebrationDoor","target":"celebration","expected":["CelebrationTable_0","CelebrationTable_1","CelebrationTable_2"]},
-	{"path":"res://scenes/palace/european_casino.tscn","root":"EuropeanCasino","portal":"CasinoDoor","target":"casino","expected":["vip_royal_classic","vip_diamond_royale","vip_golden_crown"]},
-	{"path":"res://scenes/palace/vip_lounge.tscn","root":"VIPLounge","portal":"VipDoor","target":"vip","expected":["VIPSofa_0","VIPSofa_1"]},
-	{"path":"res://scenes/palace/indoor_garden.tscn","root":"IndoorGarden","portal":"GardenDoor","target":"garden","expected":["GardenPlanter_0","GardenPlant_0","GardenPlanter_1","GardenPlant_1","GardenPlanter_2","GardenPlant_2"]}
+	{"path":"res://scenes/palace/throne_hall.tscn","root":"ThroneHall","portal":"ThroneHallDoor","target":"throne","expected":["ThroneDais","ThroneSeat"]},
+	{"path":"res://scenes/palace/celebration_hall.tscn","root":"CelebrationHall","portal":"CelebrationHallDoor","target":"celebration","expected":["CelebrationTable_0","CelebrationTable_1","CelebrationTable_2"]},
+	{"path":"res://scenes/palace/european_casino.tscn","root":"EuropeanCasino","portal":"EuropeanCasinoDoor","target":"casino","expected":["vip_royal_classic","vip_diamond_royale","vip_golden_crown"]},
+	{"path":"res://scenes/palace/vip_lounge.tscn","root":"VIPLounge","portal":"VIPLoungeDoor","target":"vip","expected":["VIPSofa_0","VIPSofa_1"]},
+	{"path":"res://scenes/palace/indoor_garden.tscn","root":"IndoorGarden","portal":"IndoorGardenDoor","target":"garden","expected":["GardenPlanter_0","GardenPlant_0","GardenPlanter_1","GardenPlant_1","GardenPlanter_2","GardenPlant_2"]}
 ]
 
 
