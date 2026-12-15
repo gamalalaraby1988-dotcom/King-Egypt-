@@ -37,8 +37,14 @@ func _run_test() -> void:
 			_expect(str(portal.get_meta("palace_portal_side", "")) == "room", "%s doorway is marked as the room-side return portal" % str(definition["root"]))
 			var light_bar := portal.get_node_or_null("PalaceProximityLightBar") as Node3D
 			_expect(light_bar != null, "%s return portal has a proximity light strip" % str(definition["root"]))
+			_expect(portal.get_node_or_null("PortalMarker") == null, "%s has no vertical marker or curtain covering the doorway" % str(definition["root"]))
 			if light_bar != null:
 				_expect(light_bar.get_script() != null and light_bar.has_method("_process"), "%s light strip has proximity visibility behavior" % str(definition["root"]))
+				var strip := light_bar.get_node_or_null("HorizontalLightStrip") as MeshInstance3D
+				_expect(strip != null and strip.mesh is BoxMesh, "%s has a real horizontal light strip mesh" % str(definition["root"]))
+				if strip != null and strip.mesh is BoxMesh:
+					var strip_size: Vector3 = (strip.mesh as BoxMesh).size
+					_expect(strip_size.x > strip_size.y * 10.0 and strip_size.x > strip_size.z * 10.0, "%s light bar is horizontal and thin" % str(definition["root"]))
 		var floor_collision := room.get_node_or_null(str(definition["root"]) + "FloorCollision") as StaticBody3D
 		_expect(floor_collision != null and floor_collision.get_child_count() > 0, "%s floor retains a collision body" % str(definition["root"]))
 		var floor_mesh := room.get_node_or_null(str(definition["root"]) + "Floor") as MeshInstance3D
@@ -53,7 +59,7 @@ func _run_test() -> void:
 		push_error("Royal palace independent scene test failed: %d assertion(s)." % _failures)
 		quit(1)
 		return
-	print("Royal palace independent scenes passed: five scenes, original room props, collision grouping, bidirectional portal metadata and proximity light strips verified.")
+	print("Royal palace independent scenes passed: five independent scenes, original room props, collision grouping, bidirectional portal metadata and horizontal proximity light strips verified.")
 	quit(0)
 
 
