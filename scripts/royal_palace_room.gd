@@ -83,7 +83,6 @@ func _create_room_portal() -> void:
 	portal.set_meta("palace_room_center", palace_center)
 	portal.set_meta("palace_door_side", door_side)
 	add_child(portal)
-	_create_box(portal, "PortalMarker", Vector3(1.7,2.5,0.14), Vector3(0,1.25,0), Color(0.86,0.67,0.30))
 	var light_bar := Node3D.new()
 	light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
 	light_bar.set("indicator_width", 2.8)
