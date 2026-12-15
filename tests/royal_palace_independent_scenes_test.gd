@@ -34,6 +34,9 @@ func _run_test() -> void:
 			_expect(portal.is_in_group("city_interactables"), "%s portal remains in city_interactables" % str(definition["root"]))
 			_expect(str(portal.get_meta("palace_portal_target", "")) == str(definition["target"]), "%s keeps its portal target metadata" % str(definition["root"]))
 			_expect(portal.has_meta("palace_room_center"), "%s keeps its room-center return metadata" % str(definition["root"]))
+			_expect(str(portal.get_meta("palace_portal_side", "")) == "room", "%s doorway is marked as the room-side return portal" % str(definition["root"]))
+		var floor_collision := room.get_node_or_null(str(definition["root"]) + "FloorCollision") as StaticBody3D
+		_expect(floor_collision != null and floor_collision.get_child_count() > 0, "%s floor retains a collision body" % str(definition["root"]))
 		var floor_mesh := room.get_node_or_null(str(definition["root"]) + "Floor") as MeshInstance3D
 		_expect(floor_mesh != null and floor_mesh.is_in_group("city_world_geometry"), "%s floor stays in the world-visibility group" % str(definition["root"]))
 		if str(definition["target"]) == "casino":
