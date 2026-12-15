@@ -23,7 +23,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender p7zip-full libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
+          sudo apt-get install -y blender p7zip-full python3-numpy libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
       - name: Extract original texture archives
         run: |
           mkdir -p extracted
@@ -150,9 +150,9 @@ jobs:
           pants_base = bpy.data.images.load(source_pants, check_existing=True)
           bag_base = bpy.data.images.load(source_bag, check_existing=True)
           palettes = [
-              ("black", 0.0, 0.12, 0.28, 0.0, 0.08, 0.18),
-              ("burgundy", 0.985, 0.78, 0.72, 0.075, 0.62, 0.52),
-              ("camel", 0.105, 0.48, 0.92, 0.075, 0.55, 0.58)
+              ("black", 0.0, 0.12, 0.28, 0.0, 0.02, 1.8),
+              ("burgundy", 0.985, 0.78, 0.72, 0.055, 0.68, 0.32),
+              ("camel", 0.105, 0.48, 0.92, 0.0, 0.05, 0.22)
           ]
           variant_reports = []
           for label, ph, ps, pv, bh, bs, bv in palettes:
@@ -191,7 +191,15 @@ jobs:
           with open(os.path.join(out, "candidate-audit.json"), "w") as f: json.dump(report, f, indent=2)
           print(json.dumps(report, indent=2))
           PY
+          set -e
           blender -b --python build_candidate.py
+          test -f output/TF_character_black_candidate.blend
+          test -f output/TF_character_burgundy_candidate.blend
+          test -f output/TF_character_camel_candidate.blend
+          test -f output/TF_character_black_candidate.glb
+          test -f output/TF_character_burgundy_candidate.glb
+          test -f output/TF_character_camel_candidate.glb
+          test -f output/candidate-audit.json
       - name: Upload candidate and real renders
         uses: actions/upload-artifact@v4
         with:
