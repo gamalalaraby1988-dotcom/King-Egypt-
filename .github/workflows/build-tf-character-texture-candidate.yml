@@ -197,9 +197,11 @@ jobs:
         with:
           name: tf-character-texture-candidate
           path: |
-            output/TF_char_main_textures_relinked_candidate.blend
-            output/TF_char_main_textures_relinked_candidate.glb
-            output/preview_front.png
-            output/preview_back.png
+            output/TF_character_*_candidate.blend
+            output/TF_character_*_candidate.glb
+            output/*_front.png
+            output/*_back.png
+            output/pants_*.png
+            output/bag_*.png
             output/candidate-audit.json
           if-no-files-found: error
