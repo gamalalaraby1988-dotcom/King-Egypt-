@@ -138,9 +138,15 @@ jobs:
                   raise RuntimeError("Missing node material: " + mat_name)
               found = False
               for node in mat.node_tree.nodes:
-                  if node.type == 'TEX_IMAGE' and node.image and os.path.basename(node.image.filepath).lower() == source_basename:
-                      node.image = new_img
-                      found = True
+                  if node.type == 'TEX_IMAGE' and node.image:
+                      image_path = (node.image.filepath or "").replace("\\", "/")
+                      image_name = (node.image.name or "").lower()
+                      image_base = os.path.basename(image_path).lower()
+                      if image_base == source_basename or image_name == source_basename or source_basename in image_name:
+                          node.image = new_img
+                          found = True
+                      else:
+                          print("Texture node not matched:", mat_name, node.name, repr(node.image.name), repr(node.image.filepath))
               if not found:
                   raise RuntimeError("No matching image texture node in material " + mat_name)
           source_pants = index.get("lowerbody_color.png")
