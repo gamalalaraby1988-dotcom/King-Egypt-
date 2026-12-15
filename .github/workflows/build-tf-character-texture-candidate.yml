@@ -103,9 +103,17 @@ jobs:
           if scene.world is None:
               scene.world = bpy.data.worlds.new("TF_Neutral_Studio_World")
           scene.world.use_nodes = True
-          bg = scene.world.node_tree.nodes.get("Background")
-          bg.inputs["Color"].default_value = (0.22, 0.22, 0.22, 1.0)
-          bg.inputs["Strength"].default_value = 0.8
+          # Rebuild the world node graph from scratch to remove broken/magenta links.
+          nt = scene.world.node_tree
+          nt.nodes.clear()
+          bg = nt.nodes.new("ShaderNodeBackground")
+          bg.inputs["Color"].default_value = (0.18, 0.18, 0.18, 1.0)
+          bg.inputs["Strength"].default_value = 0.35
+          out_world = nt.nodes.new("ShaderNodeOutputWorld")
+          nt.links.new(bg.outputs["Background"], out_world.inputs["Surface"])
+          # Disable compositor effects inherited from the source file.
+          scene.use_nodes = False
+          scene.render.film_transparent = False
           scene.view_settings.view_transform = 'Standard'
           scene.view_settings.look = 'Medium High Contrast'
           scene.view_settings.exposure = 0.0
