@@ -1614,12 +1614,10 @@ func _create_royal_palace_interior(root: Node3D) -> void:
 	lobby_title.modulate = Color(1.0, 0.88, 0.58)
 	lobby_title.outline_size = 7
 	root.add_child(lobby_title)
-	_create_palace_portal(root, "ThroneHallDoor", "دخول قاعة العرش الملكية", Vector3(-10,0,-4.65), "throne")
-	_create_palace_portal(root, "CelebrationHallDoor", "دخول قاعة الاحتفالات", Vector3(0,0,-4.65), "celebration")
-	_create_palace_portal(root, "EuropeanCasinoDoor", "دخول الكازينو الأوروبي", Vector3(10,0,-4.65), "casino")
-	_create_palace_portal(root, "VIPLoungeDoor", "دخول صالة VIP", Vector3(-7,0,4.65), "vip")
-	_create_palace_portal(root, "IndoorGardenDoor", "دخول الحديقة الملكية الداخلية", Vector3(7,0,4.65), "garden")
-	_create_palace_portal(root, "PalaceCityExitGate", "الخروج إلى المدينة", Vector3(0,0,13.0), "city_exit")
+	_create_palace_portal(root, "EuropeanCasinoDoor", "دخول الكازينو", Vector3(-5.0,0,-4.65), "casino")
+	_create_palace_portal(root, "VIPLoungeDoor", "دخول كازينو VIP", Vector3(5.0,0,-4.65), "vip")
+	_create_palace_portal(root, "PalaceCityExitGate", "العودة إلى المدينة", Vector3(0,0,13.0), "city_exit")
+	_create_palace_lobby_slot_machines(root)
 	var title := Label3D.new()
 	title.name = "RoyalPalaceInteriorTitle"
 	title.text = "القصر الملكي"
@@ -1656,6 +1654,29 @@ func _create_palace_room_shell(root: Node3D, room_id: String, center: Vector3, d
 		_create_box(root, room_id + "DoorLintel", Vector3(door_width,0.7,0.34), center + Vector3(0,height-0.35,-depth*0.5), Color(0.86,0.67,0.30), true)
 
 
+func _create_palace_lobby_slot_machines(root: Node3D) -> void:
+	var slot_script := load("res://scripts/arcade_slot_machine.gd") as Script
+	if slot_script == null:
+		push_warning("تعذر تحميل ماكينات صالة القصر الملكي.")
+		return
+	var definitions := [
+		{"id":"palace_lobby_classic", "title":"Royal Hall", "subtitle":"PALACE SLOT", "accent":Color(0.82,0.62,0.25), "body":Color(0.055,0.075,0.09), "offset":Vector3(-2.0,0,2.0)},
+		{"id":"palace_lobby_gold", "title":"Golden Hall", "subtitle":"ROYAL SPIN", "accent":Color(0.92,0.72,0.28), "body":Color(0.12,0.055,0.035), "offset":Vector3(2.0,0,2.0)}
+	]
+	for definition in definitions:
+		var machine := Node3D.new()
+		machine.name = str(definition["id"])
+		machine.set_script(slot_script)
+		machine.set("machine_id", str(definition["id"]))
+		machine.set("zone_id", "royal_palace_lobby")
+		machine.set("machine_title", str(definition["title"]))
+		machine.set("machine_subtitle", str(definition["subtitle"]))
+		machine.set("accent_color", definition["accent"])
+		machine.set("body_color", definition["body"])
+		machine.position = definition["offset"]
+		root.add_child(machine)
+
+
 func _create_palace_portal(root: Node3D, portal_name: String, label: String, position: Vector3, destination: String) -> void:
 	var portal := Node3D.new()
 	portal.name = portal_name
@@ -1664,12 +1685,11 @@ func _create_palace_portal(root: Node3D, portal_name: String, label: String, pos
 	portal.set_meta("palace_portal_target", destination)
 	portal.set_meta("palace_portal_label", label)
 	if destination != "city_exit":
-		var room_centers := {"throne":Vector3(-10,0,-9),"celebration":Vector3(0,0,-9),"casino":Vector3(10,0,-9),"vip":Vector3(-7,0,9),"garden":Vector3(7,0,9)}
+		var room_centers := {"casino":Vector3(-5,0,-9),"vip":Vector3(5,0,-9)}
 		portal.set_meta("palace_room_center", room_centers.get(destination, Vector3.ZERO))
-		portal.set_meta("palace_door_side", "south" if destination in ["throne","celebration","casino"] else "north")
+		portal.set_meta("palace_door_side", "south")
 		portal.set_meta("palace_portal_side", "hub")
 	root.add_child(portal)
-	_create_box(portal, "PortalMarker", Vector3(1.7,2.5,0.14), Vector3(0,1.25,0), Color(0.86,0.67,0.30))
 	var light_bar := Node3D.new()
 	light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
 	light_bar.set("indicator_width", 2.8)
@@ -1701,13 +1721,10 @@ func _create_palace_navigation_ui() -> void:
 	palace_navigation_layer.add_child(palace_navigation_button)
 	palace_navigation_popup = PopupMenu.new()
 	palace_navigation_popup.name = "PalaceNavigationPopup"
-	palace_navigation_popup.add_item("الردهة المركزية",0)
-	palace_navigation_popup.add_item("قاعة العرش الملكية",1)
-	palace_navigation_popup.add_item("قاعة الاحتفالات",2)
-	palace_navigation_popup.add_item("الكازينو الأوروبي",3)
-	palace_navigation_popup.add_item("صالة VIP",4)
-	palace_navigation_popup.add_item("الحديقة الملكية الداخلية",5)
-	palace_navigation_popup.add_item("الاقتراب من بوابة الخروج",6)
+	palace_navigation_popup.add_item("صالة القصر الملكي",0)
+	palace_navigation_popup.add_item("الكازينو",1)
+	palace_navigation_popup.add_item("كازينو VIP",2)
+	palace_navigation_popup.add_item("الاقتراب من بوابة الخروج",3)
 	palace_navigation_popup.id_pressed.connect(_on_palace_navigation_selected)
 	palace_navigation_layer.add_child(palace_navigation_popup)
 
@@ -1727,7 +1744,7 @@ func _toggle_palace_navigation() -> void:
 
 
 func _on_palace_navigation_selected(id: int) -> void:
-	var destinations := ["lobby","throne","celebration","casino","vip","garden","exit_gate"]
+	var destinations := ["lobby","casino","vip","exit_gate"]
 	if id >= 0 and id < destinations.size():
 		_navigate_palace_quick(destinations[id])
 
@@ -1759,7 +1776,7 @@ func _navigate_palace_quick(destination: String) -> void:
 		interior_player.velocity = Vector3.ZERO
 		_refresh_palace_interactions()
 		return
-	var portal_names := {"throne":"ThroneHallDoor","celebration":"CelebrationHallDoor","casino":"EuropeanCasinoDoor","vip":"VIPLoungeDoor","garden":"IndoorGardenDoor"}
+	var portal_names := {"casino":"EuropeanCasinoDoor","vip":"VIPLoungeDoor"}
 	if not portal_names.has(destination):
 		return
 	var hub_portal := interior_root.get_node_or_null(str(portal_names[destination])) as Node3D
@@ -1775,7 +1792,7 @@ func use_palace_portal(portal: Node3D, actor: Node3D) -> void:
 	if destination == "city_exit":
 		return_from_building_interior()
 		return
-	var room_paths := {"throne":"res://scenes/palace/throne_hall.tscn","celebration":"res://scenes/palace/celebration_hall.tscn","casino":"res://scenes/palace/european_casino.tscn","vip":"res://scenes/palace/vip_lounge.tscn","garden":"res://scenes/palace/indoor_garden.tscn"}
+	var room_paths := {"casino":"res://scenes/palace/european_casino.tscn","vip":"res://scenes/palace/vip_lounge.tscn"}
 	if not room_paths.has(destination):
 		return
 	var portal_side := str(portal.get_meta("palace_portal_side","hub"))
