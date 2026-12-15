@@ -9,6 +9,9 @@ const RemotePlayerVisual = preload("res://scripts/remote_player_visual.gd")
 var interior_root: Node3D = null
 var interior_player: CharacterBody3D = null
 var interior_return_transform: Transform3D
+var interior_palace_room: Node3D = null
+var interior_palace_room_id := ""
+var palace_hub_return_transform: Transform3D
 var interior_loading_layer: CanvasLayer
 var interior_loading_label: Label
 var interior_loading_progress: ProgressBar
@@ -1593,8 +1596,6 @@ func _create_building_interior(building_title: String) -> void:
 	_create_palace_portal(interior_root, "BuildingCityExitGate", "الخروج إلى المدينة", Vector3(0,0,6.8), "city_exit")
 
 func _create_royal_palace_interior(root: Node3D) -> void:
-	# The reception lobby remains in the palace hub; each destination is now
-	# an independently loadable PackedScene, preserving the existing layout.
 	_create_box(root, "PalaceMarbleFloor", Vector3(34, 0.35, 30), Vector3(0, 0, 0), Color(0.72, 0.66, 0.54), true)
 	_create_box(root, "PalaceBackWall", Vector3(34, 6.5, 0.4), Vector3(0, 3.25, -15), Color(0.78, 0.70, 0.56), true)
 	_create_box(root, "PalaceLeftWall", Vector3(0.4, 6.5, 30), Vector3(-17, 3.25, 0), Color(0.70, 0.61, 0.47), true)
@@ -1613,26 +1614,11 @@ func _create_royal_palace_interior(root: Node3D) -> void:
 	lobby_title.modulate = Color(1.0, 0.88, 0.58)
 	lobby_title.outline_size = 7
 	root.add_child(lobby_title)
-
-	var room_scenes := [
-		{"path":"res://scenes/palace/throne_hall.tscn", "center":Vector3(-10,0,-9)},
-		{"path":"res://scenes/palace/celebration_hall.tscn", "center":Vector3(0,0,-9)},
-		{"path":"res://scenes/palace/european_casino.tscn", "center":Vector3(10,0,-9)},
-		{"path":"res://scenes/palace/vip_lounge.tscn", "center":Vector3(-7,0,9)},
-		{"path":"res://scenes/palace/indoor_garden.tscn", "center":Vector3(7,0,9)}
-	]
-	for definition in room_scenes:
-		var room_scene := load(str(definition["path"])) as PackedScene
-		if room_scene == null:
-			push_error("تعذر تحميل مشهد من القصر: %s" % str(definition["path"]))
-			continue
-		var room_instance := room_scene.instantiate() as Node3D
-		if room_instance == null:
-			push_error("مشهد القصر ليس Node3D: %s" % str(definition["path"]))
-			continue
-		room_instance.position = definition["center"]
-		root.add_child(room_instance)
-
+	_create_palace_portal(root, "ThroneHallDoor", "دخول قاعة العرش الملكية", Vector3(-10,0,-4.65), "throne")
+	_create_palace_portal(root, "CelebrationHallDoor", "دخول قاعة الاحتفالات", Vector3(0,0,-4.65), "celebration")
+	_create_palace_portal(root, "EuropeanCasinoDoor", "دخول الكازينو الأوروبي", Vector3(10,0,-4.65), "casino")
+	_create_palace_portal(root, "VIPLoungeDoor", "دخول صالة VIP", Vector3(-7,0,4.65), "vip")
+	_create_palace_portal(root, "IndoorGardenDoor", "دخول الحديقة الملكية الداخلية", Vector3(7,0,4.65), "garden")
 	_create_palace_portal(root, "PalaceCityExitGate", "الخروج إلى المدينة", Vector3(0,0,13.0), "city_exit")
 	var title := Label3D.new()
 	title.name = "RoyalPalaceInteriorTitle"
@@ -1648,7 +1634,6 @@ func _create_royal_palace_interior(root: Node3D) -> void:
 	light.light_energy = 1.6
 	light.omni_range = 42.0
 	root.add_child(light)
-
 
 func _create_palace_room_shell(root: Node3D, room_id: String, center: Vector3, door_side: String, room_color: Color) -> void:
 	var width := 9.5
@@ -1682,6 +1667,7 @@ func _create_palace_portal(root: Node3D, portal_name: String, label: String, pos
 		var room_centers := {"throne":Vector3(-10,0,-9),"celebration":Vector3(0,0,-9),"casino":Vector3(10,0,-9),"vip":Vector3(-7,0,9),"garden":Vector3(7,0,9)}
 		portal.set_meta("palace_room_center", room_centers.get(destination, Vector3.ZERO))
 		portal.set_meta("palace_door_side", "south" if destination in ["throne","celebration","casino"] else "north")
+		portal.set_meta("palace_portal_side", "hub")
 	root.add_child(portal)
 	_create_box(portal, "PortalMarker", Vector3(1.7,2.5,0.14), Vector3(0,1.25,0), Color(0.86,0.67,0.30))
 	var sign := Label3D.new()
@@ -1743,80 +1729,109 @@ func _on_palace_navigation_selected(id: int) -> void:
 func _navigate_palace_quick(destination: String) -> void:
 	if interior_transition_busy or not is_instance_valid(interior_root) or not is_instance_valid(interior_player):
 		return
-	var positions := {
-		"lobby":Vector3(0,1.05,0),
-		"throne":Vector3(-10,1.05,-6.45),
-		"celebration":Vector3(0,1.05,-6.45),
-		"casino":Vector3(10,1.05,-6.45),
-		"vip":Vector3(-7,1.05,6.45),
-		"garden":Vector3(7,1.05,6.45),
-		"exit_gate":Vector3(0,1.05,11.2)
-	}
-	if not positions.has(destination):
-		return
-	interior_transition_busy = true
-	interior_player.set_physics_process(false)
-	_show_interior_loading(false, "interior_loading")
-	await get_tree().create_timer(0.65).timeout
-	if not is_inside_tree() or not is_instance_valid(interior_root) or not is_instance_valid(interior_player):
-		if is_instance_valid(interior_player):
+	if destination == "lobby":
+		if is_instance_valid(interior_palace_room):
+			interior_player.set_physics_process(false)
+			interior_player.global_transform = palace_hub_return_transform
+			interior_player.velocity = Vector3.ZERO
+			interior_palace_room.queue_free()
+			interior_palace_room = null
+			interior_palace_room_id = ""
 			interior_player.set_physics_process(true)
-		interior_transition_busy = false
-		_hide_interior_loading()
+		_refresh_palace_interactions()
 		return
-	interior_player.global_position = INTERIOR_WORLD_POSITION + positions[destination]
-	interior_player.velocity = Vector3.ZERO
-	interior_player.set_physics_process(true)
-	interior_transition_busy = false
-	if is_instance_valid(palace_navigation_popup):
-		palace_navigation_popup.hide()
-	_hide_interior_loading()
-	var manager := get_node_or_null("MissionManager")
-	if is_instance_valid(manager):
-		manager.call_deferred("_update_interaction_target")
-		manager.call_deferred("_update_interaction_hud")
-
+	if destination == "exit_gate":
+		var exit_portal := interior_root.get_node_or_null("PalaceCityExitGate") as Node3D
+		if is_instance_valid(exit_portal):
+			await use_palace_portal(exit_portal, interior_player)
+		return
+	var portal_names := {"throne":"ThroneHallDoor","celebration":"CelebrationHallDoor","casino":"EuropeanCasinoDoor","vip":"VIPLoungeDoor","garden":"IndoorGardenDoor"}
+	if not portal_names.has(destination):
+		return
+	var hub_portal := interior_root.get_node_or_null(str(portal_names[destination])) as Node3D
+	if is_instance_valid(hub_portal):
+		await use_palace_portal(hub_portal, interior_player)
 
 func use_palace_portal(portal: Node3D, actor: Node3D) -> void:
 	if interior_transition_busy or not is_instance_valid(interior_root) or not is_instance_valid(portal) or not is_instance_valid(actor):
+		return
+	var body := actor as CharacterBody3D
+	if not is_instance_valid(body):
 		return
 	var destination := str(portal.get_meta("palace_portal_target",""))
 	if destination == "city_exit":
 		return_from_building_interior()
 		return
-	if not portal.has_meta("palace_room_center"):
+	var room_paths := {"throne":"res://scenes/palace/throne_hall.tscn","celebration":"res://scenes/palace/celebration_hall.tscn","casino":"res://scenes/palace/european_casino.tscn","vip":"res://scenes/palace/vip_lounge.tscn","garden":"res://scenes/palace/indoor_garden.tscn"}
+	if not room_paths.has(destination):
 		return
-	var center: Vector3 = portal.get_meta("palace_room_center")
+	var portal_side := str(portal.get_meta("palace_portal_side","hub"))
+	var center: Vector3 = portal.get_meta("palace_room_center", Vector3.ZERO)
 	var door_side := str(portal.get_meta("palace_door_side","south"))
-	var portal_local := portal.global_position - INTERIOR_WORLD_POSITION
-	var actor_local := actor.global_position - INTERIOR_WORLD_POSITION
-	var is_inside_room := actor_local.z < portal_local.z if door_side == "south" else actor_local.z > portal_local.z
-	var destination_position := Vector3(0,1.05,0)
-	if is_inside_room:
-		destination_position = Vector3(center.x,1.05,portal_local.z + (1.8 if door_side == "south" else -1.8))
-	else:
-		# Land just inside the room beyond its doorway, clear of central furniture.
-		destination_position = Vector3(center.x,1.05,portal_local.z + (-1.8 if door_side == "south" else 1.8))
 	interior_transition_busy = true
-	actor.set_physics_process(false)
+	body.set_physics_process(false)
 	_show_interior_loading(false, "interior_loading")
-	await get_tree().create_timer(0.65).timeout
-	if not is_inside_tree() or not is_instance_valid(interior_root) or not is_instance_valid(actor):
-		if is_instance_valid(actor):
-			actor.set_physics_process(true)
+	await get_tree().create_timer(0.35).timeout
+	if not is_inside_tree() or not is_instance_valid(interior_root) or not is_instance_valid(body) or not is_instance_valid(portal):
+		if is_instance_valid(body):
+			body.set_physics_process(true)
 		interior_transition_busy = false
 		_hide_interior_loading()
 		return
-	actor.global_position = INTERIOR_WORLD_POSITION + destination_position
-	actor.velocity = Vector3.ZERO
-	actor.set_physics_process(true)
+	if portal_side == "room":
+		if destination != interior_palace_room_id or not is_instance_valid(interior_palace_room):
+			body.set_physics_process(true)
+			interior_transition_busy = false
+			_hide_interior_loading()
+			return
+		# Return to the exact hub-side position and orientation saved at entry.
+		body.global_transform = palace_hub_return_transform
+		body.velocity = Vector3.ZERO
+		interior_palace_room.queue_free()
+		interior_palace_room = null
+		interior_palace_room_id = ""
+	else:
+		# Switching rooms first restores the hub, then releases the previous scene.
+		if is_instance_valid(interior_palace_room):
+			body.global_transform = palace_hub_return_transform
+			interior_palace_room.queue_free()
+			interior_palace_room = null
+			interior_palace_room_id = ""
+		palace_hub_return_transform = body.global_transform
+		var packed := load(str(room_paths[destination])) as PackedScene
+		if packed == null:
+			body.set_physics_process(true)
+			interior_transition_busy = false
+			_hide_interior_loading()
+			push_error("تعذر تحميل قاعة القصر: " + str(room_paths[destination]))
+			return
+		var instance := packed.instantiate() as Node3D
+		if instance == null:
+			body.set_physics_process(true)
+			interior_transition_busy = false
+			_hide_interior_loading()
+			push_error("جذر مشهد القصر يجب أن يكون Node3D: " + str(room_paths[destination]))
+			return
+		instance.position = center
+		interior_root.add_child(instance)
+		interior_palace_room = instance
+		interior_palace_room_id = destination
+		var inside_offset := -1.8 if door_side == "south" else 1.8
+		body.global_position = INTERIOR_WORLD_POSITION + center + Vector3(0,1.05,4.35 if door_side == "south" else -4.35) + Vector3(0,0,inside_offset)
+		body.velocity = Vector3.ZERO
+	body.set_physics_process(true)
 	interior_transition_busy = false
+	if is_instance_valid(palace_navigation_popup):
+		palace_navigation_popup.hide()
 	_hide_interior_loading()
+	_refresh_palace_interactions()
+
+
+func _refresh_palace_interactions() -> void:
 	var manager := get_node_or_null("MissionManager")
 	if is_instance_valid(manager):
 		manager.call_deferred("_update_interaction_target")
 		manager.call_deferred("_update_interaction_hud")
-
 
 func _create_interior_furnishings(root: Node3D, building_title: String) -> void:
 	# أثاث هندسي خفيف ومختلف لكل مبنى، دون صور أو خامات أو مكتبات إضافية.
@@ -1884,6 +1899,8 @@ func return_from_building_interior() -> void:
 		interior_root.queue_free()
 	interior_root = null
 	interior_player = null
+	interior_palace_room = null
+	interior_palace_room_id = ""
 	interior_transition_busy = false
 	_set_palace_navigation_visible(false)
 	_hide_interior_loading()
