@@ -1733,17 +1733,25 @@ func _navigate_palace_quick(destination: String) -> void:
 		if is_instance_valid(interior_palace_room):
 			interior_player.set_physics_process(false)
 			interior_player.global_transform = palace_hub_return_transform
-			interior_player.velocity = Vector3.ZERO
+			interior_palace_room.queue_free()
+			interior_palace_room = null
+			interior_palace_room_id = ""
+		interior_player.global_position = INTERIOR_WORLD_POSITION + Vector3(0,1.05,0)
+		interior_player.velocity = Vector3.ZERO
+		interior_player.set_physics_process(true)
+		_refresh_palace_interactions()
+		return
+	if destination == "exit_gate":
+		if is_instance_valid(interior_palace_room):
+			interior_player.set_physics_process(false)
+			interior_player.global_transform = palace_hub_return_transform
 			interior_palace_room.queue_free()
 			interior_palace_room = null
 			interior_palace_room_id = ""
 			interior_player.set_physics_process(true)
+		interior_player.global_position = INTERIOR_WORLD_POSITION + Vector3(0,1.05,11.2)
+		interior_player.velocity = Vector3.ZERO
 		_refresh_palace_interactions()
-		return
-	if destination == "exit_gate":
-		var exit_portal := interior_root.get_node_or_null("PalaceCityExitGate") as Node3D
-		if is_instance_valid(exit_portal):
-			await use_palace_portal(exit_portal, interior_player)
 		return
 	var portal_names := {"throne":"ThroneHallDoor","celebration":"CelebrationHallDoor","casino":"EuropeanCasinoDoor","vip":"VIPLoungeDoor","garden":"IndoorGardenDoor"}
 	if not portal_names.has(destination):
@@ -1751,7 +1759,6 @@ func _navigate_palace_quick(destination: String) -> void:
 	var hub_portal := interior_root.get_node_or_null(str(portal_names[destination])) as Node3D
 	if is_instance_valid(hub_portal):
 		await use_palace_portal(hub_portal, interior_player)
-
 func use_palace_portal(portal: Node3D, actor: Node3D) -> void:
 	if interior_transition_busy or not is_instance_valid(interior_root) or not is_instance_valid(portal) or not is_instance_valid(actor):
 		return
