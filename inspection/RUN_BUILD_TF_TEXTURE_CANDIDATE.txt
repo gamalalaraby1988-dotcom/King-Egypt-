@@ -1,1 +1,1 @@
-Build TF character outfit colors: black, burgundy, camel - artifact paths fixed - 2026-12-15.
+Build all TF outfit colors with GLB export dependency and corrected bag palettes - 2026-12-15.
