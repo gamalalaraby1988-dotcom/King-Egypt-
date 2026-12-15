@@ -219,6 +219,70 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 		_install_royal_bank_model(root)
 	elif id == "police_station":
 		_install_police_station_model(root)
+	elif id == "royal_palace":
+		_install_royal_palace_fbx(root, footprint, height)
+
+
+func _install_royal_palace_fbx(root: Node3D, footprint: Vector2, height: float) -> void:
+	# Replace only the temporary procedural facade visuals. Keep the existing
+	# building collision shell, front/rear entrances, interaction anchors and LOD.
+	_hide_royal_bank_procedural_visuals(root)
+	var palace_scene := load("res://assets/models/royal-palace/villa04_royal_white_gold.FBX") as PackedScene
+	if palace_scene == null:
+		push_warning("تعذر تحميل مجسم القصر الملكي: villa04_royal_white_gold.FBX")
+		return
+	var palace_model := palace_scene.instantiate() as Node3D
+	if palace_model == null:
+		push_warning("ملف القصر الملكي لا ينتج Node3D صالحاً.")
+		return
+	palace_model.name = "RoyalPalaceFBX"
+	root.add_child(palace_model)
+	# Measure the imported mesh bounds in model-local space and fit uniformly
+	# inside the approved 28 x 22 m plot without editing source geometry.
+	var bounds_min := Vector3(INF, INF, INF)
+	var bounds_max := Vector3(-INF, -INF, -INF)
+	var mesh_count := 0
+	var pending: Array[Node] = [palace_model]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		for child in node.get_children():
+			pending.append(child)
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh == null:
+				continue
+			var local_transform := palace_model.global_transform.affine_inverse() * mesh_instance.global_transform
+			var aabb := mesh_instance.get_aabb()
+			for corner_index in range(8):
+				var corner := Vector3(
+					aabb.position.x + (aabb.size.x if (corner_index & 1) != 0 else 0.0),
+					aabb.position.y + (aabb.size.y if (corner_index & 2) != 0 else 0.0),
+					aabb.position.z + (aabb.size.z if (corner_index & 4) != 0 else 0.0)
+				)
+				var point := local_transform * corner
+				bounds_min = bounds_min.min(point)
+				bounds_max = bounds_max.max(point)
+			mesh_count += 1
+	var bounds_size := bounds_max - bounds_min
+	if mesh_count == 0 or bounds_size.x <= 0.001 or bounds_size.y <= 0.001 or bounds_size.z <= 0.001:
+		palace_model.queue_free()
+		push_warning("تعذر قياس أبعاد مجسم القصر الملكي؛ تم الإبقاء على واجهة المبنى الاحتياطية.")
+		return
+	var fit_scale := minf(
+		minf((footprint.x - 1.2) / bounds_size.x, (footprint.y - 1.2) / bounds_size.z),
+		(height - 0.8) / bounds_size.y
+	)
+	fit_scale = maxf(fit_scale, 0.001)
+	palace_model.scale = Vector3.ONE * fit_scale
+	palace_model.position = Vector3(
+		-((bounds_min.x + bounds_max.x) * 0.5) * fit_scale,
+		-bounds_min.y * fit_scale,
+		-((bounds_min.z + bounds_max.z) * 0.5) * fit_scale
+	)
+	palace_model.add_to_group("city_world_geometry")
+	palace_model.set_meta("approved_asset_path", "res://assets/models/royal-palace/villa04_royal_white_gold.FBX")
+	palace_model.set_meta("measured_source_bounds", bounds_size)
+	palace_model.set_meta("uniform_fit_scale", fit_scale)
 
 
 func _install_royal_bank_model(root: Node3D) -> void:
