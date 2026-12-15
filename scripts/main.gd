@@ -1593,7 +1593,8 @@ func _create_building_interior(building_title: String) -> void:
 	_create_palace_portal(interior_root, "BuildingCityExitGate", "الخروج إلى المدينة", Vector3(0,0,6.8), "city_exit")
 
 func _create_royal_palace_interior(root: Node3D) -> void:
-	# ردهة مركزية وخمسة أجنحة مغلقة بجدران وتصادمات مستقلة.
+	# The reception lobby remains in the palace hub; each destination is now
+	# an independently loadable PackedScene, preserving the existing layout.
 	_create_box(root, "PalaceMarbleFloor", Vector3(34, 0.35, 30), Vector3(0, 0, 0), Color(0.72, 0.66, 0.54), true)
 	_create_box(root, "PalaceBackWall", Vector3(34, 6.5, 0.4), Vector3(0, 3.25, -15), Color(0.78, 0.70, 0.56), true)
 	_create_box(root, "PalaceLeftWall", Vector3(0.4, 6.5, 30), Vector3(-17, 3.25, 0), Color(0.70, 0.61, 0.47), true)
@@ -1613,47 +1614,25 @@ func _create_royal_palace_interior(root: Node3D) -> void:
 	lobby_title.outline_size = 7
 	root.add_child(lobby_title)
 
-	var rooms := [
-		{"id":"ThroneHall","label":"قاعة العرش الملكية","center":Vector3(-10,0,-9),"door":"south","color":Color(0.52,0.34,0.22),"target":"throne"},
-		{"id":"CelebrationHall","label":"قاعة الاحتفالات","center":Vector3(0,0,-9),"door":"south","color":Color(0.48,0.25,0.22),"target":"celebration"},
-		{"id":"EuropeanCasino","label":"الكازينو الأوروبي","center":Vector3(10,0,-9),"door":"south","color":Color(0.12,0.30,0.29),"target":"casino"},
-		{"id":"VIPLounge","label":"صالة VIP","center":Vector3(-7,0,9),"door":"north","color":Color(0.16,0.22,0.30),"target":"vip"},
-		{"id":"IndoorGarden","label":"الحديقة الملكية الداخلية","center":Vector3(7,0,9),"door":"north","color":Color(0.19,0.34,0.23),"target":"garden"}
+	var room_scenes := [
+		{"path":"res://scenes/palace/throne_hall.tscn", "center":Vector3(-10,0,-9)},
+		{"path":"res://scenes/palace/celebration_hall.tscn", "center":Vector3(0,0,-9)},
+		{"path":"res://scenes/palace/european_casino.tscn", "center":Vector3(10,0,-9)},
+		{"path":"res://scenes/palace/vip_lounge.tscn", "center":Vector3(-7,0,9)},
+		{"path":"res://scenes/palace/indoor_garden.tscn", "center":Vector3(7,0,9)}
 	]
-	for room in rooms:
-		var center: Vector3 = room["center"]
-		var room_id := str(room["id"])
-		var label := str(room["label"])
-		var door_side := str(room["door"])
-		var room_color: Color = room["color"]
-		_create_palace_room_shell(root, room_id, center, door_side, room_color)
-		var portal_z := center.z + (4.35 if door_side == "south" else -4.35)
-		_create_palace_portal(root, room_id + "Door", "دخول " + label, Vector3(center.x,0,portal_z), str(room["target"]))
-		var plaque := Label3D.new()
-		plaque.name = room_id + "Plaque"
-		plaque.text = label
-		plaque.position = center + Vector3(0,3.2,-3.55)
-		plaque.font_size = 25
-		plaque.pixel_size = 0.012
-		plaque.modulate = Color(1.0,0.88,0.58)
-		plaque.outline_size = 7
-		root.add_child(plaque)
-		if room_id == "EuropeanCasino":
-			_create_european_vip_slot_machines(root, center)
-		else:
-			_create_box(root, room_id + "Feature", Vector3(2.2,0.9,0.9), center + Vector3(0,0.75,0.7), room_color, true)
+	for definition in room_scenes:
+		var room_scene := load(str(definition["path"])) as PackedScene
+		if room_scene == null:
+			push_error("تعذر تحميل مشهد من القصر: %s" % str(definition["path"]))
+			continue
+		var room_instance := room_scene.instantiate() as Node3D
+		if room_instance == null:
+			push_error("مشهد القصر ليس Node3D: %s" % str(definition["path"]))
+			continue
+		room_instance.position = definition["center"]
+		root.add_child(room_instance)
 
-	# أثاث القصر غير المتعارض مع نظام الماكينات الجديد.
-	_create_box(root, "ThroneDais", Vector3(3.8,0.45,2.6), Vector3(-10,0.48,-10.5), Color(0.58,0.43,0.24), true)
-	_create_box(root, "ThroneSeat", Vector3(1.8,1.8,1.0), Vector3(-10,1.6,-10.5), Color(0.42,0.12,0.12), true)
-	for i in range(3):
-		var x := -2.0 + float(i) * 2.0
-		_create_box(root, "CelebrationTable_%d" % i, Vector3(1.3,0.18,1.3), Vector3(x,0.85,-9.2), Color(0.48,0.27,0.14), true)
-	for i in range(2):
-		_create_box(root, "VIPSofa_%d" % i, Vector3(2.5,0.7,0.9), Vector3(-8.5 + float(i)*3.0,0.42,10.0), Color(0.12,0.20,0.28), true)
-	for i in range(3):
-		_create_box(root, "GardenPlanter_%d" % i, Vector3(1.3,0.6,1.3), Vector3(5.0 + float(i)*1.8,0.42,10.0), Color(0.20,0.36,0.22), true)
-		_create_box(root, "GardenPlant_%d" % i, Vector3(0.55,1.6,0.55), Vector3(5.0 + float(i)*1.8,1.45,10.0), Color(0.15,0.42,0.20))
 	_create_palace_portal(root, "PalaceCityExitGate", "الخروج إلى المدينة", Vector3(0,0,13.0), "city_exit")
 	var title := Label3D.new()
 	title.name = "RoyalPalaceInteriorTitle"
