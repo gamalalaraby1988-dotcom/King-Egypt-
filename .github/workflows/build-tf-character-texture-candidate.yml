@@ -118,18 +118,64 @@ jobs:
           scene.view_settings.look = 'Medium High Contrast'
           scene.view_settings.exposure = 0.0
           scene.view_settings.gamma = 1.0
-          for view, ysign, filename in [("front",-1,"preview_front.png"),("back",1,"preview_back.png")]:
-              cam.location = (center.x, center.y + ysign*span*2.7, center.z + span*0.08)
-              aim(cam, center)
-              scene.render.filepath = os.path.join(out, filename)
-              bpy.ops.render.render(write_still=True)
-          bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "TF_char_main_textures_relinked_candidate.blend"))
-          bpy.ops.object.select_all(action='DESELECT')
-          for o in meshes:
-              o.select_set(True)
-          bpy.context.view_layer.objects.active = meshes[0]
-          bpy.ops.export_scene.gltf(filepath=os.path.join(out, "TF_char_main_textures_relinked_candidate.glb"),
-                                    export_format='GLB', use_selection=True, export_apply=False)
+          import colorsys
+          def tint_image(src_img, name, hue, saturation, value_scale):
+              img = src_img.copy()
+              img.name = name
+              px = list(img.pixels[:])
+              for i in range(0, len(px), 4):
+                  h, s, v = colorsys.rgb_to_hsv(px[i], px[i+1], px[i+2])
+                  rr, gg, bb = colorsys.hsv_to_rgb(hue, min(1.0, max(s, saturation)), min(1.0, v*value_scale))
+                  px[i], px[i+1], px[i+2] = rr, gg, bb
+              img.pixels[:] = px
+              img.filepath_raw = os.path.join(out, name + ".png")
+              img.file_format = 'PNG'
+              img.save()
+              return img
+          def assign_material_texture(mat_name, source_basename, new_img):
+              mat = bpy.data.materials.get(mat_name)
+              if not mat or not mat.use_nodes:
+                  raise RuntimeError("Missing node material: " + mat_name)
+              found = False
+              for node in mat.node_tree.nodes:
+                  if node.type == 'TEX_IMAGE' and node.image and os.path.basename(node.image.filepath).lower() == source_basename:
+                      node.image = new_img
+                      found = True
+              if not found:
+                  raise RuntimeError("No matching image texture node in material " + mat_name)
+          source_pants = index.get("lowerbody_color.png")
+          source_bag = index.get("bag_low-color.png")
+          if not source_pants or not source_bag:
+              raise RuntimeError("Required pants/bag color textures missing")
+          pants_base = bpy.data.images.load(source_pants, check_existing=True)
+          bag_base = bpy.data.images.load(source_bag, check_existing=True)
+          palettes = [
+              ("black", 0.0, 0.12, 0.28, 0.0, 0.08, 0.18),
+              ("burgundy", 0.985, 0.78, 0.72, 0.075, 0.62, 0.52),
+              ("camel", 0.105, 0.48, 0.92, 0.075, 0.55, 0.58)
+          ]
+          variant_reports = []
+          for label, ph, ps, pv, bh, bs, bv in palettes:
+              # Pants texture is duplicated and assigned only to pant; boots keep original shared texture.
+              pimg = tint_image(pants_base, "pants_"+label, ph, ps, pv)
+              bimg = tint_image(bag_base, "bag_"+label, bh, bs, bv)
+              assign_material_texture("pant", "lowerbody_color.png", pimg)
+              assign_material_texture("bag", "bag_low-color.png", bimg)
+              for view, ysign, suffix in [("front",-1,"front"),("back",1,"back")]:
+                  cam.location = (center.x, center.y + ysign*span*2.7, center.z + span*0.08)
+                  aim(cam, center)
+                  scene.render.filepath = os.path.join(out, label+"_"+suffix+".png")
+                  bpy.ops.render.render(write_still=True)
+              blend_path = os.path.join(out, "TF_character_"+label+"_candidate.blend")
+              bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+              bpy.ops.object.select_all(action='DESELECT')
+              for o in meshes: o.select_set(True)
+              bpy.context.view_layer.objects.active = meshes[0]
+              bpy.ops.export_scene.gltf(filepath=os.path.join(out, "TF_character_"+label+"_candidate.glb"),
+                                        export_format='GLB', use_selection=True, export_apply=False)
+              variant_reports.append({"variant":label,"pants_material":"pant","bag_material":"bag",
+                                      "boots_unchanged":True,"face_and_fishnet_unchanged":True,
+                                      "shirt_and_hood_trim_changed":False})
           report = {
               "source": "dev/assets/TF_char_main.blend",
               "relinked_exact_basename": relinked,
@@ -138,8 +184,9 @@ jobs:
               "visible_meshes": [o.name for o in meshes],
               "armatures_in_source_scene": [o.name for o in scene.objects if o.type == 'ARMATURE'],
               "materials": sorted({m.name for o in meshes for m in o.data.materials if m}),
+              "variants": variant_reports,
               "original_source_modified": False,
-              "palette_changed": False
+              "shirt_hood_trim_deferred_until_mask_is_verified": True
           }
           with open(os.path.join(out, "candidate-audit.json"), "w") as f: json.dump(report, f, indent=2)
           print(json.dumps(report, indent=2))
