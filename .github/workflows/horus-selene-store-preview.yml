@@ -39,7 +39,7 @@ jobs:
           fbx=os.path.join(root,"Horus Selene.fbx")
           bpy.ops.object.select_all(action="SELECT")
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=fbx, use_image_search=True)
+          bpy.ops.import_scene.fbx(filepath=fbx)
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise RuntimeError("No imported mesh objects")
           for mat in bpy.data.materials:
