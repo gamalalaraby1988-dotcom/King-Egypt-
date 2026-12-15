@@ -35,6 +35,10 @@ func _run_test() -> void:
 			_expect(str(portal.get_meta("palace_portal_target", "")) == str(definition["target"]), "%s keeps its portal target metadata" % str(definition["root"]))
 			_expect(portal.has_meta("palace_room_center"), "%s keeps its room-center return metadata" % str(definition["root"]))
 			_expect(str(portal.get_meta("palace_portal_side", "")) == "room", "%s doorway is marked as the room-side return portal" % str(definition["root"]))
+			var light_bar := portal.get_node_or_null("PalaceProximityLightBar") as Node3D
+			_expect(light_bar != null, "%s return portal has a proximity light strip" % str(definition["root"]))
+			if light_bar != null:
+				_expect(light_bar.get_script() != null and light_bar.has_method("_process"), "%s light strip has proximity visibility behavior" % str(definition["root"]))
 		var floor_collision := room.get_node_or_null(str(definition["root"]) + "FloorCollision") as StaticBody3D
 		_expect(floor_collision != null and floor_collision.get_child_count() > 0, "%s floor retains a collision body" % str(definition["root"]))
 		var floor_mesh := room.get_node_or_null(str(definition["root"]) + "Floor") as MeshInstance3D
@@ -49,7 +53,7 @@ func _run_test() -> void:
 		push_error("Royal palace independent scene test failed: %d assertion(s)." % _failures)
 		quit(1)
 		return
-	print("Royal palace independent scenes passed: five scenes, original room props, collision grouping and bidirectional portal metadata verified.")
+	print("Royal palace independent scenes passed: five scenes, original room props, collision grouping, bidirectional portal metadata and proximity light strips verified.")
 	quit(0)
 
 
