@@ -57,24 +57,24 @@ func _create_room_shell() -> void:
 	var height := 5.2
 	var wall_color := Color(0.76,0.68,0.54)
 	_create_box(self, prefix + "Floor", Vector3(width,0.3,depth), Vector3(0,0.025,0), room_color.lightened(0.32), true)
-	_create_box(self, room_id.capitalize() + "LeftWall", Vector3(0.3,height,depth), Vector3(-width*0.5,height*0.5,0), wall_color, true)
-	_create_box(self, room_id.capitalize() + "RightWall", Vector3(0.3,height,depth), Vector3(width*0.5,height*0.5,0), wall_color, true)
+	_create_box(self, prefix + "LeftWall", Vector3(0.3,height,depth), Vector3(-width*0.5,height*0.5,0), wall_color, true)
+	_create_box(self, prefix + "RightWall", Vector3(0.3,height,depth), Vector3(width*0.5,height*0.5,0), wall_color, true)
 	var door_width := 2.8
 	if door_side == "south":
-		_create_box(self, room_id.capitalize() + "BackWall", Vector3(width,height,0.3), Vector3(0,height*0.5,-depth*0.5), wall_color, true)
-		_create_box(self, room_id.capitalize() + "FrontWallLeft", Vector3((width-door_width)*0.5,height,0.3), Vector3(-(width+door_width)*0.25,height*0.5,depth*0.5), wall_color, true)
-		_create_box(self, room_id.capitalize() + "FrontWallRight", Vector3((width-door_width)*0.5,height,0.3), Vector3((width+door_width)*0.25,height*0.5,depth*0.5), wall_color, true)
+		_create_box(self, prefix + "BackWall", Vector3(width,height,0.3), Vector3(0,height*0.5,-depth*0.5), wall_color, true)
+		_create_box(self, prefix + "FrontWallLeft", Vector3((width-door_width)*0.5,height,0.3), Vector3(-(width+door_width)*0.25,height*0.5,depth*0.5), wall_color, true)
+		_create_box(self, prefix + "FrontWallRight", Vector3((width-door_width)*0.5,height,0.3), Vector3((width+door_width)*0.25,height*0.5,depth*0.5), wall_color, true)
 	else:
-		_create_box(self, room_id.capitalize() + "FrontWall", Vector3(width,height,0.3), Vector3(0,height*0.5,depth*0.5), wall_color, true)
-		_create_box(self, room_id.capitalize() + "BackWallLeft", Vector3((width-door_width)*0.5,height,0.3), Vector3(-(width+door_width)*0.25,height*0.5,-depth*0.5), wall_color, true)
-		_create_box(self, room_id.capitalize() + "BackWallRight", Vector3((width-door_width)*0.5,height,0.3), Vector3((width+door_width)*0.25,height*0.5,-depth*0.5), wall_color, true)
-	_create_box(self, room_id.capitalize() + "DoorLintel", Vector3(door_width,0.7,0.34), Vector3(0,height-0.35,4.0 if door_side == "south" else -4.0), Color(0.86,0.67,0.30), true)
+		_create_box(self, prefix + "FrontWall", Vector3(width,height,0.3), Vector3(0,height*0.5,depth*0.5), wall_color, true)
+		_create_box(self, prefix + "BackWallLeft", Vector3((width-door_width)*0.5,height,0.3), Vector3(-(width+door_width)*0.25,height*0.5,-depth*0.5), wall_color, true)
+		_create_box(self, prefix + "BackWallRight", Vector3((width-door_width)*0.5,height,0.3), Vector3((width+door_width)*0.25,height*0.5,-depth*0.5), wall_color, true)
+	_create_box(self, prefix + "DoorLintel", Vector3(door_width,0.7,0.34), Vector3(0,height-0.35,4.0 if door_side == "south" else -4.0), Color(0.86,0.67,0.30), true)
 
 
 func _create_room_portal() -> void:
 	var prefix := _room_prefix()
 	var portal := Node3D.new()
-	portal.name = room_id.capitalize() + "Door"
+	portal.name = prefix + "Door"
 	portal.set_script(PORTAL_SCRIPT)
 	portal.position = Vector3(0,0,4.35 if door_side == "south" else -4.35)
 	portal.set_meta("palace_portal_target", room_id)
@@ -96,7 +96,7 @@ func _create_room_portal() -> void:
 func _create_room_plaque() -> void:
 	var prefix := _room_prefix()
 	var plaque := Label3D.new()
-	plaque.name = room_id.capitalize() + "Plaque"
+	plaque.name = prefix + "Plaque"
 	plaque.text = room_label
 	plaque.position = Vector3(0,3.2,-3.55)
 	plaque.font_size = 25
