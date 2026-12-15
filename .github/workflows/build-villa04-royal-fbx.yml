@@ -258,4 +258,8 @@ jobs:
             exit 0
           fi
           git commit -m "Add approved royal white-gold palace FBX asset"
+          # Rebase the generated asset commit on the latest branch tip before pushing.
+          # This safely handles commits that landed while Blender was building.
+          git fetch origin feature/expanded-city-master-plan
+          git rebase origin/feature/expanded-city-master-plan
           git push origin HEAD:feature/expanded-city-master-plan
