@@ -226,7 +226,7 @@ jobs:
           palettes = [
               ("black", 0.0, 0.12, 0.28, 0.0, 0.02, 1.8),
               ("burgundy", 0.985, 0.78, 0.72, 0.055, 0.68, 0.32),
-              ("camel", 0.105, 0.48, 0.92, 0.0, 0.05, 0.22)
+              ("camel", 0.075, 0.66, 0.88, 0.0, 0.05, 0.22)
           ]
           variant_reports = []
           for label, ph, ps, pv, bh, bs, bv in palettes:
