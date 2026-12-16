@@ -90,7 +90,7 @@ jobs:
           uv=target.data.uv_layers.active.data
           faces=[]
           for poly in target.data.polygons:
-            faces.append({'material_index':int(poly.material_index),'uv':[[float(uv[i].uv.x),float(uv[i].uv.y)] for i in poly.loop_indices]})
+            faces.append({'material_index':int(poly.material_index),'uv':[[float(uv[i].uv.x),float(uv[i].uv.y)] for i in poly.loop_indices],'center':[float(v) for v in poly.center],'normal':[float(v) for v in poly.normal],'vertices':[[float(v) for v in target.data.vertices[i].co] for i in poly.vertices]})
           mats=[s.material.name if s.material else 'EMPTY' for s in target.material_slots]
           texture=''
           for base,dirs,files in os.walk('/tmp/selene/model'):
