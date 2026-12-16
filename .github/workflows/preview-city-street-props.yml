@@ -48,7 +48,7 @@ jobs:
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
           fbx = os.environ['FBX_PATH']
-          bpy.ops.import_scene.fbx(filepath=fbx, directory=os.path.dirname(fbx), files=[{'name': os.path.basename(fbx)}])
+          bpy.ops.import_scene.fbx(filepath=fbx)
           meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
           if not meshes:
               raise RuntimeError("FBX imported but contains no mesh objects")
