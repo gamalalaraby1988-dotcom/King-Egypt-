@@ -1,1 +1,2 @@
 Rebuild TF outfit candidate after robust Base Color image-node assignment. 2026-12-16T13:39+02:00
+Rerun white bag saturation fix 2ac3463f7a04da5a42f5c3cdc33a7d06ba46d619
