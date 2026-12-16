@@ -16,10 +16,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: feature/horus-selene-sidewalk-inspection
-      - name: Install Blender and archive tools
+      - name: Install Blender 4.5 LTS and archive tools
         run: |
+          set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender python3-numpy p7zip-full unrar
+          sudo apt-get install -y --no-install-recommends python3-numpy p7zip-full unrar wget xz-utils
+          wget -q https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt
+          echo "/opt/blender-4.5.3-linux-x64" >> "$GITHUB_PATH"
+          /opt/blender-4.5.3-linux-x64/blender --version
       - name: Extract candidate to temporary storage
         run: |
           set -euo pipefail
