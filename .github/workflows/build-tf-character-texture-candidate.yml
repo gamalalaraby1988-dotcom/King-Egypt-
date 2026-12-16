@@ -88,13 +88,10 @@ jobs:
               for fn in files:
                   index.setdefault(fn.lower(), os.path.join(root, fn))
           relinked, skipped, hidden = [], [], []
-          # Keep the original source-file images/material appearance for body, face,
-          # shirt, hair/head-cover trim, and fishnet. Only relink maps needed by
-          # the two approved color edits (pants and waist bag).
-          editable_texture_basenames = {
-              "lowerbody_color.png", "lowerbody_normal.png",
-              "bag_low-color.png", "bag_low-normal.png"
-          }
+          # Relink every available original image map from the extracted archives.
+          # This restores the real body, eyes, hair, shirt, and Fishnet appearance
+          # in previews; only the duplicated pants/bag images are recolored below.
+          editable_texture_basenames = None
           original_image_sources = []
           for image in bpy.data.images:
               original_image_sources.append({
@@ -111,9 +108,13 @@ jobs:
           for image in bpy.data.images:
               base = os.path.basename(image.filepath or image.name).lower()
               normalized_base = __import__("re").sub(r"\.\d{3}$", "", base)
-              if image.packed_file or normalized_base not in editable_texture_basenames:
+              if image.packed_file:
                   skipped.append({"image": image.name, "basename": base,
-                                  "reason": "preserve original source image"})
+                                  "reason": "already packed in source"})
+                  continue
+              if normalized_base in {"render result", "studio.exr"}:
+                  skipped.append({"image": image.name, "basename": base,
+                                  "reason": "generated or optional studio image"})
                   continue
               match = index.get(normalized_base)
               if match:
@@ -121,7 +122,8 @@ jobs:
                   image.reload()
                   relinked.append({"image": image.name, "file": os.path.basename(match)})
               else:
-                  skipped.append({"image": image.name, "basename": base})
+                  skipped.append({"image": image.name, "basename": base,
+                                  "reason": "matching source map not present in archives"})
           scene = bpy.context.scene
           scene.render.engine = 'BLENDER_EEVEE'
           scene.render.resolution_x = 1200
