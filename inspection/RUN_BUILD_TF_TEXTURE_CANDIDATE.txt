@@ -1,1 +1,3 @@
 Run softened front-light preview after face-lighting diagnosis.
+
+Shadow-free lighting preview iteration
