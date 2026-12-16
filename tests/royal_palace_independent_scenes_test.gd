@@ -25,7 +25,44 @@ func _test_transition_transform_contract() -> void:
 	_expect(main_source.contains("body.velocity = Vector3.ZERO"), "palace transitions clear residual player velocity")
 
 
+func _test_royal_palace_asset_contract() -> void:
+	const palace_asset_path := "res://assets/models/royal-palace/villa04_royal_white_gold.FBX"
+	_expect(ResourceLoader.exists(palace_asset_path), "derived white-and-gold palace FBX exists in the palace branch")
+	if not ResourceLoader.exists(palace_asset_path):
+		return
+	var palace_scene := load(palace_asset_path) as PackedScene
+	_expect(palace_scene != null, "derived palace FBX imports as a PackedScene")
+	if palace_scene == null:
+		return
+	var palace_root := palace_scene.instantiate() as Node3D
+	_expect(palace_root != null, "derived palace FBX instantiates as Node3D")
+	if palace_root == null:
+		return
+	var mesh_count := 0
+	var surface_count := 0
+	var assigned_material_count := 0
+	var pending: Array[Node] = [palace_root]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		for child in node.get_children():
+			pending.append(child)
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh == null:
+				continue
+			mesh_count += 1
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				surface_count += 1
+				if mesh_instance.get_active_material(surface_index) != null:
+					assigned_material_count += 1
+	_expect(mesh_count > 0, "derived palace keeps its imported mesh geometry")
+	_expect(surface_count > 0, "derived palace retains material surfaces")
+	_expect(assigned_material_count > 0, "derived palace has imported materials assigned to its surfaces")
+	palace_root.free()
+
+
 func _run_test() -> void:
+	_test_royal_palace_asset_contract()
 	_test_transition_transform_contract()
 	var light_bar_probe := Node3D.new()
 	light_bar_probe.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
