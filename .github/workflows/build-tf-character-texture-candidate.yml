@@ -127,6 +127,43 @@ jobs:
           scene.view_settings.exposure = -0.35
           scene.view_settings.exposure = 0.0
           scene.view_settings.gamma = 1.0
+          # Diagnostic pass: render base-color appearance without scene lighting.
+          # This separates texture/mesh shading artifacts from the studio light rig.
+          original_slots = {o.name: [slot.material for slot in o.material_slots] for o in meshes}
+          diag_mats = {}
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  src_mat = slot.material
+                  if not src_mat or src_mat.name in diag_mats:
+                      continue
+                  diag = bpy.data.materials.new("DIAG_UNLIT_" + src_mat.name)
+                  diag.use_nodes = True
+                  nt_diag = diag.node_tree
+                  nt_diag.nodes.clear()
+                  emission = nt_diag.nodes.new("ShaderNodeEmission")
+                  output = nt_diag.nodes.new("ShaderNodeOutputMaterial")
+                  principled = next((n for n in src_mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) if src_mat.use_nodes else None
+                  base = principled.inputs.get("Base Color") if principled else None
+                  if base and base.is_linked:
+                      nt_diag.links.new(base.links[0].from_socket, emission.inputs["Color"])
+                  elif base:
+                      emission.inputs["Color"].default_value = base.default_value
+                  else:
+                      emission.inputs["Color"].default_value = (0.5, 0.5, 0.5, 1.0)
+                  nt_diag.links.new(emission.outputs["Emission"], output.inputs["Surface"])
+                  diag_mats[src_mat.name] = diag
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  if slot.material:
+                      slot.material = diag_mats[slot.material.name]
+          cam.location = (center.x, center.y - span*2.7, center.z + span*0.08)
+          aim(cam, center)
+          scene.render.filepath = os.path.join(out, "diagnostic_unlit_front.png")
+          bpy.ops.render.render(write_still=True)
+          for obj in meshes:
+              for i, slot in enumerate(obj.material_slots):
+                  slot.material = original_slots[obj.name][i]
+          # End diagnostic pass; restore the actual materials before candidate variants.
           import colorsys
           def tint_image(src_img, name, hue, saturation, value_scale):
               img = src_img.copy()
@@ -234,6 +271,7 @@ jobs:
             output/TF_character_*_candidate.glb
             output/*_front.png
             output/*_back.png
+            output/diagnostic_unlit_front.png
             output/pants_*.png
             output/bag_*.png
             output/candidate-audit.json
