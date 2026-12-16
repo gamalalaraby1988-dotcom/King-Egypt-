@@ -136,19 +136,29 @@ jobs:
               mat = bpy.data.materials.get(mat_name)
               if not mat or not mat.use_nodes:
                   raise RuntimeError("Missing node material: " + mat_name)
-              found = False
-              for node in mat.node_tree.nodes:
-                  if node.type == 'TEX_IMAGE' and node.image:
-                      image_path = (node.image.filepath or "").replace("\\", "/")
-                      image_name = (node.image.name or "").lower()
-                      image_base = os.path.basename(image_path).lower()
-                      if image_base == source_basename or image_name == source_basename or source_basename in image_name:
-                          node.image = new_img
-                          found = True
-                      else:
-                          print("Texture node not matched:", mat_name, node.name, repr(node.image.name), repr(node.image.filepath))
-              if not found:
-                  raise RuntimeError("No matching image texture node in material " + mat_name)
+              nodes = mat.node_tree.nodes
+              links = mat.node_tree.links
+              principled = next((n for n in nodes if n.type == 'BSDF_PRINCIPLED'), None)
+              if principled is None:
+                  raise RuntimeError("No Principled BSDF node in material " + mat_name)
+              base_input = principled.inputs.get("Base Color")
+              if base_input is None:
+                  raise RuntimeError("No Base Color input in material " + mat_name)
+              # Always drive Base Color from the requested color map. Keep normal/alpha nodes intact.
+              tex = next((n for n in nodes if n.type == 'TEX_IMAGE' and n.image and
+                          ((os.path.basename((n.image.filepath or "").replace("\\\\", "/")).lower() == source_basename)
+                           or n.image.name.lower() == source_basename)), None)
+              if tex is None:
+                  tex = nodes.new("ShaderNodeTexImage")
+                  tex.label = source_basename + " color map"
+                  tex.location = (principled.location.x - 420, principled.location.y + 180)
+              tex.image = new_img
+              tex.interpolation = 'Linear'
+              # Remove only existing links into Base Color; normal and alpha links remain untouched.
+              for link in list(base_input.links):
+                  links.remove(link)
+              links.new(tex.outputs["Color"], base_input)
+              print("Assigned color map:", mat_name, new_img.name, "to Principled Base Color")
           source_pants = index.get("lowerbody_color.png")
           source_bag = index.get("bag_low-color.png")
           if not source_pants or not source_bag:
