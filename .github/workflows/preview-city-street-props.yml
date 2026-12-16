@@ -32,16 +32,15 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/street-props
           7z x assets/models/city_street_props/street_props.rar -o/tmp/street-props -y
-          find /tmp/street-props -maxdepth 1 -type f -printf '%f\\n' | sort > /tmp/street-props-files.txt
-          FBX="$(find /tmp/street-props -maxdepth 1 -type f -iname '*.fbx' | head -n 1)"
-          test -n "$FBX"
-          printf '%s\\n' "$FBX" > /tmp/street-props-fbx-path.txt
+          find /tmp/street-props -maxdepth 1 -type f -printf '%f\n' | sort > /tmp/street-props-files.txt
+          test -n "$(find /tmp/street-props -maxdepth 1 -type f -iname '*.fbx' -print -quit)"
 
       - name: Render model preview with Blender
         shell: bash
         run: |
           set -euo pipefail
-          FBX="$(cat /tmp/street-props-fbx-path.txt)"
+          FBX="$(find /tmp/street-props -maxdepth 1 -type f -iname '*.fbx' -print -quit)"
+          test -n "$FBX"
           cat > /tmp/render_preview.py <<'PY'
           import bpy, os
           from mathutils import Vector
