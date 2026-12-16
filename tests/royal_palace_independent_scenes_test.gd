@@ -19,6 +19,28 @@ func _run_test() -> void:
 	light_bar_probe.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
 	_expect(is_equal_approx(float(light_bar_probe.get("local_offset").y), 0.9), "default palace light strip height matches player mid-body")
 	light_bar_probe.free()
+	var light_test_scene := Node3D.new()
+	light_test_scene.name = "PalaceLightBarTestScene"
+	root.add_child(light_test_scene)
+	current_scene = light_test_scene
+	var test_player := Node3D.new()
+	test_player.name = "Player"
+	light_test_scene.add_child(test_player)
+	var runtime_light_bar := Node3D.new()
+	runtime_light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
+	runtime_light_bar.set("interaction_radius", 3.6)
+	light_test_scene.add_child(runtime_light_bar)
+	await process_frame
+	runtime_light_bar.call("_process", 1.0)
+	_expect(bool(runtime_light_bar.get_node("HorizontalLightStrip").visible), "light strip becomes visible when player approaches")
+	_expect(float(runtime_light_bar.get("_visibility_alpha")) > 0.99, "light strip fades fully in near player")
+	test_player.position = Vector3(20.0, 0.0, 0.0)
+	runtime_light_bar.call("_process", 1.0)
+	_expect(not bool(runtime_light_bar.get_node("HorizontalLightStrip").visible), "light strip disappears after player leaves")
+	_expect(float(runtime_light_bar.get("_visibility_alpha")) < 0.01, "light strip fades fully out away from player")
+	light_test_scene.queue_free()
+	await process_frame
+	current_scene = null
 	for definition in ROOM_CASES:
 		var packed := load(str(definition["path"])) as PackedScene
 		_expect(packed != null, "%s loads as a PackedScene" % str(definition["path"]))
