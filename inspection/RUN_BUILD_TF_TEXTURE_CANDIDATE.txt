@@ -1,2 +1,4 @@
 Run TF character warm camel color preview
 Preview revision: warm-camel-20261216-2
+
+Restore original shirt body and headwear textures; keep pants and bag variants.
