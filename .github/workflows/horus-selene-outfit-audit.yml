@@ -77,11 +77,62 @@ jobs:
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/audit.py | tee /tmp/selene-material-audit.log
           test -s /tmp/selene-material-audit.json
+      - name: Export clothing UV map and material masks
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends python3-pil
+          cat > /tmp/export_uv.py <<'PY'
+          import bpy, json, os
+          target=next((o for o in bpy.context.scene.objects if o.type=='MESH' and 'main.character' in o.name.lower()),None)
+          if target is None: raise RuntimeError('main.character mesh not found')
+          if not target.data.uv_layers: raise RuntimeError('Main character has no UV map')
+          uv=target.data.uv_layers.active.data
+          faces=[]
+          for poly in target.data.polygons:
+            faces.append({'material_index':int(poly.material_index),'uv':[[float(uv[i].uv.x),float(uv[i].uv.y)] for i in poly.loop_indices]})
+          mats=[s.material.name if s.material else 'EMPTY' for s in target.material_slots]
+          texture=''
+          for base,dirs,files in os.walk('/tmp/selene/model'):
+            if 'm.jpg' in files: texture=os.path.join(base,'m.jpg'); break
+          if not texture: raise RuntimeError('m.jpg texture not found')
+          with open('/tmp/selene-uv-data.json','w') as f: json.dump({'mesh':target.name,'materials':mats,'faces':faces,'texture':texture},f)
+          print('UV_FACES=%d MATERIAL_SLOTS=%s TEXTURE=%s'%(len(faces),mats,texture))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/export_uv.py
+          cat > /tmp/draw_uv.py <<'PY'
+          import json
+          from PIL import Image, ImageDraw
+          d=json.load(open('/tmp/selene-uv-data.json'))
+          tex=Image.open(d['texture']).convert('RGBA')
+          w,h=tex.size
+          scale=3
+          base=tex.resize((w*scale,h*scale))
+          palette=[(255,70,70,105),(70,160,255,105),(60,220,130,105),(245,190,55,105),(190,100,255,105),(255,120,190,105)]
+          overlay=Image.new('RGBA',base.size,(0,0,0,0)); draw=ImageDraw.Draw(overlay)
+          masks=[]
+          for mi,name in enumerate(d['materials']):
+            mask=Image.new('RGBA',base.size,(0,0,0,0)); md=ImageDraw.Draw(mask)
+            for face in d['faces']:
+              if face['material_index']!=mi: continue
+              pts=[(max(0,min(w*scale-1,round(u*w*scale))),max(0,min(h*scale-1,round((1-v)*h*scale)))) for u,v in face['uv']]
+              if len(pts)>=3:
+                c=palette[mi%len(palette)]
+                draw.polygon(pts,fill=c,outline=(c[0],c[1],c[2],255))
+                md.polygon(pts,fill=(c[0],c[1],c[2],135),outline=(255,255,255,255))
+            mask.save('/tmp/selene-uv-material-%02d.png'%mi)
+          Image.alpha_composite(base,overlay).convert('RGB').save('/tmp/selene-uv-overlay.png',quality=95)
+          print('UV_OVERLAY_CREATED texture=%s materials=%s'%(d['texture'],d['materials']))
+          PY
+          python3 /tmp/draw_uv.py
+          test -s /tmp/selene-uv-overlay.png
       - uses: actions/upload-artifact@v4
         with:
           name: horus-selene-material-audit
           path: |
             /tmp/selene-material-audit.json
             /tmp/selene-material-audit.log
+            /tmp/selene-uv-overlay.png
+            /tmp/selene-uv-material-*.png
+            /tmp/selene-uv-data.json
           if-no-files-found: error
           retention-days: 14
