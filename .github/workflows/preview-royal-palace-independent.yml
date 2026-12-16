@@ -109,14 +109,9 @@ jobs:
               obj.scale = obj.scale * fit
           bpy.context.view_layer.update()
 
-          ground_mesh = bpy.data.meshes.new("PreviewGroundMesh")
-          ground_mesh.from_pydata([(-16,-13,-0.08),(16,-13,-0.08),(16,13,-0.08),(-16,13,-0.08)], [], [(0,1,2,3)])
-          ground_mesh.update()
-          ground = bpy.data.objects.new("PreviewGround", ground_mesh)
-          scene.collection.objects.link(ground)
-          ground_mat = bpy.data.materials.new("NeutralPreviewGround")
-          ground_mat.diffuse_color = (0.16,0.17,0.18,1)
-          ground.data.materials.append(ground_mat)
+          # No ground plane: the previous finite plane crossed the camera frame
+          # and produced a distracting dark horizontal band over the palace.
+          # A clean world background keeps all four angles unobstructed.
 
           scene.render.engine = "BLENDER_EEVEE_NEXT"
           scene.eevee.taa_render_samples = 16
@@ -130,8 +125,8 @@ jobs:
           scene.view_settings.exposure = 1.0
           scene.world = bpy.data.worlds.new("PalaceReviewWorld")
           scene.world.use_nodes = True
-          scene.world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.10,0.11,0.13,1)
-          scene.world.node_tree.nodes.get("Background").inputs["Strength"].default_value = 0.8
+          scene.world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.34,0.37,0.42,1)
+          scene.world.node_tree.nodes.get("Background").inputs["Strength"].default_value = 0.65
 
           def add_light(name, direction, energy, size):
               data = bpy.data.lights.new(name, "AREA")
