@@ -21,10 +21,11 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends python3-numpy p7zip-full unrar wget xz-utils
-          wget -q https://download.blender.org/release/Blender4.5/blender-4.5.3-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          wget --tries=3 --timeout=30 https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          test -s /tmp/blender.tar.xz
           sudo tar -xf /tmp/blender.tar.xz -C /opt
-          echo "/opt/blender-4.5.3-linux-x64" >> "$GITHUB_PATH"
-          /opt/blender-4.5.3-linux-x64/blender --version
+          echo "/opt/blender-4.5.17-linux-x64" >> "$GITHUB_PATH"
+          /opt/blender-4.5.17-linux-x64/blender --version
       - name: Extract candidate to temporary storage
         run: |
           set -euo pipefail
