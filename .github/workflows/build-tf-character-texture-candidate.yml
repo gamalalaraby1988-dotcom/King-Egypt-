@@ -95,9 +95,10 @@ jobs:
           for light_obj in [o for o in list(scene.objects) if o.type == 'LIGHT']:
               bpy.data.objects.remove(light_obj, do_unlink=True)
           for name, offset, power, size in [
-              ("TF_Soft_Key", (-1.4, -2.4, 2.0), 420, span*1.8),
-              ("TF_Soft_Fill", (2.0, -1.2, 0.5), 300, span*2.2),
-              ("TF_Soft_Rim", (0.0, 2.2, 1.6), 360, span*1.6)]:
+              # Broad, low-contrast frontal studio lighting: reduce the face split.
+              ("TF_Soft_Key", (-0.8, -2.8, 1.4), 180, span*3.2),
+              ("TF_Soft_Fill", (0.8, -2.6, 0.8), 360, span*3.8),
+              ("TF_Soft_Rim", (0.0, 2.8, 1.2), 70, span*3.0)]:
               data = bpy.data.lights.new(name, 'AREA')
               data.energy = power
               data.shape = 'DISK'
@@ -122,7 +123,7 @@ jobs:
           scene.use_nodes = False
           scene.render.film_transparent = False
           scene.view_settings.view_transform = 'Standard'
-          scene.view_settings.look = 'Medium High Contrast'
+          scene.view_settings.look = 'Medium Low Contrast'
           scene.view_settings.view_transform = 'Standard'
           scene.view_settings.exposure = -0.35
           scene.view_settings.exposure = 0.0
