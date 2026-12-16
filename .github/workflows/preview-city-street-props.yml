@@ -24,7 +24,7 @@ jobs:
       - name: Install preview tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender xvfb python3-numpy
+          sudo apt-get install -y p7zip-full blender xvfb python3-numpy assimp-utils
 
       - name: Extract FBX and textures into temporary workspace
         shell: bash
@@ -47,8 +47,8 @@ jobs:
           from mathutils import Vector
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
-          fbx = os.environ['FBX_PATH']
-          bpy.ops.import_scene.fbx(filepath=fbx)
+          glb = '/tmp/street-props-converted.glb'
+          bpy.ops.import_scene.gltf(filepath=glb)
           meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
           if not meshes:
               raise RuntimeError("FBX imported but contains no mesh objects")
@@ -82,7 +82,9 @@ jobs:
               for o in meshes:
                   f.write(f"- {o.name}: vertices={len(o.data.vertices)}, faces={len(o.data.polygons)}\\n")
           PY
-          FBX_PATH="$FBX" PYTHONPATH=/usr/lib/python3/dist-packages xvfb-run -a blender -b -t 2 --python /tmp/render_preview.py
+          assimp export "$FBX" /tmp/street-props-converted.glb -fglb2
+          test -s /tmp/street-props-converted.glb
+          PYTHONPATH=/usr/lib/python3/dist-packages xvfb-run -a blender -b -t 2 --python /tmp/render_preview.py
           test -s /tmp/street-props-preview.png
           test -s /tmp/street-props-model-report.txt
 
