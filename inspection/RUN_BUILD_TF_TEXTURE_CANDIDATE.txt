@@ -1,1 +1,1 @@
-Rebuild outfit variants after matching texture nodes by image name and path.
+Rebuild TF outfit candidate after robust Base Color image-node assignment. 2026-12-16T13:39+02:00
