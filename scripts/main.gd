@@ -1694,7 +1694,7 @@ func _create_palace_portal(root: Node3D, portal_name: String, label: String, pos
 	light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
 	light_bar.set("indicator_width", 2.8)
 	light_bar.set("interaction_radius", 3.6)
-	light_bar.set("local_offset", Vector3(0.0, 0.98, 0.0))
+	light_bar.set("local_offset", Vector3(0.0, 0.9, 0.0))
 	portal.add_child(light_bar)
 	var sign := Label3D.new()
 	sign.text = label
