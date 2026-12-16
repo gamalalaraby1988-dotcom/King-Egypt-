@@ -1,6 +1,1 @@
-Rebuild TF outfit candidate after robust Base Color image-node assignment. 2026-12-16T13:39+02:00
-Rerun white bag saturation fix 2ac3463f7a04da5a42f5c3cdc33a7d06ba46d619
-Balanced lighting for face and shirt preview 2e83b80b600ee5daab97470ca446b31dba2c23a1
-
-Unlit diagnostic render to isolate texture/mesh from lighting. 2026-12-16T13:45+02:00
-Diagnostic fix: duplicate the source image texture node into the emission material tree; never link cross-tree sockets. 2026-12-16T20:20+02:00
+Run softened front-light preview after face-lighting diagnosis.
