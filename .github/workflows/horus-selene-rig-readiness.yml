@@ -1,0 +1,72 @@
+name: Horus Selene Rig Readiness
+on:
+  push:
+    branches:
+      - feature/horus-selene-rigging
+    paths:
+      - '.github/workflows/horus-selene-rig-readiness.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/horus-selene-rigging
+      - name: Install Blender and archive tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-numpy p7zip-full unrar wget xz-utils libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+          wget --tries=3 --timeout=30 https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt
+          echo "/opt/blender-4.5.17-linux-x64" >> "$GITHUB_PATH"
+      - name: Extract source and inspect model structure
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/selene/source /tmp/selene/model
+          7z x -y "assets/Horus selene.7z" -o/tmp/selene/source
+          FBX="$(find /tmp/selene/source -type f -iname 'Horus Selene.fbx' -print -quit)"
+          RAR="$(find /tmp/selene/source -type f -iname 'selene texture.rar' -print -quit)"
+          test -n "$FBX" && test -n "$RAR"
+          cp "$FBX" /tmp/selene/model/
+          unrar x -o+ "$RAR" /tmp/selene/model/
+          cat > /tmp/inspect.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          fbx="/tmp/selene/model/Horus Selene.fbx"
+          bpy.ops.object.select_all(action="SELECT")
+          bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath=fbx)
+          bpy.context.view_layer.update()
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          armatures=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=[min(p[i] for p in pts) for i in range(3)] if pts else [0,0,0]
+          hi=[max(p[i] for p in pts) for i in range(3)] if pts else [0,0,0]
+          data={
+            "mesh_objects":[{"name":o.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),"dimensions":[round(v,4) for v in o.dimensions],"location":[round(v,4) for v in o.location],"vertex_groups":[g.name for g in o.vertex_groups]} for o in meshes],
+            "armatures":[{"name":o.name,"bones":[b.name for b in o.data.bones]} for o in armatures],
+            "actions":[a.name for a in bpy.data.actions],
+            "materials":[m.name for m in bpy.data.materials],
+            "image_textures":[{"name":i.name,"path":i.filepath} for i in bpy.data.images if i.source=="FILE"],
+            "world_bounds":{"min":[round(v,4) for v in lo],"max":[round(v,4) for v in hi],"size":[round(hi[i]-lo[i],4) for i in range(3)]},
+            "fbx_axis_note":"Use bounds and mesh orientation to determine front direction before placing a humanoid rig.",
+            "source_archive_modified":False,
+            "gameplay_scene_modified":False
+          }
+          with open("/tmp/selene-rig-readiness.json","w") as f: json.dump(data,f,indent=2)
+          print(json.dumps(data,indent=2))
+          if not meshes: raise RuntimeError("No mesh objects imported")
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/inspect.py
+          test -s /tmp/selene-rig-readiness.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-selene-rig-readiness
+          path: /tmp/selene-rig-readiness.json
+          if-no-files-found: error
+          retention-days: 14
