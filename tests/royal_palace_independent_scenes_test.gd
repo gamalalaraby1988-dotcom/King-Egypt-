@@ -27,8 +27,8 @@ func _test_transition_transform_contract() -> void:
 
 func _test_royal_palace_asset_contract() -> void:
 	const palace_asset_path := "res://assets/models/royal-palace/villa04_royal_white_gold.FBX"
-	_expect(ResourceLoader.exists(palace_asset_path), "derived white-and-gold palace FBX exists in the palace branch")
-	if not ResourceLoader.exists(palace_asset_path):
+	_expect(FileAccess.file_exists(palace_asset_path), "derived white-and-gold palace FBX source file exists in the palace branch")
+	if not FileAccess.file_exists(palace_asset_path):
 		return
 	var palace_scene := load(palace_asset_path) as PackedScene
 	_expect(palace_scene != null, "derived palace FBX imports as a PackedScene")
