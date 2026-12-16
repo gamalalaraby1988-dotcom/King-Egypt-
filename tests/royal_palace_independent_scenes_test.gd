@@ -13,8 +13,20 @@ const ROOM_CASES := [
 func _initialize() -> void:
 	call_deferred("_run_test")
 
+func _test_transition_transform_contract() -> void:
+	var main_source := FileAccess.get_file_as_string("res://scripts/main.gd")
+	_expect(not main_source.is_empty(), "main.gd is readable for palace transition contract checks")
+	if main_source.is_empty():
+		return
+	_expect(main_source.contains("interior_return_transform = body.global_transform"), "building entry saves the player complete outside transform")
+	_expect(main_source.contains("body.global_transform = interior_return_transform"), "building exit restores the player complete outside transform")
+	_expect(main_source.contains("palace_hub_return_transform = body.global_transform"), "palace doorway entry saves the complete lobby transform")
+	_expect(main_source.contains("body.global_transform = palace_hub_return_transform"), "room return restores the complete lobby transform and facing direction")
+	_expect(main_source.contains("body.velocity = Vector3.ZERO"), "palace transitions clear residual player velocity")
+
 
 func _run_test() -> void:
+	_test_transition_transform_contract()
 	var light_bar_probe := Node3D.new()
 	light_bar_probe.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
 	_expect(is_equal_approx(float(light_bar_probe.get("local_offset").y), 0.9), "default palace light strip height matches player mid-body")
