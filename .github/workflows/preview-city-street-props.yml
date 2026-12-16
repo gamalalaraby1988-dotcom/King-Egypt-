@@ -24,7 +24,7 @@ jobs:
       - name: Install preview tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender xvfb
+          sudo apt-get install -y p7zip-full blender xvfb python3-numpy
 
       - name: Extract FBX and textures into temporary workspace
         shell: bash
@@ -32,10 +32,10 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/street-props
           7z x assets/models/city_street_props/street_props.rar -o/tmp/street-props -y
-          find /tmp/street-props -maxdepth 1 -type f -printf '%f\n' | sort > /tmp/street-props-files.txt
+          find /tmp/street-props -maxdepth 1 -type f -printf '%f\\n' | sort > /tmp/street-props-files.txt
           FBX="$(find /tmp/street-props -maxdepth 1 -type f -iname '*.fbx' | head -n 1)"
           test -n "$FBX"
-          printf '%s\n' "$FBX" > /tmp/street-props-fbx-path.txt
+          printf '%s\\n' "$FBX" > /tmp/street-props-fbx-path.txt
 
       - name: Render model preview with Blender
         shell: bash
@@ -43,7 +43,7 @@ jobs:
           set -euo pipefail
           FBX="$(cat /tmp/street-props-fbx-path.txt)"
           cat > /tmp/render_preview.py <<'PY'
-          import bpy, math, os
+          import bpy, os
           from mathutils import Vector
           bpy.ops.object.select_all(action='SELECT')
           bpy.ops.object.delete(use_global=False)
@@ -63,8 +63,7 @@ jobs:
           bpy.context.view_layer.update()
           bpy.ops.object.camera_add(location=(size*1.8, -size*2.2, size*1.6))
           cam = bpy.context.object
-          direction = Vector((0,0,0)) - cam.location
-          cam.rotation_euler = direction.to_track_quat('-Z','Y').to_euler()
+          cam.rotation_euler = (Vector((0,0,0)) - cam.location).to_track_quat('-Z','Y').to_euler()
           scene = bpy.context.scene
           scene.camera = cam
           scene.render.engine = 'BLENDER_EEVEE_NEXT'
@@ -83,7 +82,9 @@ jobs:
               for o in meshes:
                   f.write(f"- {o.name}: vertices={len(o.data.vertices)}, faces={len(o.data.polygons)}\\n")
           PY
-          FBX_PATH="$FBX" xvfb-run -a blender -b -t 2 --python /tmp/render_preview.py
+          FBX_PATH="$FBX" PYTHONPATH=/usr/lib/python3/dist-packages xvfb-run -a blender -b -t 2 --python /tmp/render_preview.py
+          test -s /tmp/street-props-preview.png
+          test -s /tmp/street-props-model-report.txt
 
       - name: Upload preview and report
         uses: actions/upload-artifact@v4
