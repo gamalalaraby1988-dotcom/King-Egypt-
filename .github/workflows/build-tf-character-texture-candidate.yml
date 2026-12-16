@@ -103,6 +103,8 @@ jobs:
               data.energy = power
               data.shape = 'DISK'
               data.size = size
+              # Disable cast shadows to remove the sharp face split seen in lit previews.
+              data.use_shadow = False
               obj = bpy.data.objects.new(name, data)
               scene.collection.objects.link(obj)
               obj.location = center + Vector(offset) * span
