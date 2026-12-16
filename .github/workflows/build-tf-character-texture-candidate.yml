@@ -125,7 +125,7 @@ jobs:
               px = list(img.pixels[:])
               for i in range(0, len(px), 4):
                   h, s, v = colorsys.rgb_to_hsv(px[i], px[i+1], px[i+2])
-                  rr, gg, bb = colorsys.hsv_to_rgb(hue, min(1.0, max(s, saturation)), min(1.0, v*value_scale))
+                  rr, gg, bb = colorsys.hsv_to_rgb(hue, min(1.0, max(0.0, saturation)), min(1.0, v*value_scale))
                   px[i], px[i+1], px[i+2] = rr, gg, bb
               img.pixels[:] = px
               img.filepath_raw = os.path.join(out, name + ".png")
