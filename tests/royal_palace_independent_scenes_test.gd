@@ -40,6 +40,8 @@ func _run_test() -> void:
 			_expect(portal.get_node_or_null("PortalMarker") == null, "%s has no vertical marker or curtain covering the doorway" % str(definition["root"]))
 			if light_bar != null:
 				_expect(light_bar.get_script() != null and light_bar.has_method("_process"), "%s light strip has proximity visibility behavior" % str(definition["root"]))
+				_expect(is_equal_approx(float(light_bar.get("local_offset").y), 0.9), "%s light strip is aligned with the player's mid-body height" % str(definition["root"]))
+				_expect(float(light_bar.get("fade_speed")) > 0.0, "%s light strip fades smoothly when approaching or leaving" % str(definition["root"]))
 				var strip := light_bar.get_node_or_null("HorizontalLightStrip") as MeshInstance3D
 				_expect(strip != null and strip.mesh is BoxMesh, "%s has a real horizontal light strip mesh" % str(definition["root"]))
 				if strip != null and strip.mesh is BoxMesh:
