@@ -344,16 +344,23 @@ jobs:
           overlay=Image.new("RGBA", base.size, (0,0,0,0))
           draw=ImageDraw.Draw(overlay, "RGBA")
           w,h=base.size
-          fishnet=[p for p in audit["polygons"] if p["material"]=="Fishnet"]
-          if not fishnet:
-              raise SystemExit("No Fishnet UV polygons found")
-          for poly in fishnet:
+          selected=[p for p in audit["polygons"] if p["material"] in {"Fishnet","Skirt"}]
+          fishnet=[p for p in selected if p["material"]=="Fishnet"]
+          skirt=[p for p in selected if p["material"]=="Skirt"]
+          if not fishnet or not skirt:
+              raise SystemExit("Expected both Fishnet and Skirt UV polygons")
+          for poly in selected:
               pts=[(round(u*w), round((1-v)*h)) for u,v in poly["uv_points"]]
               if len(pts)>=3:
-                  draw.polygon(pts, fill=(56,189,248,45), outline=(0,170,255,220), width=max(1,round(w/1024)))
+                  if poly["material"]=="Fishnet":
+                      fill,outline=(56,189,248,38),(0,170,255,235)
+                  else:
+                      fill,outline=(251,146,60,55),(255,125,20,245)
+                  draw.polygon(pts, fill=fill, outline=outline, width=max(1,round(w/1024)))
+          Image.alpha_composite(base,overlay).convert("RGB").save("output/shirt_materials_uv_on_original_texture.png")
           Image.alpha_composite(base,overlay).convert("RGB").save("output/fishnet_uv_on_original_texture.png")
           shutil.copy2(source,"output/original_shirt_fn_color.png")
-          print({"texture":source,"size":base.size,"fishnet_uv_polygons":len(fishnet)})
+          print({"texture":source,"size":base.size,"fishnet_uv_polygons":len(fishnet),"skirt_uv_polygons":len(skirt)})
           PY
           test -f output/fishnet_uv_on_original_texture.png
           test -f output/original_shirt_fn_color.png
@@ -380,5 +387,6 @@ jobs:
             output/shirt_uv_material_diagnostic.svg
             output/shirt_uv_material_audit.json
             output/fishnet_uv_on_original_texture.png
+            output/shirt_materials_uv_on_original_texture.png
             output/original_shirt_fn_color.png
           if-no-files-found: error
