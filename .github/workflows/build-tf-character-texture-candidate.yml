@@ -91,14 +91,21 @@ jobs:
           cam.data.ortho_scale = span * 1.22
           def aim(obj, target):
               obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z','Y').to_euler()
-          lights = [o for o in scene.objects if o.type == 'LIGHT']
-          if not lights:
-              for name, loc, power, size in [
-                  ("Studio_Key", (center.x-3, center.y-5, center.z+4), 1100, 5),
-                  ("Studio_Fill", (center.x+4, center.y-2, center.z+1), 750, 4),
-                  ("Studio_Rim", (center.x, center.y+4, center.z+3), 1000, 3)]:
-                  data = bpy.data.lights.new(name, 'AREA'); data.energy = power; data.shape='DISK'; data.size=size
-                  obj = bpy.data.objects.new(name, data); scene.collection.objects.link(obj); obj.location=loc; aim(obj, center)
+          # Replace inherited lights: the source rig caused a hard split across the face and washed-out fabric.
+          for light_obj in [o for o in list(scene.objects) if o.type == 'LIGHT']:
+              bpy.data.objects.remove(light_obj, do_unlink=True)
+          for name, offset, power, size in [
+              ("TF_Soft_Key", (-1.4, -2.4, 2.0), 420, span*1.8),
+              ("TF_Soft_Fill", (2.0, -1.2, 0.5), 300, span*2.2),
+              ("TF_Soft_Rim", (0.0, 2.2, 1.6), 360, span*1.6)]:
+              data = bpy.data.lights.new(name, 'AREA')
+              data.energy = power
+              data.shape = 'DISK'
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              aim(obj, center)
           # Force a neutral studio world; the previous source world rendered magenta.
           if scene.world is None:
               scene.world = bpy.data.worlds.new("TF_Neutral_Studio_World")
@@ -116,6 +123,8 @@ jobs:
           scene.render.film_transparent = False
           scene.view_settings.view_transform = 'Standard'
           scene.view_settings.look = 'Medium High Contrast'
+          scene.view_settings.view_transform = 'Standard'
+          scene.view_settings.exposure = -0.35
           scene.view_settings.exposure = 0.0
           scene.view_settings.gamma = 1.0
           import colorsys
