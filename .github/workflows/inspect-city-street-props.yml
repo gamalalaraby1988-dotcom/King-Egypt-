@@ -1,0 +1,55 @@
+name: Inspect City Street Props Archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - upload/street-props
+    paths:
+      - 'assets/models/city_street_props/street_props.rar'
+      - '.github/workflows/inspect-city-street-props.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with Git LFS
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Install archive inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full unrar-free
+
+      - name: Verify archive and create inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/models/city_street_props/street_props.rar"
+          test -f "$ARCHIVE"
+          mkdir -p inspection-report
+          {
+            echo "KING OF EGYPT CITY - City Street Props inventory"
+            echo "Archive: $ARCHIVE"
+            echo "Archive bytes: $(stat -c%s "$ARCHIVE")"
+            echo
+            echo "=== Archive integrity test ==="
+            7z t "$ARCHIVE" || unrar-free -t "$ARCHIVE"
+            echo
+            echo "=== File inventory (listing only; no extraction) ==="
+            7z l -slt "$ARCHIVE" || unrar-free -l "$ARCHIVE"
+          } > inspection-report/street-props-inventory.txt 2>&1
+          echo "Inventory generated without extracting archive contents."
+
+      - name: Upload inventory report
+        uses: actions/upload-artifact@v4
+        with:
+          name: street-props-inventory
+          path: inspection-report/street-props-inventory.txt
+          if-no-files-found: error
+          retention-days: 14
