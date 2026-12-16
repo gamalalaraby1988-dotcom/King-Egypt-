@@ -205,13 +205,21 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 			entrance.set("building_id", "royal_palace")
 			entrance.set("building_title", "القصر الملكي")
 			entrance.set("mission_title", "استكشف القصر الملكي")
-			entrance.set("mission_description", "ادخل القصر واستكشف قاعاته وأجنحته الملكية الخمسة.")
-			entrance.set("activity_list", "قاعة العرش الملكية، قاعة الاحتفالات، الكازينو الأوروبي، صالة VIP، الحديقة الملكية الداخلية")
+			entrance.set("mission_description", "ادخل صالة القصر الملكي، ومنها يمكنك الوصول إلى الكازينو وكازينو VIP.")
+			entrance.set("activity_list", "صالة القصر الملكي، الكازينو، كازينو VIP")
 			entrance.set("requires_interior", true)
 			entrance.set("reward_money", 0)
 			entrance.set("reward_chips", 0)
 			entrance.set("reward_xp", 0)
 			entrance.set("interaction_radius", 4.8)
+			var light_bar := Node3D.new()
+			light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
+			light_bar.set("indicator_width", maxf(3.0, w * 0.28))
+			light_bar.set("interaction_radius", 4.8)
+			# Palace front step is centered at d/2 + 0.68 and ends at d/2 + 1.23.
+			# The entrance anchor is at d/2 + 1.4, so -0.17 places the strip at the stair edge.
+			light_bar.set("local_offset", Vector3(0.0, 0.9, -0.17))
+			entrance.add_child(light_bar)
 			root.add_child(entrance)
 	_add_building_lod_proxy(root, footprint, height, accent)
 
