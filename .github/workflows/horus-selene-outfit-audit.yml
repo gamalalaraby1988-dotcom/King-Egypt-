@@ -125,7 +125,7 @@ jobs:
           print('CLOTHING_UV_FACES=%d MATERIAL=%s TEXTURE=%s'%(count,d['materials'][mi],d['texture']))
           PY
           python3 /tmp/draw_uv.py
-          test -s /tmp/selene-uv-overlay.png
+          test -s /tmp/selene-clothing-uv-overlay.png && test -s /tmp/selene-clothing-texture-original.png
       - uses: actions/upload-artifact@v4
         with:
           name: horus-selene-material-audit
