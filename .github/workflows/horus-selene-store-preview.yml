@@ -39,7 +39,7 @@ jobs:
           fbx=os.path.join(root,"Horus Selene.fbx")
           bpy.ops.object.select_all(action="SELECT")
           bpy.ops.object.delete(use_global=False)
-          bpy.ops.import_scene.fbx(filepath=fbx)
+          bpy.ops.import_scene.fbx(directory=root, files=[{"name": os.path.basename(fbx)}])
           meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
           if not meshes: raise RuntimeError("No imported mesh objects")
           for mat in bpy.data.materials:
@@ -89,7 +89,8 @@ jobs:
           with open("/tmp/selene-preview-report.txt","w") as f:
             f.write("MESH_OBJECTS=%d\\nMATERIALS=%d\\nIMAGE_TEXTURES=%d\\nORIGINAL_ARCHIVE_MODIFIED=false\\nGAME_SCENE_MODIFIED=false\\n"%(len(meshes),len(bpy.data.materials),len([i for i in bpy.data.images if i.source=="FILE"])))
           PY
-          blender -b -t 2 --python /tmp/render.py
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render.py
+          test -s /tmp/selene-preview.png
       - uses: actions/upload-artifact@v4
         with:
           name: horus-selene-store-preview
