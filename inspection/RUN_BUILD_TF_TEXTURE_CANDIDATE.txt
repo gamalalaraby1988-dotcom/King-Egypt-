@@ -1,1 +1,1 @@
-Rebuild focused shirt/fishnet UV diagnostic with corrected canvas orientation. No texture recolor or dev merge.
+Build Fishnet-only UV overlay on original shirt_fn_color texture. No recolor or dev merge.
