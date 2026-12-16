@@ -145,11 +145,20 @@ jobs:
                   principled = next((n for n in src_mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) if src_mat.use_nodes else None
                   base = principled.inputs.get("Base Color") if principled else None
                   if base and base.is_linked:
-                      nt_diag.links.new(base.links[0].from_socket, emission.inputs["Color"])
+                      source_node = base.links[0].from_node
+                      if source_node.type == 'TEX_IMAGE' and source_node.image:
+                          tex_diag = nt_diag.nodes.new("ShaderNodeTexImage")
+                          tex_diag.image = source_node.image
+                          tex_diag.interpolation = source_node.interpolation
+                          tex_diag.extension = source_node.extension
+                          nt_diag.links.new(tex_diag.outputs["Color"], emission.inputs["Color"])
+                      else:
+                          # Never link sockets across different material node trees.
+                          emission.inputs["Color"].default_value = tuple(src_mat.diffuse_color)
                   elif base:
                       emission.inputs["Color"].default_value = base.default_value
                   else:
-                      emission.inputs["Color"].default_value = (0.5, 0.5, 0.5, 1.0)
+                      emission.inputs["Color"].default_value = tuple(src_mat.diffuse_color)
                   nt_diag.links.new(emission.outputs["Emission"], output.inputs["Surface"])
                   diag_mats[src_mat.name] = diag
           for obj in meshes:
