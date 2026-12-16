@@ -1,0 +1,74 @@
+name: Inspect City Street Props Archive
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - assets/models/city_street_props/street_props.rar
+      - .github/workflows/inspect-city-street-props.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+      - name: Install inspection utilities
+        run: sudo apt-get update && sudo apt-get install -y unar assimp-utils
+      - name: Inventory archive in temporary runner only
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive='assets/models/city_street_props/street_props.rar'
+          test -s "$archive"
+          mkdir -p /tmp/street-props/extracted
+          unar -q -o /tmp/street-props/extracted "$archive"
+          python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import hashlib, subprocess
+          root=Path('/tmp/street-props/extracted')
+          files=sorted(p for p in root.rglob('*') if p.is_file())
+          models=[p for p in files if p.suffix.lower() in {'.fbx','.obj','.glb','.gltf','.dae','.blend','.3ds','.stl','.ply'}]
+          textures=[p for p in files if p.suffix.lower() in {'.png','.jpg','.jpeg','.tga','.bmp','.webp','.dds','.tif','.tiff','.mtl'}]
+          report=['# Street props archive inspection','',
+            '- Inspection performed in temporary GitHub Actions runner storage.',
+            '- No project files modified and no extracted assets committed.',
+            f'- Files: {len(files)} | 3D candidates: {len(models)} | texture/material candidates: {len(textures)}','',
+            '## File type counts']
+          for ext,n in Counter(p.suffix.lower() or '(none)' for p in files).most_common():
+              report.append(f'- {ext}: {n}')
+          report += ['', '## Complete inventory']
+          for p in files: report.append(f'- {p.relative_to(root)} — {p.stat().st_size:,} bytes')
+          report += ['', '## Model metadata']
+          for p in models:
+              report.append(f'- {p.relative_to(root)} — {p.stat().st_size:,} bytes')
+              if p.suffix.lower() in {'.fbx','.obj','.glb','.gltf','.dae','.stl','.ply'}:
+                  result=subprocess.run(['assimp','info',str(p)],capture_output=True,text=True,timeout=90)
+                  safe=''.join(c if c.isalnum() else '_' for c in p.name)
+                  Path(f'assimp_{safe}.txt').write_text(result.stdout+'\n'+result.stderr,encoding='utf-8')
+                  for line in result.stdout.splitlines():
+                      if any(k in line.lower() for k in ['vertices','faces','meshes','materials','animations','textures','bounding','nodes']):
+                          report.append('  - '+line.strip()[:220])
+          report += ['', '## Texture and material files']
+          for p in textures: report.append(f'- {p.relative_to(root)} — {p.stat().st_size:,} bytes')
+          report += ['', '## Potential use in KING OF EGYPT CITY',
+            '- Check for benches, bins, bollards, planters, street lamps, signs, barriers, shelters and decorative street props.',
+            '- Before use, verify scale, pivot/orientation, polygon count, texture paths, material quality and Godot import compatibility.',
+            '- This report is an inventory/technical inspection, not a visual approval or game integration.']
+          Path('street-props-inspection.md').write_text('\n'.join(report)+'\n',encoding='utf-8')
+          Path('street-props-model-list.txt').write_text('\n'.join(str(p.relative_to(root)) for p in models)+'\n',encoding='utf-8')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: street-props-inspection
+          path: |
+            street-props-inspection.md
+            street-props-model-list.txt
+            assimp_*.txt
+          if-no-files-found: error
+          retention-days: 14
