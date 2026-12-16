@@ -67,7 +67,7 @@ jobs:
                   hidden.append(obj.name)
           for image in bpy.data.images:
               base = os.path.basename(image.filepath or image.name).lower()
-              normalized_base = __import__("re").sub(r"\\.\\d{3}$", "", base)
+              normalized_base = __import__("re").sub(r"\.\d{3}$", "", base)
               if image.packed_file or normalized_base not in editable_texture_basenames:
                   skipped.append({"image": image.name, "basename": base,
                                   "reason": "preserve original source image"})
