@@ -216,8 +216,9 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 			light_bar.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
 			light_bar.set("indicator_width", maxf(3.0, w * 0.28))
 			light_bar.set("interaction_radius", 4.8)
-			# The strip floats at the player's mid-body height at the end of the front steps.
-			light_bar.set("local_offset", Vector3(0.0, 0.98, -0.72))
+			# Palace front step is centered at d/2 + 0.68 and ends at d/2 + 1.23.
+			# The entrance anchor is at d/2 + 1.4, so -0.17 places the strip at the stair edge.
+			light_bar.set("local_offset", Vector3(0.0, 0.9, -0.17))
 			entrance.add_child(light_bar)
 			root.add_child(entrance)
 	_add_building_lod_proxy(root, footprint, height, accent)
