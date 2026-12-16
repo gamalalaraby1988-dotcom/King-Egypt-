@@ -40,6 +40,47 @@ jobs:
           texroot = os.path.abspath("extracted")
           os.makedirs(out, exist_ok=True)
           bpy.ops.wm.open_mainfile(filepath=src)
+          # UV diagnostic only: do not alter shirt, hood, skin, or fishnet textures.
+          # This maps material-assigned UV polygons so trim regions can be identified
+          # safely before any color mask is applied.
+          import html
+          uv_records = []
+          svg_parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1400" viewBox="0 0 1400 1400">',
+                       '<rect width="1400" height="1400" fill="#20242a"/>',
+                       '<text x="40" y="35" fill="white" font-size="24">TF character UV diagnostic - material regions</text>',
+                       '<g transform="translate(80,80) scale(1240,-1240)">']
+          palette = ["#ffcc00","#38bdf8","#fb7185","#a3e635","#c084fc","#f97316","#f8fafc"]
+          mat_colors = {}
+          for obj in bpy.data.objects:
+              if obj.type != "MESH" or not obj.data.uv_layers:
+                  continue
+              uv_layer = obj.data.uv_layers.active
+              for poly in obj.data.polygons:
+                  slot_mat = obj.material_slots[poly.material_index].material if poly.material_index < len(obj.material_slots) else None
+                  mat_name = slot_mat.name if slot_mat else "NO_MATERIAL"
+                  color = mat_colors.setdefault(mat_name, palette[len(mat_colors) % len(palette)])
+                  coords = [uv_layer.data[li].uv[:] for li in poly.loop_indices]
+                  if not coords:
+                      continue
+                  xs, ys = [p[0] for p in coords], [p[1] for p in coords]
+                  uv_records.append({"object":obj.name,"material":mat_name,"polygon":poly.index,
+                                     "uv_min":[min(xs),min(ys)],"uv_max":[max(xs),max(ys)],
+                                     "uv_points":[[float(p[0]),float(p[1])] for p in coords]})
+                  pts = " ".join(f"{p[0]:.6f},{p[1]:.6f}" for p in coords)
+                  svg_parts.append(f'<polygon points="{pts}" fill="{color}" fill-opacity="0.20" stroke="{color}" stroke-width="0.0009"/>')
+          svg_parts.append('</g>')
+          legend_y = 115
+          for mat_name, color in mat_colors.items():
+              svg_parts.append(f'<rect x="90" y="{legend_y}" width="18" height="18" fill="{color}"/>')
+              svg_parts.append(f'<text x="120" y="{legend_y+15}" fill="white" font-size="18">{html.escape(mat_name)}</text>')
+              legend_y += 28
+          svg_parts.append('</svg>')
+          with open(os.path.join(out, "shirt_uv_material_diagnostic.svg"), "w") as f:
+              f.write("\\n".join(svg_parts))
+          with open(os.path.join(out, "shirt_uv_material_audit.json"), "w") as f:
+              json.dump({"uv_polygon_count":len(uv_records),"material_colors":mat_colors,
+                         "polygons":uv_records,
+                         "note":"Diagnostic only; no shirt/hood/fishnet texture or mesh edits."}, f, indent=2)
           index = {}
           for root, dirs, files in os.walk(texroot):
               for fn in files:
@@ -306,4 +347,6 @@ jobs:
             output/pants_*.png
             output/bag_*.png
             output/candidate-audit.json
+            output/shirt_uv_material_diagnostic.svg
+            output/shirt_uv_material_audit.json
           if-no-files-found: error
