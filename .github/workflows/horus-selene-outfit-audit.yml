@@ -126,6 +126,48 @@ jobs:
           PY
           python3 /tmp/draw_uv.py
           test -s /tmp/selene-clothing-uv-overlay.png && test -s /tmp/selene-clothing-texture-original.png
+      - name: Render clothing material assignment on character
+        run: |
+          cat > /tmp/render_material.py <<'PY'
+          import bpy, os
+          from mathutils import Vector
+          root='/tmp/selene/model'
+          bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath=os.path.join(root,'Horus Selene.fbx'))
+          for mat in bpy.data.materials:
+            if mat.use_nodes:
+              for n in mat.node_tree.nodes:
+                if n.type=='TEX_IMAGE' and n.image:
+                  name=os.path.basename(bpy.path.abspath(n.image.filepath))
+                  for base,dirs,files in os.walk(root):
+                    if name in files:
+                      n.image.filepath=os.path.join(base,name)
+                      try: n.image.reload()
+                      except: pass
+                      break
+          obj=next(o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.lower().startswith('main.character'))
+          slot=next(i for i,s in enumerate(obj.material_slots) if s.material and s.material.name=='Material.002')
+          hi=bpy.data.materials.new('TEMP UV MATERIAL HIGHLIGHT'); hi.diffuse_color=(0.0,1.0,0.12,1.0); hi.use_nodes=True
+          bs=hi.node_tree.nodes.get('Principled BSDF'); bs.inputs['Base Color'].default_value=(0.0,1.0,0.12,1.0); bs.inputs['Emission Color'].default_value=(0.0,0.8,0.05,1.0); bs.inputs['Emission Strength'].default_value=0.35
+          obj.data.materials.append(hi); hi_index=len(obj.data.materials)-1
+          for poly in obj.data.polygons:
+            if poly.material_index==slot: poly.material_index=hi_index
+          bpy.context.view_layer.update()
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts))); top=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+top)*.5; span=top-lo; size=max(span.x,span.y,span.z,1.0)
+          def aim(o,t): o.rotation_euler=(Vector(t)-o.location).to_track_quat('-Z','Y').to_euler()
+          for name,off in [('front',(0,-4.5,0.05)),('rear',(0,4.5,0.05))]:
+            cd=bpy.data.cameras.new(name); cam=bpy.data.objects.new(name,cd); bpy.context.collection.objects.link(cam); cam.location=center+Vector(off)*size; aim(cam,center); cd.type='ORTHO'; cd.ortho_scale=max(span.z,span.x)*1.25; bpy.context.scene.camera=cam
+            for ld in list(bpy.data.lights): bpy.data.lights.remove(ld,do_unlink=True)
+            for nm,offset,power in [('key',(2,-3,3),1100),('fill',(-2,-2,1),700)]:
+              ld=bpy.data.lights.new(nm,'AREA'); ld.energy=power; ld.size=size*1.5; lo_obj=bpy.data.objects.new(nm,ld); bpy.context.collection.objects.link(lo_obj); lo_obj.location=center+Vector(offset)*size; aim(lo_obj,center)
+            scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'; scene.render.resolution_x=900; scene.render.resolution_y=1200; scene.render.resolution_percentage=100; scene.render.image_settings.file_format='PNG'; scene.world.color=(0.08,0.08,0.08); scene.view_settings.view_transform='Standard'; scene.render.filepath='/tmp/selene-material-'+name+'.png'; bpy.ops.render.render(write_still=True)
+          print('HIGHLIGHTED_MATERIAL=Material.002 FACE_COUNT=%d'%sum(1 for p in obj.data.polygons if p.material_index==hi_index))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_material.py
+          test -s /tmp/selene-material-front.png && test -s /tmp/selene-material-rear.png
       - uses: actions/upload-artifact@v4
         with:
           name: horus-selene-material-audit
@@ -135,5 +177,7 @@ jobs:
             /tmp/selene-clothing-uv-overlay.png
             /tmp/selene-clothing-texture-original.png
             /tmp/selene-uv-data.json
+            /tmp/selene-material-front.png
+            /tmp/selene-material-rear.png
           if-no-files-found: error
           retention-days: 14
