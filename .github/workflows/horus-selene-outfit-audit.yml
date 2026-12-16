@@ -1,0 +1,87 @@
+name: Horus Selene Outfit Material Audit
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/horus-selene-outfit-variants
+    paths:
+      - '.github/workflows/horus-selene-outfit-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/horus-selene-outfit-variants
+      - name: Install Blender 4.5 LTS and archive tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-numpy p7zip-full unrar wget xz-utils libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+          wget --tries=3 --timeout=30 https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          test -s /tmp/blender.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt
+          echo "/opt/blender-4.5.17-linux-x64" >> "$GITHUB_PATH"
+          /opt/blender-4.5.17-linux-x64/blender --version
+      - name: Extract and import original model
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/selene/source /tmp/selene/model
+          7z x -y "assets/Horus selene.7z" -o/tmp/selene/source
+          FBX="$(find /tmp/selene/source -type f -iname 'Horus Selene.fbx' -print -quit)"
+          RAR="$(find /tmp/selene/source -type f -iname 'selene texture.rar' -print -quit)"
+          test -n "$FBX" && test -n "$RAR"
+          cp "$FBX" /tmp/selene/model/
+          unrar x -o+ "$RAR" /tmp/selene/model/
+      - name: Audit mesh parts and material assignments
+        run: |
+          cat > /tmp/audit.py <<'PY'
+          import bpy, os, json
+          root="/tmp/selene/model"
+          fbx=os.path.join(root,"Horus Selene.fbx")
+          bpy.ops.import_scene.fbx(filepath=fbx)
+          for mat in bpy.data.materials:
+            if mat.use_nodes:
+              for n in mat.node_tree.nodes:
+                if n.type=="TEX_IMAGE" and n.image:
+                  name=os.path.basename(bpy.path.abspath(n.image.filepath))
+                  for base,dirs,files in os.walk(root):
+                    if name in files:
+                      n.image.filepath=os.path.join(base,name)
+                      try: n.image.reload()
+                      except: pass
+                      break
+          report={"mesh_objects":[],"materials":[],"images":[]}
+          for obj in bpy.context.scene.objects:
+            if obj.type=="MESH":
+              report["mesh_objects"].append({
+                "name":obj.name,
+                "vertices":len(obj.data.vertices),
+                "material_slots":[s.material.name if s.material else None for s in obj.material_slots]
+              })
+          for mat in bpy.data.materials:
+            item={"name":mat.name,"diffuse_color":list(mat.diffuse_color),"image_nodes":[]}
+            if mat.use_nodes:
+              for n in mat.node_tree.nodes:
+                if n.type=="TEX_IMAGE" and n.image:
+                  item["image_nodes"].append({"node":n.name,"image":n.image.name,"path":bpy.path.abspath(n.image.filepath)})
+            report["materials"].append(item)
+          for img in bpy.data.images:
+            if img.source=="FILE":
+              report["images"].append({"name":img.name,"path":bpy.path.abspath(img.filepath),"size":[img.size[0],img.size[1]]})
+          with open("/tmp/selene-material-audit.json","w") as f: json.dump(report,f,indent=2)
+          print(json.dumps(report,indent=2))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/audit.py | tee /tmp/selene-material-audit.log
+          test -s /tmp/selene-material-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-selene-material-audit
+          path: |
+            /tmp/selene-material-audit.json
+            /tmp/selene-material-audit.log
+          if-no-files-found: error
+          retention-days: 14
