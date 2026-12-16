@@ -1,3 +1,5 @@
 Build Fishnet-only UV overlay on original shirt_fn_color texture. No recolor or dev merge.
 
 Preview rerun after relinking all available source textures.
+
+Compare Fishnet and Skirt UV islands on original shirt texture.
