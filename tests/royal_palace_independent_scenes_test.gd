@@ -15,6 +15,10 @@ func _initialize() -> void:
 
 
 func _run_test() -> void:
+	var light_bar_probe := Node3D.new()
+	light_bar_probe.set_script(load("res://scripts/palace_proximity_light_bar.gd"))
+	_expect(is_equal_approx(float(light_bar_probe.get("local_offset").y), 0.9), "default palace light strip height matches player mid-body")
+	light_bar_probe.free()
 	for definition in ROOM_CASES:
 		var packed := load(str(definition["path"])) as PackedScene
 		_expect(packed != null, "%s loads as a PackedScene" % str(definition["path"]))
