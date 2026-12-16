@@ -1,0 +1,197 @@
+name: Preview royal palace on independent branch
+
+on:
+  push:
+    branches:
+      - feature/royal-palace-independent-scenes
+    paths:
+      - .github/workflows/preview-royal-palace-independent.yml
+      - assets/models/royal-palace/villa04_royal_white_gold.FBX
+      - assets/villa04.FBX
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  palace-visual-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the independent palace branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/royal-palace-independent-scenes
+          lfs: true
+
+      - name: Restore cached Blender archive
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/blender
+          key: blender-4.5.17-linux-x64
+
+      - name: Install verified Blender 4.5.17
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0 libgl1-mesa-dri libegl-mesa0
+          echo "EGL_PLATFORM=surfaceless" >> "$GITHUB_ENV"
+          VERSION="4.5.17"
+          ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
+          CHECKSUM_FILE="blender-${VERSION}.sha256"
+          BASE_URL="https://download.blender.org/release/Blender4.5"
+          mkdir -p .cache/blender
+          if [ ! -s ".cache/blender/${ARCHIVE}" ] || [ ! -s ".cache/blender/${CHECKSUM_FILE}" ]; then
+            curl -fL --retry 3 "${BASE_URL}/${ARCHIVE}" -o ".cache/blender/${ARCHIVE}"
+            curl -fL --retry 3 "${BASE_URL}/${CHECKSUM_FILE}" -o ".cache/blender/${CHECKSUM_FILE}"
+          fi
+          cp ".cache/blender/${ARCHIVE}" "${ARCHIVE}"
+          cp ".cache/blender/${CHECKSUM_FILE}" "${CHECKSUM_FILE}"
+          grep -F "  ${ARCHIVE}" "${CHECKSUM_FILE}" | sha256sum --check -
+          tar -xf "${ARCHIVE}"
+          echo "BLENDER_BIN=$PWD/blender-${VERSION}-linux-x64/blender" >> "$GITHUB_ENV"
+          "$PWD/blender-${VERSION}-linux-x64/blender" --version
+
+      - name: Save verified Blender archive
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/blender
+          key: blender-4.5.17-linux-x64
+
+      - name: Render the derived palace without modifying project assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s assets/villa04.FBX
+          test -s assets/models/royal-palace/villa04_royal_white_gold.FBX
+          mkdir -p royal-palace-review
+          sha256sum assets/villa04.FBX assets/models/royal-palace/villa04_royal_white_gold.FBX > royal-palace-review/source-hashes.txt
+          cat > "$RUNNER_TEMP/render_palace.py" <<'PY'
+          import bpy, json, hashlib
+          from pathlib import Path
+          from mathutils import Vector
+
+          source = Path("assets/villa04.FBX")
+          derived = Path("assets/models/royal-palace/villa04_royal_white_gold.FBX")
+          out = Path("royal-palace-review")
+          source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+          derived_hash = hashlib.sha256(derived.read_bytes()).hexdigest()
+
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          if hasattr(bpy.ops.wm, "fbx_import"):
+              bpy.ops.wm.fbx_import(filepath=str(derived.resolve()))
+          elif hasattr(bpy.ops.import_scene, "fbx"):
+              bpy.ops.import_scene.fbx(filepath=str(derived.resolve()))
+          else:
+              raise RuntimeError("Blender FBX importer is unavailable")
+
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("Derived palace FBX contains no mesh geometry")
+
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          low = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          high = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center = (low + high) * 0.5
+          dimensions = high - low
+          span = max(dimensions.x, dimensions.y, dimensions.z, 0.1)
+
+          # Preview-only fit to the approved palace plot. No project asset is edited.
+          fit = min(26.0 / max(dimensions.x, 0.001),
+                    20.0 / max(dimensions.y, 0.001),
+                    16.0 / max(dimensions.z, 0.001))
+          for obj in meshes:
+              obj.location = (obj.location - center) * fit
+              obj.scale = obj.scale * fit
+          bpy.context.view_layer.update()
+
+          ground_mesh = bpy.data.meshes.new("PreviewGroundMesh")
+          ground_mesh.from_pydata([(-16,-13,-0.08),(16,-13,-0.08),(16,13,-0.08),(-16,13,-0.08)], [], [(0,1,2,3)])
+          ground_mesh.update()
+          ground = bpy.data.objects.new("PreviewGround", ground_mesh)
+          scene.collection.objects.link(ground)
+          ground_mat = bpy.data.materials.new("NeutralPreviewGround")
+          ground_mat.diffuse_color = (0.16,0.17,0.18,1)
+          ground.data.materials.append(ground_mat)
+
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.eevee.taa_render_samples = 16
+          scene.render.resolution_x = 1000
+          scene.render.resolution_y = 750
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = -0.8
+          scene.world = bpy.data.worlds.new("PalaceReviewWorld")
+          scene.world.use_nodes = True
+          scene.world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.10,0.11,0.13,1)
+          scene.world.node_tree.nodes.get("Background").inputs["Strength"].default_value = 0.35
+
+          def add_light(name, direction, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = Vector(direction) * span * fit
+              obj.rotation_euler = (Vector((0,0,0))-obj.location).to_track_quat("-Z","Y").to_euler()
+
+          add_light("WarmKey", (1.8,-2.2,2.6), 1800, span*fit*1.1)
+          add_light("SoftFill", (-2.0,-1.0,1.2), 950, span*fit*1.3)
+          add_light("Rim", (0.5,2.0,1.8), 1400, span*fit*1.0)
+
+          camera_data = bpy.data.cameras.new("PalaceReviewCamera")
+          camera = bpy.data.objects.new("PalaceReviewCamera", camera_data)
+          scene.collection.objects.link(camera)
+          scene.camera = camera
+          camera_data.type = "ORTHO"
+          camera_data.ortho_scale = max(28.0, 1.45 * max(dimensions.x, dimensions.y) * fit)
+
+          views = {
+              "front": Vector((0,-1,0.22)),
+              "back": Vector((0,1,0.22)),
+              "side": Vector((1,0,0.22)),
+              "top": Vector((0,0,1))
+          }
+          for name, direction in views.items():
+              camera.location = direction.normalized() * span * fit * 3.8
+              camera.rotation_euler = (Vector((0,0,0))-camera.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath = str((out/(name+".png")).resolve())
+              bpy.ops.render.render(write_still=True)
+
+          mats = list(bpy.data.materials)
+          report = {
+              "source_sha256": source_hash,
+              "derived_sha256": derived_hash,
+              "source_modified": False,
+              "derived_modified": False,
+              "project_assets_written": False,
+              "mesh_count": len(meshes),
+              "vertex_count": sum(len(o.data.vertices) for o in meshes),
+              "polygon_count": sum(len(o.data.polygons) for o in meshes),
+              "material_count": len(mats),
+              "materials": [{"name":m.name,"diffuse_rgba":[round(v,4) for v in m.diffuse_color]} for m in mats],
+              "original_dimensions": [round(v,4) for v in dimensions],
+              "preview_fit_scale": round(fit,6),
+              "preview_views": ["front.png","back.png","side.png","top.png"],
+              "note": "Read-only visual review. Preview fit is temporary and does not modify the imported FBX files."
+          }
+          (out/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print(json.dumps(report,indent=2))
+          PY
+          timeout --signal=INT --kill-after=15s 240s "$BLENDER_BIN" --background --factory-startup --threads 1 --python "$RUNNER_TEMP/render_palace.py"
+
+      - name: Upload palace preview images and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: royal-palace-independent-visual-review
+          path: royal-palace-review/
+          if-no-files-found: error
+          retention-days: 14
