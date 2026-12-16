@@ -3,7 +3,7 @@ extends Node3D
 
 @export var indicator_width: float = 2.8
 @export var interaction_radius: float = 3.6
-@export var local_offset: Vector3 = Vector3(0.0, 0.98, 0.0)
+@export var local_offset: Vector3 = Vector3(0.0, 0.9, 0.0)
 @export var light_color: Color = Color(1.0, 0.78, 0.34)
 @export var fade_speed: float = 3.8
 
