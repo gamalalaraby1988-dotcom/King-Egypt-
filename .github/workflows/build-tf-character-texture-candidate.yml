@@ -45,6 +45,20 @@ jobs:
               for fn in files:
                   index.setdefault(fn.lower(), os.path.join(root, fn))
           relinked, skipped, hidden = [], [], []
+          # Keep the original source-file images/material appearance for body, face,
+          # shirt, hair/head-cover trim, and fishnet. Only relink maps needed by
+          # the two approved color edits (pants and waist bag).
+          editable_texture_basenames = {
+              "lowerbody_color.png", "lowerbody_normal.png",
+              "bag_low-color.png", "bag_low-normal.png"
+          }
+          original_image_sources = []
+          for image in bpy.data.images:
+              original_image_sources.append({
+                  "image": image.name,
+                  "filepath_before_relink": image.filepath,
+                  "packed_in_original": bool(image.packed_file)
+              })
           for obj in bpy.data.objects:
               if obj.name == "bag_low_display":
                   obj.hide_render = True
@@ -53,9 +67,12 @@ jobs:
                   hidden.append(obj.name)
           for image in bpy.data.images:
               base = os.path.basename(image.filepath or image.name).lower()
-              if image.packed_file or base == "body_normal_fix_finger.png":
+              normalized_base = __import__("re").sub(r"\\.\\d{3}$", "", base)
+              if image.packed_file or normalized_base not in editable_texture_basenames:
+                  skipped.append({"image": image.name, "basename": base,
+                                  "reason": "preserve original source image"})
                   continue
-              match = index.get(base)
+              match = index.get(normalized_base)
               if match:
                   image.filepath = match
                   image.reload()
@@ -252,8 +269,10 @@ jobs:
                                       "shirt_and_hood_trim_changed":False})
           report = {
               "source": "dev/assets/TF_char_main.blend",
-              "relinked_exact_basename": relinked,
+              "relinked_approved_color_edit_maps_only": relinked,
+              "original_image_sources_before_relink": original_image_sources,
               "skipped_unmatched_or_preserved": skipped,
+              "original_body_face_shirt_hair_headwear_and_fishnet_preserved": True,
               "hidden_candidate_only": hidden,
               "visible_meshes": [o.name for o in meshes],
               "armatures_in_source_scene": [o.name for o in scene.objects if o.type == 'ARMATURE'],
