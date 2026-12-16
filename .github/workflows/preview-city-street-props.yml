@@ -69,7 +69,7 @@ jobs:
           scene.render.engine = 'BLENDER_EEVEE_NEXT'
           scene.render.resolution_x = 1400
           scene.render.resolution_y = 1000
-          scene.render.resolution_percentage = 100
+          scene.render.resolution_percentage = 85
           scene.world.color = (0.12,0.12,0.12)
           scene.view_settings.view_transform = 'Standard'
           scene.render.image_settings.file_format = 'PNG'
