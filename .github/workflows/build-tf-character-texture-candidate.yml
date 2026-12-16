@@ -48,7 +48,7 @@ jobs:
           svg_parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1400" viewBox="0 0 1400 1400">',
                        '<rect width="1400" height="1400" fill="#20242a"/>',
                        '<text x="40" y="35" fill="white" font-size="24">TF character UV diagnostic - material regions</text>',
-                       '<g transform="translate(80,80) scale(1240,-1240)">']
+                       '<g transform="translate(80,1320) scale(1240,-1240)">']
           palette = ["#ffcc00","#38bdf8","#fb7185","#a3e635","#c084fc","#f97316","#f8fafc"]
           mat_colors = {}
           for obj in bpy.data.objects:
@@ -58,6 +58,8 @@ jobs:
               for poly in obj.data.polygons:
                   slot_mat = obj.material_slots[poly.material_index].material if poly.material_index < len(obj.material_slots) else None
                   mat_name = slot_mat.name if slot_mat else "NO_MATERIAL"
+                  if mat_name not in {"Skirt", "Fishnet"}:
+                      continue
                   color = mat_colors.setdefault(mat_name, palette[len(mat_colors) % len(palette)])
                   coords = [uv_layer.data[li].uv[:] for li in poly.loop_indices]
                   if not coords:
@@ -80,7 +82,7 @@ jobs:
           with open(os.path.join(out, "shirt_uv_material_audit.json"), "w") as f:
               json.dump({"uv_polygon_count":len(uv_records),"material_colors":mat_colors,
                          "polygons":uv_records,
-                         "note":"Diagnostic only; no shirt/hood/fishnet texture or mesh edits."}, f, indent=2)
+                         "note":"Diagnostic only; shirt/fishnet UV polygons only; no texture or mesh edits."}, f, indent=2)
           index = {}
           for root, dirs, files in os.walk(texroot):
               for fn in files:
