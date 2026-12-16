@@ -83,6 +83,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3-pil
           cat > /tmp/export_uv.py <<'PY'
           import bpy, json, os
+          bpy.ops.import_scene.fbx(filepath='/tmp/selene/model/Horus Selene.fbx')
           target=next((o for o in bpy.context.scene.objects if o.type=='MESH' and 'main.character' in o.name.lower()),None)
           if target is None: raise RuntimeError('main.character mesh not found')
           if not target.data.uv_layers: raise RuntimeError('Main character has no UV map')
