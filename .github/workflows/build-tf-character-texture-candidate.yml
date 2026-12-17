@@ -342,6 +342,90 @@ jobs:
               raise RuntimeError("Required pants/bag color textures missing")
           pants_base = bpy.data.images.load(source_pants, check_existing=True)
           bag_base = bpy.data.images.load(source_bag, check_existing=True)
+          # Experimental trim recolor: isolate the smaller Skirt UV islands while leaving
+          # the two largest garment islands (main fabric/inner top) untouched.
+          import collections
+          shirt_obj = bpy.data.objects.get("shirt_low")
+          if shirt_obj is None or not shirt_obj.data.uv_layers:
+              raise RuntimeError("shirt_low UV mesh unavailable for trim recolor")
+          uv_layer = shirt_obj.data.uv_layers.active
+          skirt_faces = [p for p in shirt_obj.data.polygons
+                         if p.material_index < len(shirt_obj.material_slots)
+                         and shirt_obj.material_slots[p.material_index].material
+                         and shirt_obj.material_slots[p.material_index].material.name == "Skirt"]
+          def uv_key(v): return (round(float(v[0]),6), round(float(v[1]),6))
+          edge_faces = collections.defaultdict(list)
+          face_uv = {}
+          for face in skirt_faces:
+              pts = [uv_key(uv_layer.data[li].uv) for li in face.loop_indices]
+              face_uv[face.index] = pts
+              for a,b in zip(pts,pts[1:]+pts[:1]):
+                  edge_faces[tuple(sorted((a,b)))].append(face.index)
+          adjacency = {p.index:set() for p in skirt_faces}
+          for linked in edge_faces.values():
+              for fi in linked: adjacency[fi].update(x for x in linked if x != fi)
+          face_map = {p.index:p for p in skirt_faces}
+          seen=set(); islands=[]
+          for face in skirt_faces:
+              if face.index in seen: continue
+              stack=[face.index]; seen.add(face.index); group=[]
+              while stack:
+                  fi=stack.pop(); group.append(fi)
+                  for other in adjacency[fi]:
+                      if other not in seen: seen.add(other); stack.append(other)
+              islands.append(group)
+          islands.sort(key=len,reverse=True)
+          # Trial mask includes only secondary/small UV islands; main two garment islands
+          # are deliberately excluded to protect the inner shirt and broad fabric panels.
+          trim_face_ids = {fi for group in islands[2:] for fi in group}
+          if len(islands) != 14 or not trim_face_ids:
+              raise RuntimeError("Unexpected Skirt UV island layout; refusing trim recolor")
+          skirt_source = index.get("shirt_fn_color.png")
+          if not skirt_source:
+              raise RuntimeError("shirt_fn_color.png missing; refusing trim recolor")
+          trim_base = bpy.data.images.load(skirt_source, check_existing=True)
+          def inside_poly(x,y,poly):
+              inside=False; j=len(poly)-1
+              for i in range(len(poly)):
+                  xi,yi=poly[i]; xj,yj=poly[j]
+                  if ((yi>y)!=(yj>y)) and x < (xj-xi)*(y-yi)/(yj-yi+1e-20)+xi:
+                      inside=not inside
+                  j=i
+              return inside
+          def make_trim_variant(label, target):
+              img=trim_base.copy(); img.name="shirt_trim_"+label
+              w,h=img.size; px=list(img.pixels[:]); touched=set()
+              for fi in trim_face_ids:
+                  poly=[(u*(w-1),(1-v)*(h-1)) for u,v in face_uv[fi]]
+                  minx=max(0,int(min(p[0] for p in poly))-1); maxx=min(w-1,int(max(p[0] for p in poly))+1)
+                  miny=max(0,int(min(p[1] for p in poly))-1); maxy=min(h-1,int(max(p[1] for p in poly))+1)
+                  for yy in range(miny,maxy+1):
+                      for xx in range(minx,maxx+1):
+                          if inside_poly(xx+0.5,yy+0.5,poly):
+                              touched.add(yy*w+xx)
+              for k in touched:
+                  i=k*4; old=px[i:i+3]
+                  # Preserve per-pixel shading while shifting hue to the requested trim color.
+                  lum=0.2126*old[0]+0.7152*old[1]+0.0722*old[2]
+                  if label=="black":
+                      strength=0.92
+                      col=[min(1.0,lum*(1-strength)+target[ch]*strength) for ch in range(3)]
+                  else:
+                      strength=0.88
+                      col=[min(1.0, max(0.0, target[ch]*(0.35+0.65*lum))) for ch in range(3)]
+                  px[i:i+3]=col
+              img.pixels[:]=px
+              img.filepath_raw=os.path.join(out,"shirt_trim_"+label+".png")
+              img.file_format='PNG'; img.save()
+              return img, len(touched)
+          trim_palette={"black":(0.96,0.96,0.94),"burgundy":(0.34,0.025,0.075),"camel":(0.68,0.46,0.27)}
+          trim_audit={"uv_island_count":len(islands),"excluded_main_islands":[0,1],
+                      "recolored_islands":list(range(2,len(islands))),
+                      "recolored_face_count":len(trim_face_ids),
+                      "alpha_preserved":True,"mesh_geometry_modified":False,
+                      "note":"Experimental mask; inspect renders before approval."}
+          with open(os.path.join(out,"shirt_trim_mask_audit.json"),"w") as f:
+              json.dump(trim_audit,f,indent=2)
           palettes = [
               ("black", 0.0, 0.12, 0.28, 0.0, 0.02, 1.8),
               ("burgundy", 0.985, 0.78, 0.72, 0.055, 0.68, 0.32),
@@ -352,6 +436,8 @@ jobs:
               # Pants texture is duplicated and assigned only to pant; boots keep original shared texture.
               pimg = tint_image(pants_base, "pants_"+label, ph, ps, pv)
               bimg = tint_image(bag_base, "bag_"+label, bh, bs, bv)
+              trim_img, trim_pixels = make_trim_variant(label, trim_palette[label])
+              assign_material_texture("Skirt", "shirt_fn_color.png", trim_img)
               assign_material_texture("pant", "lowerbody_color.png", pimg)
               assign_material_texture("bag", "bag_low-color.png", bimg)
               for view, ysign, suffix in [("front",-1,"front"),("back",1,"back")]:
@@ -381,7 +467,7 @@ jobs:
               "materials": sorted({m.name for o in meshes for m in o.data.materials if m}),
               "variants": variant_reports,
               "original_source_modified": False,
-              "shirt_hood_trim_deferred_until_mask_is_verified": True
+              "shirt_hood_trim_experimental_recolor": True
           }
           with open(os.path.join(out, "candidate-audit.json"), "w") as f: json.dump(report, f, indent=2)
           print(json.dumps(report, indent=2))
@@ -497,5 +583,7 @@ jobs:
             output/shirt_material_id_audit.json
             output/skirt_uv_islands_diagnostic.png
             output/skirt_uv_islands_audit.json
+            output/shirt_trim_*.png
+            output/shirt_trim_mask_audit.json
             output/original_shirt_fn_color.png
           if-no-files-found: error
