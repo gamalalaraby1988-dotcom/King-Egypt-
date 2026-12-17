@@ -237,6 +237,63 @@ jobs:
           for obj in meshes:
               for i, slot in enumerate(obj.material_slots):
                   slot.material = original_slots[obj.name][i]
+          # Render a material-ID diagnostic of the shirt only. This confirms which visible
+          # garment strips are assigned to Skirt versus Fishnet before any recoloring.
+          shirt_objs = [o for o in meshes if any(slot.material and slot.material.name in {"Skirt", "Fishnet"} for slot in o.material_slots)]
+          if not shirt_objs:
+              raise RuntimeError("No shirt mesh with Skirt/Fishnet material slots found")
+          visibility_before = {o.name: o.hide_render for o in meshes}
+          slots_before = {o.name: [slot.material for slot in o.material_slots] for o in shirt_objs}
+          cam_loc_before = cam.location.copy()
+          cam_rot_before = cam.rotation_euler.copy()
+          cam_scale_before = cam.data.ortho_scale
+          for o in meshes:
+              o.hide_render = o not in shirt_objs
+          id_mats = {}
+          id_colors = {"Skirt": (1.0, 0.12, 0.02, 1.0), "Fishnet": (0.02, 0.55, 1.0, 1.0)}
+          for mat_name, rgba in id_colors.items():
+              dm = bpy.data.materials.new("DIAG_MATERIAL_ID_" + mat_name)
+              dm.use_nodes = True
+              dn = dm.node_tree.nodes
+              dn.clear()
+              em = dn.new("ShaderNodeEmission")
+              em.inputs["Color"].default_value = rgba
+              dout = dn.new("ShaderNodeOutputMaterial")
+              dm.node_tree.links.new(em.outputs["Emission"], dout.inputs["Surface"])
+              id_mats[mat_name] = dm
+          material_counts = {}
+          for obj in shirt_objs:
+              for poly in obj.data.polygons:
+                  mat = obj.material_slots[poly.material_index].material if poly.material_index < len(obj.material_slots) else None
+                  name = mat.name if mat else "NO_MATERIAL"
+                  material_counts[name] = material_counts.get(name, 0) + 1
+              for slot in obj.material_slots:
+                  if slot.material and slot.material.name in id_mats:
+                      slot.material = id_mats[slot.material.name]
+          shirt_points = [o.matrix_world @ Vector(corner) for o in shirt_objs for corner in o.bound_box]
+          shirt_lo = Vector((min(p.x for p in shirt_points), min(p.y for p in shirt_points), min(p.z for p in shirt_points)))
+          shirt_hi = Vector((max(p.x for p in shirt_points), max(p.y for p in shirt_points), max(p.z for p in shirt_points)))
+          shirt_center = (shirt_lo + shirt_hi) * 0.5
+          shirt_span = max(shirt_hi.x-shirt_lo.x, shirt_hi.y-shirt_lo.y, shirt_hi.z-shirt_lo.z, 0.1)
+          cam.data.ortho_scale = shirt_span * 1.28
+          for ysign, suffix in [(-1, "front"), (1, "back")]:
+              cam.location = (shirt_center.x, shirt_center.y + ysign*shirt_span*2.7, shirt_center.z)
+              aim(cam, shirt_center)
+              scene.render.filepath = os.path.join(out, "shirt_material_id_" + suffix + ".png")
+              bpy.ops.render.render(write_still=True)
+          for obj in shirt_objs:
+              for i, slot in enumerate(obj.material_slots):
+                  slot.material = slots_before[obj.name][i]
+          for o in meshes:
+              o.hide_render = visibility_before[o.name]
+          cam.location = cam_loc_before
+          cam.rotation_euler = cam_rot_before
+          cam.data.ortho_scale = cam_scale_before
+          with open(os.path.join(out, "shirt_material_id_audit.json"), "w") as f:
+              json.dump({"shirt_objects":[o.name for o in shirt_objs], "polygon_counts_by_material":material_counts,
+                         "diagnostic_colors":id_colors, "mesh_geometry_modified":False,
+                         "source_materials_restored_after_render":True,
+                         "purpose":"Material-ID render only; no shirt, trim, Fishnet, or Skirt recoloring."}, f, indent=2)
           # End diagnostic pass; restore the actual materials before candidate variants.
           import colorsys
           def tint_image(src_img, name, hue, saturation, value_scale):
@@ -388,5 +445,8 @@ jobs:
             output/shirt_uv_material_audit.json
             output/fishnet_uv_on_original_texture.png
             output/shirt_materials_uv_on_original_texture.png
+            output/shirt_material_id_front.png
+            output/shirt_material_id_back.png
+            output/shirt_material_id_audit.json
             output/original_shirt_fn_color.png
           if-no-files-found: error
