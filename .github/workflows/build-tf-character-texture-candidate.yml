@@ -419,6 +419,53 @@ jobs:
           shutil.copy2(source,"output/original_shirt_fn_color.png")
           print({"texture":source,"size":base.size,"fishnet_uv_polygons":len(fishnet),"skirt_uv_polygons":len(skirt)})
           PY
+          # UV-island connectivity diagnostic for Skirt only. No recoloring or source edits.
+          python3 - <<'PY'
+          import json, collections
+          from PIL import Image, ImageDraw
+          audit=json.load(open("output/shirt_uv_material_audit.json"))
+          polys=[p for p in audit["polygons"] if p["material"]=="Skirt"]
+          # Build UV edge adjacency using quantized UV endpoints.
+          def q(v): return (round(v[0],6),round(v[1],6))
+          edge_map=collections.defaultdict(list)
+          for i,p in enumerate(polys):
+              pts=[q(v) for v in p["uv_points"]]
+              for a,b in zip(pts,pts[1:]+pts[:1]):
+                  edge_map[tuple(sorted((a,b)))].append(i)
+          adj=[set() for _ in polys]
+          for ids in edge_map.values():
+              for i in ids:
+                  adj[i].update(j for j in ids if j!=i)
+          seen=set(); comps=[]
+          for i in range(len(polys)):
+              if i in seen: continue
+              stack=[i]; seen.add(i); group=[]
+              while stack:
+                  u=stack.pop(); group.append(u)
+                  for v in adj[u]:
+                      if v not in seen: seen.add(v); stack.append(v)
+              comps.append(group)
+          comps.sort(key=len,reverse=True)
+          w=h=1400
+          im=Image.new("RGB",(w,h),(30,32,36)); d=ImageDraw.Draw(im)
+          colors=[]
+          report=[]
+          for ci,ids in enumerate(comps):
+              color=((ci*73+65)%220+25,(ci*131+80)%220+25,(ci*197+110)%220+25)
+              colors.append(color)
+              xs=[];ys=[]
+              for idx in ids:
+                  pts=polys[idx]["uv_points"]
+                  xy=[(round(u*(w-100)+50),round((1-v)*(h-100)+50)) for u,v in pts]
+                  d.polygon(xy,fill=color,outline=(245,245,245))
+                  xs += [p[0] for p in pts]; ys += [p[1] for p in pts]
+              report.append({"island":ci,"polygon_count":len(ids),"uv_bounds":[min(xs),min(ys),max(xs),max(ys)]})
+          im.save("output/skirt_uv_islands_diagnostic.png")
+          json.dump({"method":"UV shared-edge connected components","component_count":len(comps),
+                     "components":report,"recoloring_performed":False},open("output/skirt_uv_islands_audit.json","w"),indent=2)
+          print({"skirt_uv_island_count":len(comps),"largest_components":report[:15]})
+          PY
+          test -f output/skirt_uv_islands_diagnostic.png
           test -f output/fishnet_uv_on_original_texture.png
           test -f output/original_shirt_fn_color.png
           test -f output/TF_character_black_candidate.blend
@@ -448,5 +495,7 @@ jobs:
             output/shirt_material_id_front.png
             output/shirt_material_id_back.png
             output/shirt_material_id_audit.json
+            output/skirt_uv_islands_diagnostic.png
+            output/skirt_uv_islands_audit.json
             output/original_shirt_fn_color.png
           if-no-files-found: error
