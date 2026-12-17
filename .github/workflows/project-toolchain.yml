@@ -92,7 +92,11 @@ jobs:
             echo "GODOT_EXPORT_TEMPLATES_CACHE_HIT: 4.7.2.stable"
           fi
           test -s "$TEMPLATE_MARKER"
-          echo "GODOT_EXPORT_TEMPLATES=$TEMPLATE_DIR" >> "$GITHUB_ENV"
+          GODOT_USER_TEMPLATES="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$GODOT_USER_TEMPLATES"
+          cp -a "$TEMPLATE_DIR/." "$GODOT_USER_TEMPLATES/"
+          echo "GODOT_EXPORT_TEMPLATES=$GODOT_USER_TEMPLATES" >> "$GITHUB_ENV"
+          test -s "$GODOT_USER_TEMPLATES/version.txt"
 
       - name: Install Blender 4.5.17 LTS when cache is empty
         shell: bash
