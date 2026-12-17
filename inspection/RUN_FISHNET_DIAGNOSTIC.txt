@@ -1,1 +1,2 @@
 Run Fishnet-only UV/material diagnostic. No recolor, mesh, alpha, or source edits.
+Include Skirt UV comparison; Fishnet-only object diagnostic remains read-only.
