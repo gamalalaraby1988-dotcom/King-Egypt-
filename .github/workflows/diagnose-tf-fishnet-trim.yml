@@ -57,7 +57,7 @@ jobs:
                      "uv_layers":[u.name for u in obj.data.uv_layers],
                      "active_uv":obj.data.uv_layers.active.name if obj.data.uv_layers.active else None,
                      "uv_polygons":[]}
-              if name=="shirt_low_fishnet" and obj.data.uv_layers.active:
+              if name in ("shirt_low_fishnet","shirt_low") and obj.data.uv_layers.active:
                   uv=obj.data.uv_layers.active
                   for p in obj.data.polygons:
                       mat=mats[p.material_index] if p.material_index<len(mats) else None
@@ -101,8 +101,18 @@ jobs:
           if alpha:
               Image.open(alpha[0]).convert("RGBA").save("output/original_fishnet_alpha.png")
           Image.open(tex[0]).convert("RGBA").save("output/original_fishnet_color.png")
-          print({"fishnet_uv_polygon_count":len(obj["uv_polygons"]),"texture_size":base.size,
-                 "alpha_maps_found":len(alpha),"diagnostic_only":True})
+          skirt=next((x for x in d["objects"] if x["name"]=="shirt_low" and x["found"]),None)
+          if skirt is not None and skirt.get("uv_polygons"):
+              sov=Image.new("RGBA",base.size,(0,0,0,0))
+              sd=ImageDraw.Draw(sov,"RGBA")
+              for p in skirt["uv_polygons"]:
+                  pts=[(round(u*(w-1)),round((1-v)*(h-1))) for u,v in p["uv"]]
+                  if len(pts)>=3:
+                      sd.polygon(pts,fill=(255,135,35,24),outline=(255,125,0,230),width=max(1,round(w/1024)))
+              Image.alpha_composite(base,sov).convert("RGB").save("output/skirt_uv_on_color_texture.png")
+          print({"fishnet_uv_polygon_count":len(obj["uv_polygons"]),
+                 "skirt_uv_polygon_count":len(skirt.get("uv_polygons",[])) if skirt else 0,
+                 "texture_size":base.size,"alpha_maps_found":len(alpha),"diagnostic_only":True})
           PY
       - name: Upload diagnostic
         uses: actions/upload-artifact@v4
