@@ -379,7 +379,7 @@ jobs:
               img=trim_base.copy(); img.name="shirt_trim_"+label
               w,h=img.size; px=list(img.pixels[:]); touched=set()
               for fi,uvs in face_uv.items():
-                  poly=[(u*(w-1),(1-v)*(h-1)) for u,v in uvs]
+                  poly=[(u*(w-1),v*(h-1)) for u,v in uvs]
                   minx=max(0,int(min(p[0] for p in poly))-1); maxx=min(w-1,int(max(p[0] for p in poly))+1)
                   miny=max(0,int(min(p[1] for p in poly))-1); maxy=min(h-1,int(max(p[1] for p in poly))+1)
                   for yy in range(miny,maxy+1):
