@@ -440,6 +440,8 @@ jobs:
               variant_reports.append({"variant":label,"pants_material":"pant","bag_material":"bag",
                                       "boots_unchanged":True,"face_and_fishnet_unchanged":True,
                                       "shirt_and_hood_trim_changed":True})
+          with open(os.path.join(out,"shirt_trim_mask_audit.json"),"w") as f:
+              json.dump(trim_audit,f,indent=2)
           report = {
               "source": "dev/assets/TF_char_main.blend",
               "relinked_approved_color_edit_maps_only": relinked,
