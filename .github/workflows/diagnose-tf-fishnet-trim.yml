@@ -1,0 +1,113 @@
+name: Diagnose TF Fishnet Trim Regions
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "inspection/RUN_FISHNET_DIAGNOSTIC.txt"
+permissions:
+  contents: read
+jobs:
+  diagnose-fishnet:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development source
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          path: dev
+      - name: Checkout inspection assets
+        uses: actions/checkout@v4
+        with:
+          ref: inspect/tf-char-textures-archives
+          path: inspection
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender p7zip-full python3-pil python3-numpy libegl1 libgl1 libglx-mesa0 libxrender1 libxi6 libxkbcommon0
+      - name: Extract source textures
+        run: |
+          mkdir -p extracted output
+          7z x "inspection/assets/TF_char_Textures.7z" -oextracted/archive1 -y
+          7z x "inspection/assets/TF_char_Textures 2.7z" -oextracted/archive2 -y
+      - name: Inspect Fishnet object and UV coverage without edits
+        run: |
+          cat > diagnose.py <<'PY'
+          import bpy, os, json, hashlib
+          from collections import Counter
+          src=os.path.abspath("dev/assets/TF_char_main.blend")
+          out=os.path.abspath("output")
+          os.makedirs(out,exist_ok=True)
+          bpy.ops.wm.open_mainfile(filepath=src)
+          report={"source": "dev/assets/TF_char_main.blend","target_object":"shirt_low_fishnet",
+                  "source_file_sha256":hashlib.sha256(open(src,"rb").read()).hexdigest(),
+                  "objects":[],"texture_hashes":{},"source_scene_modified":False}
+          for name in ["shirt_low_fishnet","shirt_low"]:
+              obj=bpy.data.objects.get(name)
+              if obj is None:
+                  report["objects"].append({"name":name,"found":False})
+                  continue
+              mats=[m.name if m else None for m in obj.data.materials]
+              counts=Counter()
+              for p in obj.data.polygons:
+                  mat=mats[p.material_index] if p.material_index<len(mats) else None
+                  counts[str(mat)]+=1
+              entry={"name":name,"found":True,"vertices":len(obj.data.vertices),
+                     "edges":len(obj.data.edges),"polygons":len(obj.data.polygons),
+                     "material_slots":mats,"polygon_counts_by_material":dict(counts),
+                     "uv_layers":[u.name for u in obj.data.uv_layers],
+                     "active_uv":obj.data.uv_layers.active.name if obj.data.uv_layers.active else None,
+                     "uv_polygons":[]}
+              if name=="shirt_low_fishnet" and obj.data.uv_layers.active:
+                  uv=obj.data.uv_layers.active
+                  for p in obj.data.polygons:
+                      mat=mats[p.material_index] if p.material_index<len(mats) else None
+                      coords=[[float(uv.data[i].uv.x),float(uv.data[i].uv.y)] for i in p.loop_indices]
+                      entry["uv_polygons"].append({"polygon":p.index,"material":mat,"uv":coords})
+              report["objects"].append(entry)
+          texfiles=[]
+          for root,dirs,files in os.walk("extracted"):
+              for fn in files:
+                  if fn.lower() in ("shirt_fn_color.png","shirt_fn_alpha.png"):
+                      path=os.path.join(root,fn)
+                      texfiles.append(path)
+                      report["texture_hashes"][fn+"@"+root]=hashlib.sha256(open(path,"rb").read()).hexdigest()
+          with open(os.path.join(out,"fishnet_diagnostic.json"),"w") as f: json.dump(report,f,indent=2)
+          print(json.dumps({k:v for k,v in report.items() if k!="objects"},indent=2))
+          for obj in report["objects"]:
+              print("OBJECT",obj["name"],"found",obj["found"],"polygons",obj.get("polygons"),
+                    "materials",obj.get("material_slots"),"counts",obj.get("polygon_counts_by_material"))
+          PY
+          blender -b --python diagnose.py
+          python3 - <<'PY'
+          import json,glob,os
+          from PIL import Image,ImageDraw
+          d=json.load(open("output/fishnet_diagnostic.json"))
+          obj=next((x for x in d["objects"] if x["name"]=="shirt_low_fishnet" and x["found"]),None)
+          if obj is None:
+              raise SystemExit("shirt_low_fishnet object was not found; no recolor attempted")
+          tex=glob.glob("extracted/**/shirt_fn_color.png",recursive=True)
+          if not tex:
+              raise SystemExit("shirt_fn_color.png missing")
+          base=Image.open(tex[0]).convert("RGBA")
+          overlay=Image.new("RGBA",base.size,(0,0,0,0))
+          draw=ImageDraw.Draw(overlay,"RGBA")
+          w,h=base.size
+          for p in obj["uv_polygons"]:
+              pts=[(round(u*(w-1)),round((1-v)*(h-1))) for u,v in p["uv"]]
+              if len(pts)>=3:
+                  draw.polygon(pts,fill=(20,180,255,24),outline=(0,180,255,220),width=max(1,round(w/1024)))
+          Image.alpha_composite(base,overlay).convert("RGB").save("output/fishnet_uv_on_color_texture.png")
+          alpha=glob.glob("extracted/**/shirt_fn_alpha.png",recursive=True)
+          if alpha:
+              Image.open(alpha[0]).convert("RGBA").save("output/original_fishnet_alpha.png")
+          Image.open(tex[0]).convert("RGBA").save("output/original_fishnet_color.png")
+          print({"fishnet_uv_polygon_count":len(obj["uv_polygons"]),"texture_size":base.size,
+                 "alpha_maps_found":len(alpha),"diagnostic_only":True})
+          PY
+      - name: Upload diagnostic
+        uses: actions/upload-artifact@v4
+        with:
+          name: tf-fishnet-trim-diagnostic
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
