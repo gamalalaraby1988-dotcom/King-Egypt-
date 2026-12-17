@@ -168,7 +168,7 @@ jobs:
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/render_material.py
           test -s /tmp/selene-material-front.png && test -s /tmp/selene-material-rear.png
-      - name: Render temporary hair and backpack color variants
+      - name: Render visible hair and backpack color variants from front and rear
         run: |
           set -euo pipefail
           cat > /tmp/render_variants.py <<'PY'
@@ -177,7 +177,6 @@ jobs:
           root='/tmp/selene/model'
           bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
           bpy.ops.import_scene.fbx(filepath=os.path.join(root,'Horus Selene.fbx'))
-          # Relink source textures without editing any original file.
           for mat in bpy.data.materials:
             if mat.use_nodes:
               for n in mat.node_tree.nodes:
@@ -189,95 +188,85 @@ jobs:
                       try: n.image.reload()
                       except: pass
                       break
-          def find_mat(key):
+          def material(key):
             return next((m for m in bpy.data.materials if m.name.lower()==key),None)
-          hair=find_mat('hair')
-          bag=find_mat('backpack')
-          if hair is None or bag is None:
-            raise RuntimeError('Expected independent hair and backpack materials were not found.')
-          def add_tint(mat, color, tag):
+          hair=material('hair'); bag=material('backpack')
+          if hair is None or bag is None: raise RuntimeError('Independent hair/backpack materials missing')
+          def colorize(mat, rgba, label):
             nt=mat.node_tree
             bs=next((n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'),None)
-            if bs is None: raise RuntimeError('Principled shader missing for '+mat.name)
-            base=bs.inputs.get('Base Color')
-            if base is None: raise RuntimeError('Base Color missing for '+mat.name)
-            old=[l for l in nt.links if l.to_node==bs and l.to_socket==base]
+            if bs is None: raise RuntimeError('Principled shader missing: '+mat.name)
+            socket=bs.inputs.get('Base Color')
+            if socket is None: raise RuntimeError('Base Color missing: '+mat.name)
+            old=[l for l in nt.links if l.to_node==bs and l.to_socket==socket]
             mix=nt.nodes.new('ShaderNodeMixRGB')
-            mix.blend_type='MULTIPLY'; mix.inputs[0].default_value=0.72
-            mix.inputs[2].default_value=(*color,1.0)
-            mix.label='TEMP COLOR TEST '+tag
+            mix.blend_type='MIX'
+            mix.inputs[0].default_value=0.78
+            mix.inputs[2].default_value=rgba
+            mix.label='TEMP CLEAR COLOR '+label
             if old:
               source=old[0].from_socket
               for link in old: nt.links.remove(link)
               nt.links.new(source,mix.inputs[1])
             else:
-              mix.inputs[1].default_value=tuple(base.default_value)
-            nt.links.new(mix.outputs['Color'],base)
-            return mix
+              mix.inputs[1].default_value=tuple(socket.default_value)
+            nt.links.new(mix.outputs['Color'],socket)
+            return mix,bs,socket,source if old else None
           meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
           lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
-          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
-          center=(lo+hi)*0.5; span=hi-lo; size=max(span.x,span.y,span.z,1.0)
+          top=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+top)*0.5; span=top-lo; size=max(span.x,span.y,span.z,1.0)
           def aim(o,t): o.rotation_euler=(Vector(t)-o.location).to_track_quat('-Z','Y').to_euler()
           cd=bpy.data.cameras.new('Selene Variant Camera')
           cam=bpy.data.objects.new('Selene Variant Camera',cd); bpy.context.collection.objects.link(cam)
-          cam.location=center+Vector((0,-4.5,0.05))*size; aim(cam,center)
-          cd.type='ORTHO'; cd.ortho_scale=max(span.z,span.x)*1.20
           scene=bpy.context.scene; scene.camera=cam
+          cd.type='ORTHO'; cd.ortho_scale=max(span.z,span.x)*1.22
           scene.render.engine='BLENDER_EEVEE_NEXT'
           scene.render.resolution_x=720; scene.render.resolution_y=960; scene.render.resolution_percentage=100
-          scene.render.image_settings.file_format='PNG'
-          scene.view_settings.view_transform='Standard'
+          scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'
           scene.world.color=(0.08,0.08,0.08)
-          for name,offset,power in [('Key',(2,-3,3),1300),('Fill',(-2,-2,1),750)]:
-            ld=bpy.data.lights.new(name,'AREA'); ld.energy=power; ld.shape='DISK'; ld.size=size*1.5
+          for name,offset,power in [('Key',(2,-3,3),1400),('Fill',(-2,-2,1),850)]:
+            ld=bpy.data.lights.new(name,'AREA'); ld.energy=power; ld.shape='DISK'; ld.size=size*1.4
             ob=bpy.data.objects.new(name,ld); bpy.context.collection.objects.link(ob)
             ob.location=center+Vector(offset)*size; aim(ob,center)
-          hair_colors=[
-            ('01_black',(0.24,0.22,0.20)),
-            ('02_chocolate',(0.78,0.43,0.22)),
-            ('03_burgundy',(0.62,0.20,0.30)),
-            ('04_ash_blonde',(0.98,0.80,0.56))]
-          bag_colors=[
-            ('01_black',(0.22,0.22,0.24)),
-            ('02_burgundy',(0.68,0.13,0.24)),
-            ('03_chocolate',(0.68,0.34,0.17)),
-            ('04_emerald',(0.15,0.58,0.32))]
+          looks=[
+            ('01_black',(0.055,0.045,0.04,1),(0.035,0.035,0.04,1)),
+            ('02_chocolate',(0.30,0.12,0.055,1),(0.24,0.075,0.035,1)),
+            ('03_burgundy',(0.28,0.035,0.075,1),(0.32,0.025,0.07,1)),
+            ('04_ash_blonde',(0.72,0.58,0.38,1),(0.38,0.22,0.12,1))]
           os.makedirs('/tmp/selene-variants',exist_ok=True)
-          for i,((hn,hc),(bn,bc)) in enumerate(zip(hair_colors,bag_colors),1):
-            hm=add_tint(hair,hc,hn); bm=add_tint(bag,bc,bn)
-            scene.render.filepath='/tmp/selene-variants/look-%02d-%s.png'%(i,hn)
-            bpy.ops.render.render(write_still=True)
-            # Remove temporary nodes and restore original material links before next look.
-            for mat,node in ((hair,hm),(bag,bm)):
+          for i,(name,hc,bc) in enumerate(looks,1):
+            hnode,hbs,hsock,hsource=colorize(hair,hc,'hair-'+name)
+            bnode,bbs,bsock,bsource=colorize(bag,bc,'bag-'+name)
+            for view,offset in [('front',(0,-4.8,0.04)),('rear',(0,4.8,0.04))]:
+              cam.location=center+Vector(offset)*size; aim(cam,center)
+              scene.render.filepath='/tmp/selene-variants/look-%02d-%s-%s.png'%(i,name,view)
+              bpy.ops.render.render(write_still=True)
+            for mat,node,bs,sock,source in ((hair,hnode,hbs,hsock,hsource),(bag,bnode,bbs,bsock,bsource)):
               nt=mat.node_tree
-              incoming=[l for l in nt.links if l.to_node==next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED') and l.to_socket.name=='Base Color']
-              mix_links=[l for l in incoming if l.from_node==node]
-              for l in mix_links: nt.links.remove(l)
-              src=[l for l in nt.links if l.to_node==node and l.to_socket==node.inputs[1]]
-              if src: nt.links.new(src[0].from_socket,next(n for n in nt.nodes if n.type=='BSDF_PRINCIPLED').inputs['Base Color'])
+              for link in list(nt.links):
+                if link.to_node==bs and link.to_socket==sock: nt.links.remove(link)
+              if source is not None: nt.links.new(source,sock)
               nt.nodes.remove(node)
-          print('Created four temporary coordinated hair/backpack color tests.')
+          print('Rendered 4 stronger color variants from front and rear; originals untouched.')
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/render_variants.py
           python3 - <<'PY'
-          from PIL import Image, ImageOps, ImageDraw
+          from PIL import Image, ImageDraw
           import glob, os
           files=sorted(glob.glob('/tmp/selene-variants/look-*.png'))
-          if len(files)!=4: raise SystemExit('Expected four renders, got %d'%len(files))
+          if len(files)!=8: raise SystemExit('Expected 8 front/rear renders, got %d'%len(files))
           thumbs=[]
           for f in files:
-            im=Image.open(f).convert('RGB')
-            im.thumbnail((540,720))
-            canvas=Image.new('RGB',(560,770),(28,28,28))
-            canvas.paste(im,((560-im.width)//2,10))
-            d=ImageDraw.Draw(canvas)
-            d.text((16,740),os.path.basename(f).replace('.png',''),fill=(245,235,210))
-            thumbs.append(canvas)
-          sheet=Image.new('RGB',(1120,1540),(18,18,18))
-          for i,im in enumerate(thumbs): sheet.paste(im,((i%2)*560,(i//2)*770))
-          sheet.save('/tmp/horus-selene-color-variants.jpg',quality=94)
+            im=Image.open(f).convert('RGB'); im.thumbnail((350,465))
+            tile=Image.new('RGB',(370,505),(28,28,28))
+            tile.paste(im,((370-im.width)//2,8))
+            ImageDraw.Draw(tile).text((10,480),os.path.basename(f).replace('.png',''),fill=(245,235,210))
+            thumbs.append(tile)
+          sheet=Image.new('RGB',(1480,1010),(18,18,18))
+          for i,im in enumerate(thumbs): sheet.paste(im,((i%4)*370,(i//4)*505))
+          sheet.save('/tmp/horus-selene-color-variants.jpg',quality=95)
           PY
           test -s /tmp/horus-selene-color-variants.jpg
       - uses: actions/upload-artifact@v4
