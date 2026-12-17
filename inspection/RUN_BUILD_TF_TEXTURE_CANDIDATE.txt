@@ -1,1 +1,1 @@
-Build shirt UV island connectivity diagnostic for trim isolation. No recolor or dev merge.
+Build experimental black white-trim, burgundy-trim, and camel-trim variants using isolated secondary Skirt UV islands. Preserve Fishnet alpha and geometry; inspection only, no dev merge.
