@@ -388,14 +388,10 @@ jobs:
                               touched.add(yy*w+xx)
               for k in touched:
                   i=k*4; old=px[i:i+3]
-                  lum=0.2126*old[0]+0.7152*old[1]+0.0722*old[2]
-                  if label=="black":
-                      strength=0.92
-                      col=[min(1.0,lum*(1-strength)+target[ch]*strength) for ch in range(3)]
-                  else:
-                      strength=0.88
-                      col=[min(1.0,max(0.0,target[ch]*(0.35+0.65*lum))) for ch in range(3)]
-                  px[i:i+3]=col
+                  # Every pixel covered by the confirmed orange Skirt UV faces
+                  # receives the exact selected trim color. Do not preserve old
+                  # dark texture coloration inside the trim; alpha stays untouched.
+                  px[i:i+3]=list(target)
                   # alpha channel px[i+3] is intentionally never modified
               img.pixels[:]=px
               img.filepath_raw=os.path.join(out,"shirt_trim_"+label+".png")
