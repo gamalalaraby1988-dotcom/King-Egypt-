@@ -2070,6 +2070,7 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	if width >= 6.0:
 		if color == DARK:
 			segment.material_override = _asphalt_material()
+			_add_vehicle_road_markings(segment, label, delta.length())
 		for side in [-1.0, 1.0]:
 			var paving := MeshInstance3D.new()
 			paving.name = label + ("_WestInterlockWalk" if side < 0.0 else "_EastInterlockWalk")
@@ -2106,6 +2107,39 @@ func _path_segment(parent: Node3D, label: String, start: Vector3, finish: Vector
 	collision.shape = shape
 	body.add_child(collision)
 	parent.add_child(body)
+
+
+func _add_vehicle_road_markings(segment: Node3D, label: String, road_length: float) -> void:
+	# Familiar, restrained white traffic markings sit just above the asphalt.
+	# The dashed centre line and solid lane-edge lines stay inside the vehicle lane,
+	# clear of the gold sidewalk separators and the existing collision footprint.
+	var line_material := _mat(Color(0.92, 0.91, 0.84))
+	line_material.roughness = 0.88
+	var dash_length := 2.8
+	var dash_gap := 2.4
+	var dash_count := int(floor((road_length - 1.0) / (dash_length + dash_gap)))
+	for index in range(maxi(0, dash_count)):
+		var dash := MeshInstance3D.new()
+		dash.name = label + "_CentreDash_%02d" % index
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.14, 0.025, dash_length)
+		dash.mesh = mesh
+		dash.position = Vector3(0.0, 0.195, -road_length * 0.5 + 0.5 + dash_length * 0.5 + float(index) * (dash_length + dash_gap))
+		dash.material_override = line_material
+		dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		dash.add_to_group("city_world_geometry")
+		segment.add_child(dash)
+	for side in [-1.0, 1.0]:
+		var edge_line := MeshInstance3D.new()
+		edge_line.name = label + ("_LaneEdge_R" if side > 0.0 else "_LaneEdge_L")
+		var edge_mesh := BoxMesh.new()
+		edge_mesh.size = Vector3(0.10, 0.025, maxf(0.1, road_length - 0.2))
+		edge_line.mesh = edge_mesh
+		edge_line.position = Vector3(side * 1.72, 0.195, 0.0)
+		edge_line.material_override = line_material
+		edge_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		edge_line.add_to_group("city_world_geometry")
+		segment.add_child(edge_line)
 
 
 func _clip_curb_interval(interval: Vector2, origin: Vector3, axis: Vector3, center: Vector3, basis: Vector3, half_extent: float) -> Vector2:
@@ -2862,7 +2896,28 @@ void fragment() {
 	return material
 
 
-func _asphalt_material() -> ShaderMaterial:
+func _asphalt_material() -> Material:
+	# Reuse the uploaded ambientCG Asphalt 032 PBR maps across all vehicle roads.
+	# The procedural shader remains a safe fallback if an imported map is missing.
+	var color_path := "res://assets/textures/road_asphalt032/Asphalt032_Color.jpg"
+	var normal_path := "res://assets/textures/road_asphalt032/Asphalt032_NormalGL.jpg"
+	var roughness_path := "res://assets/textures/road_asphalt032/Asphalt032_Roughness.jpg"
+	var color_map := load(color_path) as Texture2D if ResourceLoader.exists(color_path) else null
+	var normal_map := load(normal_path) as Texture2D if ResourceLoader.exists(normal_path) else null
+	var roughness_map := load(roughness_path) as Texture2D if ResourceLoader.exists(roughness_path) else null
+	if color_map != null:
+		var pbr := StandardMaterial3D.new()
+		pbr.albedo_texture = color_map
+		pbr.albedo_color = Color(0.78, 0.78, 0.78)
+		pbr.roughness = 0.96
+		pbr.uv1_scale = Vector3(3.0, 3.0, 1.0)
+		if normal_map != null:
+			pbr.normal_enabled = true
+			pbr.normal_texture = normal_map
+			pbr.normal_scale = 0.55
+		if roughness_map != null:
+			pbr.roughness_texture = roughness_map
+		return pbr
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -2875,9 +2930,9 @@ void fragment() {
 	ROUGHNESS = 0.97;
 }
 """
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	return material
+	var fallback := ShaderMaterial.new()
+	fallback.shader = shader
+	return fallback
 
 
 func _build_city_side_boundaries() -> void:
