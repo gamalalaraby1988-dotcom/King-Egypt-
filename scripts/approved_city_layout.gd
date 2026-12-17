@@ -951,10 +951,27 @@ func _build_open_fuel_station() -> void:
 	# A broad, continuous paved surface remains open on the east side for vehicles
 	# and pedestrians. Its footprint stays clear of the west parking court and
 	# the neighbouring adventure-centre building.
-	_box(station, "FuelStationForecourt", Vector3(16.0, 0.16, 24.0), Vector3(0.0, -0.08, 0.0), Color(0.34, 0.35, 0.34))
+	var forecourt := _box(station, "FuelStationForecourt", Vector3(16.0, 0.16, 24.0), Vector3(0.0, -0.08, 0.0), Color(0.22, 0.24, 0.25))
+	var forecourt_material := _mat(Color(0.22, 0.24, 0.25))
+	forecourt_material.roughness = 0.96
+	forecourt.material_override = forecourt_material
 	_add_static_box_collision(station, "FuelStationWalkableSurface", Vector3(16.0, 0.16, 24.0), Vector3(0.0, -0.08, 0.0))
-	_box(station, "FuelStationDrivewayConnector", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0), Color(0.34, 0.35, 0.34))
+	var driveway := _box(station, "FuelStationDrivewayConnector", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0), Color(0.22, 0.24, 0.25))
+	var driveway_material := _mat(Color(0.22, 0.24, 0.25))
+	driveway_material.roughness = 0.96
+	driveway.material_override = driveway_material
 	_add_static_box_collision(station, "FuelStationDrivewayWalkable", Vector3(8.0, 0.12, 5.0), Vector3(5.5, -0.02, 4.0))
+
+	# Give the imported station a restrained local fill light so its original
+	# materials remain readable under the city's broad outdoor lighting.
+	var station_fill := OmniLight3D.new()
+	station_fill.name = "HorusStationMaterialFill"
+	station_fill.position = Vector3(-1.0, 7.0, 0.0)
+	station_fill.light_color = Color(1.0, 0.88, 0.70)
+	station_fill.light_energy = 2.0
+	station_fill.omni_range = 25.0
+	station_fill.shadow_enabled = false
+	station.add_child(station_fill)
 
 	# Use the inspected original Horus GLB from Git LFS. The earlier lightweight
 	# model remains untouched as a safe fallback if the source asset cannot load.
@@ -985,6 +1002,7 @@ func _build_open_fuel_station() -> void:
 	sign.name = "FuelStationSign"
 	sign.text = "FUEL"
 	sign.position = Vector3(-0.5, 6.0, -4.4)
+	sign.rotation.y = PI
 	sign.font_size = 44
 	sign.pixel_size = 0.012
 	sign.modulate = Color(1.0, 0.9, 0.64)
