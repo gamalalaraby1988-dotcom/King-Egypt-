@@ -11,17 +11,28 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feature/horus-selene-outfit-variants
+      - name: Restore cached Blender 4.5 archive
+        uses: actions/cache@v4
+        with:
+          path: /tmp/blender.tar.xz
+          key: blender-4.5.17-linux-x64-v1
       - name: Install Blender 4.5 LTS and archive tools
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-numpy p7zip-full unrar wget xz-utils libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
-          wget --tries=3 --timeout=30 https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -O /tmp/blender.tar.xz
+          sudo apt-get install -y --no-install-recommends python3-numpy p7zip-full unrar wget aria2 xz-utils libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+          if [ ! -s /tmp/blender.tar.xz ]; then
+            aria2c --continue=true --max-tries=5 --retry-wait=5 --timeout=60 --connect-timeout=30 -x 16 -s 16 -k 1M \\
+              https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz \\
+              --dir=/tmp --out=blender.tar.xz
+          else
+            echo "Using cached Blender 4.5.17 archive."
+          fi
           test -s /tmp/blender.tar.xz
           sudo tar -xf /tmp/blender.tar.xz -C /opt
           echo "/opt/blender-4.5.17-linux-x64" >> "$GITHUB_PATH"
