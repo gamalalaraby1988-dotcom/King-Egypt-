@@ -1,1 +1,2 @@
 Build experimental black white-trim, burgundy-trim, and camel-trim variants using isolated secondary Skirt UV islands. Preserve Fishnet alpha and geometry; inspection only, no dev merge.
+Run trim-only color variants using isolated shirt_low UV polygon mask; preserve Fishnet alpha and geometry.
