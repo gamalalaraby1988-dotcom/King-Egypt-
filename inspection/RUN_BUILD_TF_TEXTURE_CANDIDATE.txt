@@ -3,3 +3,5 @@ Run trim-only color variants using isolated shirt_low UV polygon mask; preserve 
 Retry candidate after workflow syntax repair; verify trim mask audit.
 
 Rebuild using confirmed orange Skirt material-ID regions for full trim recolor; keep blue Fishnet untouched; render and audit all three variants.
+
+Rebuild: apply exact flat selected color to every pixel in all confirmed orange Skirt UV faces; preserve blue Fishnet material and alpha.
