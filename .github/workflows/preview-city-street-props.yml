@@ -24,7 +24,7 @@ jobs:
       - name: Install preview tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full blender xvfb python3-numpy assimp-utils
+          sudo apt-get install -y p7zip-full blender xvfb python3-numpy python3-pil assimp-utils
 
       - name: Extract FBX and textures into temporary workspace
         shell: bash
@@ -34,6 +34,37 @@ jobs:
           7z x assets/models/city_street_props/street_props.rar -o/tmp/street-props -y
           find /tmp/street-props -maxdepth 1 -type f -printf '%f\n' | sort > /tmp/street-props-files.txt
           test -n "$(find /tmp/street-props -maxdepth 1 -type f -iname '*.fbx' -print -quit)"
+          python3 - <<'PY'
+          from PIL import Image, ImageOps, ImageDraw
+          from pathlib import Path
+          import math
+          root = Path('/tmp/street-props')
+          files = sorted(root.glob('*.png'))
+          if not files:
+              raise SystemExit('No PNG textures were extracted')
+          cell_w, cell_h, thumb_h, label_h = 300, 235, 175, 60
+          cols = 4
+          rows = math.ceil(len(files) / cols)
+          sheet = Image.new('RGB', (cols * cell_w, rows * cell_h), '#30343a')
+          draw = ImageDraw.Draw(sheet)
+          report = []
+          for i, path in enumerate(files):
+              with Image.open(path) as src:
+                  im = src.convert('RGB')
+                  w, h = src.size
+                  report.append(f'{path.name}: {w}x{h}, mode={src.mode}, format={src.format}')
+                  thumb = ImageOps.contain(im, (cell_w - 20, thumb_h - 10))
+              x, y = (i % cols) * cell_w, (i // cols) * cell_h
+              sheet.paste(thumb, (x + (cell_w-thumb.width)//2, y + 5 + (thumb_h-thumb.height)//2))
+              name = path.name
+              draw.text((x+8, y+thumb_h+4), name[:42], fill='white')
+              draw.text((x+8, y+thumb_h+25), f'{w} x {h}', fill='#cbd5e1')
+          sheet.save('/tmp/street-props-texture-sheet.png')
+          Path('/tmp/street-props-texture-report.txt').write_text(
+              f'Textures inspected: {len(files)}\n' + '\n'.join(report) + '\n',
+              encoding='utf-8')
+          print(f'Created texture sheet for {len(files)} PNG files')
+          PY
 
       - name: Render model preview with Blender
         shell: bash
@@ -83,11 +114,11 @@ jobs:
           scene.render.filepath = '/tmp/street-props-preview.png'
           bpy.ops.render.render(write_still=True)
           with open('/tmp/street-props-model-report.txt','w') as f:
-              f.write(f"Meshes: {len(meshes)}\\n")
-              f.write(f"Bounds: {tuple(round(v,3) for v in (hi-lo))}\\n")
-              f.write("Mesh objects:\\n")
+              f.write(f"Meshes: {len(meshes)}\n")
+              f.write(f"Bounds: {tuple(round(v,3) for v in (hi-lo))}\n")
+              f.write("Mesh objects:\n")
               for o in meshes:
-                  f.write(f"- {o.name}: vertices={len(o.data.vertices)}, faces={len(o.data.polygons)}\\n")
+                  f.write(f"- {o.name}: vertices={len(o.data.vertices)}, faces={len(o.data.polygons)}\n")
           PY
           assimp export "$FBX" /tmp/street-props-converted.glb -fglb2
           test -s /tmp/street-props-converted.glb
@@ -95,7 +126,7 @@ jobs:
           test -s /tmp/street-props-preview.png
           test -s /tmp/street-props-model-report.txt
 
-      - name: Upload preview and report
+      - name: Upload preview, texture sheet and reports
         uses: actions/upload-artifact@v4
         with:
           name: street-props-model-preview
@@ -103,5 +134,7 @@ jobs:
             /tmp/street-props-preview.png
             /tmp/street-props-model-report.txt
             /tmp/street-props-files.txt
+            /tmp/street-props-texture-sheet.png
+            /tmp/street-props-texture-report.txt
           if-no-files-found: error
           retention-days: 14
