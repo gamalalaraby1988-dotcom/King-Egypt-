@@ -78,8 +78,7 @@ jobs:
               legend_y += 28
           svg_parts.append('</svg>')
           with open(os.path.join(out, "shirt_uv_material_diagnostic.svg"), "w") as f:
-              f.write("\
-".join(svg_parts))
+              f.write("\\n".join(svg_parts))
           with open(os.path.join(out, "shirt_uv_material_audit.json"), "w") as f:
               json.dump({"uv_polygon_count":len(uv_records),"material_colors":mat_colors,
                          "polygons":uv_records,
