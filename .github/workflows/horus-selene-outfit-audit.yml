@@ -168,6 +168,70 @@ jobs:
           PY
           blender -b -t 2 --python-exit-code 1 --python /tmp/render_material.py
           test -s /tmp/selene-material-front.png && test -s /tmp/selene-material-rear.png
+      - name: Identify shirt geometry by rendering each material slot
+        run: |
+          set -euo pipefail
+          cat > /tmp/render_material_slots.py <<'PY'
+          import bpy, os
+          from mathutils import Vector
+          root='/tmp/selene/model'
+          bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath=os.path.join(root,'Horus Selene.fbx'))
+          obj=next(o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.lower().startswith('main.character'))
+          slots=[(i,s.material.name if s.material else 'EMPTY') for i,s in enumerate(obj.material_slots)]
+          if not slots: raise RuntimeError('No material slots on main.character')
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          top=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+top)*0.5; span=top-lo; size=max(span.x,span.y,span.z,1.0)
+          def aim(o,t): o.rotation_euler=(Vector(t)-o.location).to_track_quat('-Z','Y').to_euler()
+          camdata=bpy.data.cameras.new('Slot Audit Camera'); cam=bpy.data.objects.new('Slot Audit Camera',camdata); bpy.context.collection.objects.link(cam)
+          camdata.type='ORTHO'; camdata.ortho_scale=max(span.z,span.x)*1.22
+          scene=bpy.context.scene; scene.camera=cam; scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=720; scene.render.resolution_y=960; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'; scene.world.color=(0.08,0.08,0.08)
+          ld=bpy.data.lights.new('Slot Audit Key','AREA'); ld.energy=1800; ld.size=size*1.5
+          light=bpy.data.objects.new('Slot Audit Key',ld); bpy.context.collection.objects.link(light); light.location=center+Vector((2,-3,3))*size; aim(light,center)
+          os.makedirs('/tmp/selene-material-slots',exist_ok=True)
+          for idx,name in slots:
+            for p in obj.data.polygons:
+              p.material_index= len(obj.data.materials) if p.material_index==idx else p.material_index
+            hi=bpy.data.materials.new('TEMP SLOT HIGHLIGHT'); hi.diffuse_color=(1.0,0.05,0.65,1.0); hi.use_nodes=True
+            bs=hi.node_tree.nodes.get('Principled BSDF'); bs.inputs['Base Color'].default_value=(1.0,0.02,0.55,1.0)
+            bs.inputs['Emission Color'].default_value=(1.0,0.0,0.35,1.0); bs.inputs['Emission Strength'].default_value=0.6
+            obj.data.materials.append(hi); hi_idx=len(obj.data.materials)-1
+            for p in obj.data.polygons:
+              if p.material_index==idx: p.material_index=hi_idx
+            safe=''.join(c if c.isalnum() or c in '-_' else '_' for c in name)
+            for view,offset in [('front',(0,-4.8,0.04)),('rear',(0,4.8,0.04))]:
+              cam.location=center+Vector(offset)*size; aim(cam,center)
+              scene.render.filepath='/tmp/selene-material-slots/slot-%02d-%s-%s.png'%(idx,safe,view)
+              bpy.ops.render.render(write_still=True)
+            for p in obj.data.polygons:
+              if p.material_index==hi_idx: p.material_index=idx
+            obj.data.materials.pop(index=hi_idx)
+          with open('/tmp/selene-material-slots/slot-report.txt','w') as f:
+            for i,n in slots: f.write('%d: %s\\n'%(i,n))
+          print('Rendered front/rear highlight for each material slot:',slots)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_material_slots.py
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import glob, os
+          files=sorted(glob.glob('/tmp/selene-material-slots/*.png'))
+          if len(files)<2: raise SystemExit('Material slot renders missing')
+          thumbs=[]
+          for f in files:
+            im=Image.open(f).convert('RGB'); im.thumbnail((260,350))
+            tile=Image.new('RGB',(280,385),(28,28,28)); tile.paste(im,((280-im.width)//2,5))
+            ImageDraw.Draw(tile).text((8,365),os.path.basename(f),fill=(245,235,210)); thumbs.append(tile)
+          cols=4; rows=(len(thumbs)+cols-1)//cols
+          sheet=Image.new('RGB',(cols*280,rows*385),(18,18,18))
+          for i,im in enumerate(thumbs): sheet.paste(im,((i%cols)*280,(i//cols)*385))
+          sheet.save('/tmp/horus-selene-material-slot-map.jpg',quality=94)
+          PY
+          test -s /tmp/horus-selene-material-slot-map.jpg
       - name: Render visible hair and backpack color variants from front and rear
         run: |
           set -euo pipefail
