@@ -5,3 +5,5 @@ Retry candidate after workflow syntax repair; verify trim mask audit.
 Rebuild using confirmed orange Skirt material-ID regions for full trim recolor; keep blue Fishnet untouched; render and audit all three variants.
 
 Rebuild: apply exact flat selected color to every pixel in all confirmed orange Skirt UV faces; preserve blue Fishnet material and alpha.
+
+Rebuild with corrected Blender bottom-up pixel row mapping for Skirt UV mask; render full character variants for final review.
