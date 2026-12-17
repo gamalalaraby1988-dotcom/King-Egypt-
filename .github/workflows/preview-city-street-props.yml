@@ -65,7 +65,9 @@ jobs:
           cam.rotation_euler = (Vector((0,0,0)) - cam.location).to_track_quat('-Z','Y').to_euler()
           scene = bpy.context.scene
           scene.camera = cam
-          scene.render.engine = 'BLENDER_EEVEE_NEXT'
+          scene.render.engine = 'BLENDER_WORKBENCH'
+          scene.display.shading.light = 'STUDIO'
+          scene.display.shading.color_type = 'MATERIAL'
           scene.render.resolution_x = 1400
           scene.render.resolution_y = 1000
           scene.render.resolution_percentage = 85
