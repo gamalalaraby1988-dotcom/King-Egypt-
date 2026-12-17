@@ -57,11 +57,7 @@ jobs:
           report={"mesh_objects":[],"materials":[],"images":[]}
           for obj in bpy.context.scene.objects:
             if obj.type=="MESH":
-              report["mesh_objects"].append({
-                "name":obj.name,
-                "vertices":len(obj.data.vertices),
-                "material_slots":[s.material.name if s.material else None for s in obj.material_slots]
-              })
+              report["mesh_objects"].append({"name":obj.name,"vertices":len(obj.data.vertices),"material_slots":[s.material.name if s.material else None for s in obj.material_slots]})
           for mat in bpy.data.materials:
             item={"name":mat.name,"diffuse_color":list(mat.diffuse_color),"image_nodes":[]}
             if mat.use_nodes:
@@ -70,8 +66,7 @@ jobs:
                   item["image_nodes"].append({"node":n.name,"image":n.image.name,"path":bpy.path.abspath(n.image.filepath)})
             report["materials"].append(item)
           for img in bpy.data.images:
-            if img.source=="FILE":
-              report["images"].append({"name":img.name,"path":bpy.path.abspath(img.filepath),"size":[img.size[0],img.size[1]]})
+            if img.source=="FILE": report["images"].append({"name":img.name,"path":bpy.path.abspath(img.filepath),"size":[img.size[0],img.size[1]]})
           with open("/tmp/selene-material-audit.json","w") as f: json.dump(report,f,indent=2)
           print(json.dumps(report,indent=2))
           PY
@@ -108,18 +103,14 @@ jobs:
           w,h=tex.size
           scale=3
           base=tex.resize((w*scale,h*scale))
-          palette=[(255,70,70,105),(70,160,255,105),(60,220,130,105),(245,190,55,105),(190,100,255,105),(255,120,190,105)]
           overlay=Image.new('RGBA',base.size,(0,0,0,0)); draw=ImageDraw.Draw(overlay)
-          masks=[]
           mi=d['materials'].index('Material.002')
           count=0
           for face in d['faces']:
             if face['material_index']!=mi: continue
             pts=[(max(0,min(w*scale-1,round(u*w*scale))),max(0,min(h*scale-1,round((1-v)*h*scale)))) for u,v in face['uv']]
             if len(pts)>=3:
-              c=(40,220,130,110)
-              draw.polygon(pts,fill=c,outline=(255,255,255,230))
-              count+=1
+              draw.polygon(pts,fill=(40,220,130,110),outline=(255,255,255,230)); count+=1
           Image.alpha_composite(base,overlay).convert('RGB').save('/tmp/selene-clothing-uv-overlay.png',quality=95)
           tex.save('/tmp/selene-clothing-texture-original.png')
           print('CLOTHING_UV_FACES=%d MATERIAL=%s TEXTURE=%s'%(count,d['materials'][mi],d['texture']))
@@ -195,8 +186,6 @@ jobs:
           light=bpy.data.objects.new('Slot Audit Key',ld); bpy.context.collection.objects.link(light); light.location=center+Vector((2,-3,3))*size; aim(light,center)
           os.makedirs('/tmp/selene-material-slots',exist_ok=True)
           for idx,name in slots:
-            for p in obj.data.polygons:
-              p.material_index= len(obj.data.materials) if p.material_index==idx else p.material_index
             hi=bpy.data.materials.new('TEMP SLOT HIGHLIGHT'); hi.diffuse_color=(1.0,0.05,0.65,1.0); hi.use_nodes=True
             bs=hi.node_tree.nodes.get('Principled BSDF'); bs.inputs['Base Color'].default_value=(1.0,0.02,0.55,1.0)
             bs.inputs['Emission Color'].default_value=(1.0,0.0,0.35,1.0); bs.inputs['Emission Strength'].default_value=0.6
@@ -264,49 +253,32 @@ jobs:
             if socket is None: raise RuntimeError('Base Color missing: '+mat.name)
             old=[l for l in nt.links if l.to_node==bs and l.to_socket==socket]
             mix=nt.nodes.new('ShaderNodeMixRGB')
-            mix.blend_type='MIX'
-            mix.inputs[0].default_value=0.78
-            mix.inputs[2].default_value=rgba
-            mix.label='TEMP CLEAR COLOR '+label
+            mix.blend_type='MIX'; mix.inputs[0].default_value=0.78; mix.inputs[2].default_value=rgba; mix.label='TEMP CLEAR COLOR '+label
             if old:
               source=old[0].from_socket
               for link in old: nt.links.remove(link)
               nt.links.new(source,mix.inputs[1])
-            else:
-              mix.inputs[1].default_value=tuple(socket.default_value)
+            else: mix.inputs[1].default_value=tuple(socket.default_value)
             nt.links.new(mix.outputs['Color'],socket)
             return mix,bs,socket,source if old else None
           meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
           pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
-          top=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts))); top=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
           center=(lo+top)*0.5; span=top-lo; size=max(span.x,span.y,span.z,1.0)
           def aim(o,t): o.rotation_euler=(Vector(t)-o.location).to_track_quat('-Z','Y').to_euler()
-          cd=bpy.data.cameras.new('Selene Variant Camera')
-          cam=bpy.data.objects.new('Selene Variant Camera',cd); bpy.context.collection.objects.link(cam)
-          scene=bpy.context.scene; scene.camera=cam
-          cd.type='ORTHO'; cd.ortho_scale=max(span.z,span.x)*1.22
-          scene.render.engine='BLENDER_EEVEE_NEXT'
-          scene.render.resolution_x=720; scene.render.resolution_y=960; scene.render.resolution_percentage=100
-          scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'
-          scene.world.color=(0.08,0.08,0.08)
+          cd=bpy.data.cameras.new('Selene Variant Camera'); cam=bpy.data.objects.new('Selene Variant Camera',cd); bpy.context.collection.objects.link(cam)
+          scene=bpy.context.scene; scene.camera=cam; cd.type='ORTHO'; cd.ortho_scale=max(span.z,span.x)*1.22
+          scene.render.engine='BLENDER_EEVEE_NEXT'; scene.render.resolution_x=720; scene.render.resolution_y=960; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'; scene.world.color=(0.08,0.08,0.08)
           for name,offset,power in [('Key',(2,-3,3),1400),('Fill',(-2,-2,1),850)]:
             ld=bpy.data.lights.new(name,'AREA'); ld.energy=power; ld.shape='DISK'; ld.size=size*1.4
-            ob=bpy.data.objects.new(name,ld); bpy.context.collection.objects.link(ob)
-            ob.location=center+Vector(offset)*size; aim(ob,center)
-          looks=[
-            ('01_black',(0.055,0.045,0.04,1),(0.035,0.035,0.04,1)),
-            ('02_chocolate',(0.30,0.12,0.055,1),(0.24,0.075,0.035,1)),
-            ('03_burgundy',(0.28,0.035,0.075,1),(0.32,0.025,0.07,1)),
-            ('04_ash_blonde',(0.72,0.58,0.38,1),(0.38,0.22,0.12,1))]
+            ob=bpy.data.objects.new(name,ld); bpy.context.collection.objects.link(ob); ob.location=center+Vector(offset)*size; aim(ob,center)
+          looks=[('01_black',(0.055,0.045,0.04,1),(0.035,0.035,0.04,1)),('02_chocolate',(0.30,0.12,0.055,1),(0.24,0.075,0.035,1)),('03_burgundy',(0.28,0.035,0.075,1),(0.32,0.025,0.07,1)),('04_ash_blonde',(0.72,0.58,0.38,1),(0.38,0.22,0.12,1))]
           os.makedirs('/tmp/selene-variants',exist_ok=True)
           for i,(name,hc,bc) in enumerate(looks,1):
-            hnode,hbs,hsock,hsource=colorize(hair,hc,'hair-'+name)
-            bnode,bbs,bsock,bsource=colorize(bag,bc,'bag-'+name)
+            hnode,hbs,hsock,hsource=colorize(hair,hc,'hair-'+name); bnode,bbs,bsock,bsource=colorize(bag,bc,'bag-'+name)
             for view,offset in [('front',(0,-4.8,0.04)),('rear',(0,4.8,0.04))]:
-              cam.location=center+Vector(offset)*size; aim(cam,center)
-              scene.render.filepath='/tmp/selene-variants/look-%02d-%s-%s.png'%(i,name,view)
-              bpy.ops.render.render(write_still=True)
+              cam.location=center+Vector(offset)*size; aim(cam,center); scene.render.filepath='/tmp/selene-variants/look-%02d-%s-%s.png'%(i,name,view); bpy.ops.render.render(write_still=True)
             for mat,node,bs,sock,source in ((hair,hnode,hbs,hsock,hsource),(bag,bnode,bbs,bsock,bsource)):
               nt=mat.node_tree
               for link in list(nt.links):
@@ -324,10 +296,8 @@ jobs:
           thumbs=[]
           for f in files:
             im=Image.open(f).convert('RGB'); im.thumbnail((350,465))
-            tile=Image.new('RGB',(370,505),(28,28,28))
-            tile.paste(im,((370-im.width)//2,8))
-            ImageDraw.Draw(tile).text((10,480),os.path.basename(f).replace('.png',''),fill=(245,235,210))
-            thumbs.append(tile)
+            tile=Image.new('RGB',(370,505),(28,28,28)); tile.paste(im,((370-im.width)//2,8))
+            ImageDraw.Draw(tile).text((10,480),os.path.basename(f).replace('.png',''),fill=(245,235,210)); thumbs.append(tile)
           sheet=Image.new('RGB',(1480,1010),(18,18,18))
           for i,im in enumerate(thumbs): sheet.paste(im,((i%4)*370,(i//4)*505))
           sheet.save('/tmp/horus-selene-color-variants.jpg',quality=95)
@@ -344,6 +314,9 @@ jobs:
             /tmp/selene-uv-data.json
             /tmp/selene-material-front.png
             /tmp/selene-material-rear.png
+            /tmp/horus-selene-material-slot-map.jpg
+            /tmp/selene-material-slots/slot-report.txt
+            /tmp/selene-material-slots/*.png
             /tmp/horus-selene-color-variants.jpg
             /tmp/selene-variants/*.png
           if-no-files-found: error
