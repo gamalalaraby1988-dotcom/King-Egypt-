@@ -1,7 +1,1 @@
-Build Fishnet-only UV overlay on original shirt_fn_color texture. No recolor or dev merge.
-
-Preview rerun after relinking all available source textures.
-
-Compare Fishnet and Skirt UV islands on original shirt texture.
-
-Render shirt-only material-ID views to verify Skirt/Fishnet placement; diagnostic only.
+Build shirt UV island connectivity diagnostic for trim isolation. No recolor or dev merge.
