@@ -116,7 +116,85 @@ func _building(parent: Node3D, id: String, title: String, at: Vector3, footprint
 			entrance.set("interaction_radius", 4.8)
 			root.add_child(entrance)
 	_add_building_lod_proxy(root, footprint, height, accent)
+	if id == "royal_palace":
+		_install_royal_palace_fbx(root, footprint, height)
 
+
+
+
+func _install_royal_palace_fbx(root: Node3D, footprint: Vector2, height: float) -> void:
+	# Load and measure the approved FBX first; keep the procedural facade visible
+	# as a safe fallback if Godot cannot import or instantiate the asset.
+	var palace_scene := load("res://assets/models/royal-palace/villa04_royal_white_gold.FBX") as PackedScene
+	if palace_scene == null:
+		push_warning("تعذر تحميل مجسم القصر الملكي؛ ستبقى الواجهة الاحتياطية ظاهرة.")
+		return
+	var palace_model := palace_scene.instantiate() as Node3D
+	if palace_model == null:
+		push_warning("ملف القصر الملكي لا ينتج Node3D صالحاً؛ ستبقى الواجهة الاحتياطية ظاهرة.")
+		return
+	palace_model.name = "RoyalPalaceFBX"
+	root.add_child(palace_model)
+	var bounds_min := Vector3(INF, INF, INF)
+	var bounds_max := Vector3(-INF, -INF, -INF)
+	var mesh_count := 0
+	var pending: Array[Node] = [palace_model]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		for child in node.get_children():
+			pending.append(child)
+		if node is MeshInstance3D:
+			var mesh_instance := node as MeshInstance3D
+			if mesh_instance.mesh == null:
+				continue
+			var local_transform := palace_model.global_transform.affine_inverse() * mesh_instance.global_transform
+			var aabb := mesh_instance.get_aabb()
+			for corner_index in range(8):
+				var corner := Vector3(
+					aabb.position.x + (aabb.size.x if (corner_index & 1) != 0 else 0.0),
+					aabb.position.y + (aabb.size.y if (corner_index & 2) != 0 else 0.0),
+					aabb.position.z + (aabb.size.z if (corner_index & 4) != 0 else 0.0)
+				)
+				var point := local_transform * corner
+				bounds_min = bounds_min.min(point)
+				bounds_max = bounds_max.max(point)
+			mesh_count += 1
+	var bounds_size := bounds_max - bounds_min
+	if mesh_count == 0 or bounds_size.x <= 0.001 or bounds_size.y <= 0.001 or bounds_size.z <= 0.001:
+		palace_model.queue_free()
+		push_warning("تعذر قياس مجسم القصر الملكي؛ ستبقى الواجهة الاحتياطية ظاهرة.")
+		return
+	var fit_scale := minf(
+		minf((footprint.x - 1.2) / bounds_size.x, (footprint.y - 1.2) / bounds_size.z),
+		(height - 0.8) / bounds_size.y
+	)
+	if fit_scale <= 0.0:
+		palace_model.queue_free()
+		push_warning("أبعاد قطعة أرض القصر غير صالحة لاحتواء المجسم.")
+		return
+	palace_model.scale = Vector3.ONE * fit_scale
+	palace_model.position = Vector3(
+		-((bounds_min.x + bounds_max.x) * 0.5) * fit_scale,
+		-bounds_min.y * fit_scale,
+		-((bounds_min.z + bounds_max.z) * 0.5) * fit_scale
+	)
+	# Replace only facade visuals; preserve the approved collision, entrances,
+	# interaction node, building label, and distant LOD proxy.
+	_hide_royal_palace_procedural_visuals(root, palace_model)
+	palace_model.add_to_group("city_world_geometry")
+	palace_model.set_meta("approved_asset_path", "res://assets/models/royal-palace/villa04_royal_white_gold.FBX")
+	palace_model.set_meta("measured_source_bounds", bounds_size)
+	palace_model.set_meta("uniform_fit_scale", fit_scale)
+
+
+func _hide_royal_palace_procedural_visuals(node: Node, palace_model: Node3D, inside_lod: bool = false) -> void:
+	if node == palace_model:
+		return
+	var keep_lod := inside_lod or node.name == "BuildingLODProxy"
+	if node is GeometryInstance3D and not keep_lod and node.name != "BuildingName":
+		(node as GeometryInstance3D).visible = false
+	for child in node.get_children():
+		_hide_royal_palace_procedural_visuals(child, palace_model, keep_lod)
 
 
 func _add_building_facade_details(root: Node3D, footprint: Vector2, height: float, accent: Color) -> void:
