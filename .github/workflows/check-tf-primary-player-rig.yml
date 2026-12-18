@@ -1,0 +1,139 @@
+name: TF Primary Player Rig Gate
+on:
+  push:
+    branches: [feature/tf-char-primary-player-integration]
+    paths:
+      - .github/workflows/check-tf-primary-player-rig.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-retarget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/tf-char-primary-player-integration
+      - name: Set up Blender
+        uses: ./.github/actions/setup-blender
+      - name: Compare original character rig with both animation sources (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-walk-run-check/output
+          cat > tf-walk-run-check/check.py <<'PY'
+          import bpy, os, json, re
+          from mathutils import Vector
+
+          root=os.path.abspath("assets")
+          target=os.path.join(root,"TF_char_main_original_textured-rigged.glb")
+          sources=[
+            ("Start Walking FBX",os.path.join(root,"Start Walking.fbx"),"fbx"),
+            ("Meshy animated GLB",os.path.join(root,"Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb"),"glb"),
+          ]
+          for p in [target]+[x[1] for x in sources]:
+            if not os.path.isfile(p) or os.path.getsize(p)==0:
+              raise RuntimeError("REQUIRED_ANIMATION_OR_CHARACTER_FILE_MISSING: "+p)
+
+          def import_asset(path,kind):
+            before=set(bpy.context.scene.objects)
+            if kind=="glb":
+              bpy.ops.import_scene.gltf(filepath=path)
+            elif kind=="fbx":
+              bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+              bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=False)
+            else:
+              raise RuntimeError("UNKNOWN_IMPORT_KIND")
+            after=[o for o in bpy.context.scene.objects if o not in before]
+            return after
+
+          def rig_report(objects):
+            arms=[o for o in objects if o.type=="ARMATURE"]
+            meshes=[o for o in objects if o.type=="MESH"]
+            result=[]
+            for arm in arms:
+              result.append({
+                "name":arm.name,
+                "bone_count":len(arm.data.bones),
+                "bones":[b.name for b in arm.data.bones],
+                "action":arm.animation_data.action.name if arm.animation_data and arm.animation_data.action else None,
+              })
+            return arms,meshes,result
+
+          def norm(name):
+            n=name.casefold()
+            for prefix in ["mixamorig:","mixamorig_","armature|","bip001 ","bip01 ","root|"]:
+              n=n.replace(prefix,"")
+            return re.sub(r"[^a-z0-9]","",n)
+
+          target_objects=import_asset(target,"glb")
+          target_arms,target_meshes,target_rigs=rig_report(target_objects)
+          if not target_arms:
+            raise RuntimeError("ORIGINAL_TEXTURED_RIGGED_GLB_HAS_NO_ARMATURE")
+          target_arm= max(target_arms,key=lambda a:len(a.data.bones))
+          target_names={norm(b.name):b.name for b in target_arm.data.bones}
+          target_mesh_report=[]
+          for mesh in target_meshes:
+            arm_mods=[m.object.name for m in mesh.modifiers if m.type=="ARMATURE" and m.object]
+            target_mesh_report.append({
+              "name":mesh.name,"vertices":len(mesh.data.vertices),
+              "armature_modifiers":arm_mods,
+              "vertex_group_count":len(mesh.vertex_groups),
+              "weighted_vertices":sum(1 for v in mesh.data.vertices if any(g.weight>0 for g in v.groups))
+            })
+
+          source_reports=[]
+          for label,path,kind in sources:
+            objects=import_asset(path,kind)
+            arms,meshes,rigs=rig_report(objects)
+            actions=[]
+            for action in bpy.data.actions:
+              if action.name not in [a.get("action") for a in rigs]:
+                # Include only actions newly imported with this source, identified by source armature names or action users.
+                if not any(a.animation_data and a.animation_data.action==action for a in arms):
+                  continue
+              bone_paths=set()
+              for fc in action.fcurves:
+                m=re.search(r'pose\.bones\["([^"]+)"\]',fc.data_path)
+                if m: bone_paths.add(m.group(1))
+              src_norm={norm(n):n for n in bone_paths}
+              exact={n for n in bone_paths if target_arm.data.bones.get(n)}
+              normalized=set(src_norm)&set(target_names)
+              actions.append({
+                "name":action.name,
+                "frame_range":[float(action.frame_range[0]),float(action.frame_range[1])],
+                "bone_tracks":len(bone_paths),
+                "exact_target_bone_tracks":len(exact),
+                "normalized_name_matches":len(normalized),
+                "exact_track_names":sorted(exact),
+              })
+            source_reports.append({
+              "source":label,"file":os.path.basename(path),
+              "rigs":rigs,"meshes":[{"name":m.name,"vertices":len(m.data.vertices)} for m in meshes],
+              "actions":actions,
+              "best_exact_match_count":max([a["exact_target_bone_tracks"] for a in actions],default=0),
+              "best_normalized_match_count":max([a["normalized_name_matches"] for a in actions],default=0)
+            })
+
+          report={
+            "status":"INSPECTION_COMPLETE_NO_SOURCE_FILES_MODIFIED",
+            "target_character":os.path.basename(target),
+            "target_armature":target_arm.name,
+            "target_bone_count":len(target_arm.data.bones),
+            "target_bones":[b.name for b in target_arm.data.bones],
+            "target_meshes":target_mesh_report,
+            "animation_sources":source_reports,
+            "decision_rule":"Direct action assignment is only safe when animation bone track names exactly match target bone names. Normalized matches require retargeting; do not merge based on approximate names alone."
+          }
+          out="tf-walk-run-check/output/retarget-compatibility.json"
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print("TF_CHARACTER_WALK_RUN_COMPATIBILITY="+json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-walk-run-check/check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-walk-run-compatibility
+          path: tf-walk-run-check/output/
+          if-no-files-found: error
+          retention-days: 14
