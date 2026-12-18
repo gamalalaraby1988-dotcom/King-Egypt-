@@ -171,6 +171,21 @@ jobs:
                       if int(node.image.size[0]) <= 1 or int(node.image.size[1]) <= 1:
                           mat.node_tree.nodes.remove(node)
 
+          # Also purge the now-unreferenced placeholder image datablocks.
+          # Blender can otherwise export orphan 1x1 images into the GLB even
+          # after their material nodes have been removed.
+          used_images = set()
+          for mat in bpy.data.materials:
+              if mat and mat.use_nodes and mat.node_tree:
+                  for node in mat.node_tree.nodes:
+                      if node.type == 'TEX_IMAGE' and node.image:
+                          used_images.add(node.image)
+          removed_placeholder_images = []
+          for image in list(bpy.data.images):
+              if image not in used_images and (int(image.size[0]) <= 1 or int(image.size[1]) <= 1):
+                  removed_placeholder_images.append(image.name)
+                  bpy.data.images.remove(image)
+
           model_objects = [o for o in scene.objects if o.type in {'MESH','ARMATURE'}]
           if not any(o.type == 'MESH' for o in model_objects):
               raise RuntimeError("No character mesh objects after import")
@@ -206,6 +221,7 @@ jobs:
               "source_rigged_glb_unchanged": True,
               "source_blend_unchanged": True,
               "removed_duplicate_object": removed,
+              "removed_placeholder_images": removed_placeholder_images,
               "materials_restored": material_report,
               "embedded_images": image_rows,
               "mesh_objects": [{"name":o.name,"vertices":len(o.data.vertices)} for o in model_objects if o.type=='MESH'],
