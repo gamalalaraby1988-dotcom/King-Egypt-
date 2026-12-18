@@ -1,0 +1,27 @@
+{
+  "status": "RETARGET_ARTIFACT_EXPORTED",
+  "source_character": "TF_char_main_original_textured-rigged.glb",
+  "character_bones": 66,
+  "clips": [
+    {
+      "clip": "walk",
+      "frames": [
+        1,
+        89
+      ],
+      "mapped_bones": 52,
+      "baked_bone_tracks": 66
+    },
+    {
+      "clip": "run",
+      "frames": [
+        0,
+        19
+      ],
+      "mapped_bones": 52,
+      "baked_bone_tracks": 66
+    }
+  ],
+  "output": "/home/runner/work/King-Egypt-/King-Egypt-/tf-retarget-output/tf_character_retargeted_walk_run.glb",
+  "note": "Generated artifact only; original project assets and player scene are unchanged."
+}
