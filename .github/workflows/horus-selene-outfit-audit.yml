@@ -312,6 +312,69 @@ jobs:
           sheet.save('/tmp/horus-selene-color-variants.jpg',quality=95)
           PY
           test -s /tmp/horus-selene-color-variants.jpg
+      - name: Isolate shirt polygons for temporary front and rear preview
+        run: |
+          set -euo pipefail
+          cat > /tmp/isolate_shirt.py <<'PY'
+          import bpy, json, os
+          from mathutils import Vector
+          bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
+          bpy.ops.import_scene.fbx(filepath='/tmp/selene/model/Horus Selene.fbx')
+          obj=next(o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.lower().startswith('main.character'))
+          body_slot=next((i for i,s in enumerate(obj.material_slots) if s.material and s.material.name.lower()=='body'),None)
+          if body_slot is None: raise RuntimeError('Body material slot not found')
+          # Candidate torso region only: central chest/abdomen, excluding the wide arm span and lower trousers.
+          selected=[]
+          for p in obj.data.polygons:
+            c=p.center
+            if p.material_index==body_slot and abs(c.x)<=0.205 and 0.695<=c.z<=1.085:
+              selected.append(p.index)
+          if len(selected)<100: raise RuntimeError('Too few shirt candidate faces: %d'%len(selected))
+          chosen=set(selected)
+          hi=bpy.data.materials.new('TEMP SHIRT POLYGON PREVIEW'); hi.diffuse_color=(1.0,0.02,0.08,1.0); hi.use_nodes=True
+          bs=hi.node_tree.nodes.get('Principled BSDF')
+          bs.inputs['Base Color'].default_value=(1.0,0.015,0.045,1.0)
+          bs.inputs['Emission Color'].default_value=(1.0,0.0,0.02,1.0)
+          bs.inputs['Emission Strength'].default_value=0.22
+          obj.data.materials.append(hi); hi_idx=len(obj.data.materials)-1
+          for p in obj.data.polygons:
+            if p.index in chosen: p.material_index=hi_idx
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          top=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+top)*0.5; span=top-lo; size=max(span.x,span.y,span.z,1.0)
+          def aim(o,t): o.rotation_euler=(Vector(t)-o.location).to_track_quat('-Z','Y').to_euler()
+          scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'
+          scene.render.resolution_x=900; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.view_settings.view_transform='Standard'
+          scene.world.color=(0.08,0.08,0.08)
+          cd=bpy.data.cameras.new('Shirt Isolation Camera'); cam=bpy.data.objects.new('Shirt Isolation Camera',cd)
+          bpy.context.collection.objects.link(cam); cd.type='ORTHO'; cd.ortho_scale=max(span.z,span.x)*1.22; scene.camera=cam
+          for name,offset in [('front',(0,-4.8,0.04)),('rear',(0,4.8,0.04))]:
+            cam.location=center+Vector(offset)*size; aim(cam,center)
+            for ld in list(bpy.data.lights): bpy.data.lights.remove(ld,do_unlink=True)
+            for nm,off,power in [('Key',(2,-3,3),1500),('Fill',(-2,-2,1),900)]:
+              ld=bpy.data.lights.new(nm,'AREA'); ld.energy=power; ld.size=size*1.4
+              light=bpy.data.objects.new(nm,ld); bpy.context.collection.objects.link(light)
+              light.location=center+Vector(off)*size; aim(light,center)
+            scene.render.filepath='/tmp/selene-shirt-isolation-'+name+'.png'
+            bpy.ops.render.render(write_still=True)
+          uv=obj.data.uv_layers.active.data
+          uvfaces=[]
+          for idx in selected:
+            p=obj.data.polygons[idx]
+            uvfaces.append([[float(uv[j].uv.x),float(uv[j].uv.y)] for j in p.loop_indices])
+          with open('/tmp/selene-shirt-isolation-report.json','w') as f:
+            json.dump({'mesh':obj.name,'material':'body','selected_face_count':len(selected),
+              'selection_rule':'body slot; abs(local X) <= 0.205; 0.695 <= local Z <= 1.085',
+              'uv_faces':uvfaces},f,indent=2)
+          print('TEMP_SHIRT_FACES=%d; original FBX and textures were not modified.'%len(selected))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/isolate_shirt.py
+          test -s /tmp/selene-shirt-isolation-front.png
+          test -s /tmp/selene-shirt-isolation-rear.png
+          test -s /tmp/selene-shirt-isolation-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: horus-selene-material-audit
