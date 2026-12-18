@@ -10,7 +10,7 @@ on:
       - assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   retarget:
     runs-on: ubuntu-latest
@@ -29,6 +29,17 @@ jobs:
           grep -q 'TF_RETARGET_RESULT=' /tmp/tf-retarget.log
           test -s tf-retarget-output/tf_character_retargeted_walk_run.glb
           test -s tf-retarget-output/retarget-report.json
+      - name: Commit generated TF Char animation asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tf-retarget-output/tf_character_retargeted_walk_run.glb tf-retarget-output/retarget-report.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Add generated TF Char walk and run animations"
+            git push origin HEAD:feature/tf-char-primary-player-integration
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: tf-char-retargeted-walk-run
