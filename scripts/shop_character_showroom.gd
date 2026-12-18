@@ -1,5 +1,5 @@
 extends Node3D
-## Reusable preview of approved, rigged character GLBs. Preview-only; no ownership changes.
+## Reusable preview of approved character GLBs. Preview-only; no ownership changes.
 
 const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
 const DISPLAY_HEIGHT := 1.7
@@ -162,11 +162,11 @@ func select_character_for_preview(character_path: String) -> bool:
 	character_root = generated_scene as Node3D
 	if character_root == null:
 		return false
-	if ShopAssetDiscovery.count_renderable_meshes(character_root) < 1 or not ShopAssetDiscovery.has_skeleton(character_root):
+	if ShopAssetDiscovery.count_renderable_meshes(character_root) < 1:
 		_debug_print_character_tree(character_root)
 		character_root.free()
 		character_root = null
-		push_warning("SHOP_SHOWROOM: rejected character candidate; a mesh and Skeleton3D are required: " + character_path)
+		push_warning("SHOP_SHOWROOM: rejected character candidate; at least one renderable mesh is required: " + character_path)
 		return false
 	character_root.name = "ShopCharacterPreview"
 	add_child(character_root)
