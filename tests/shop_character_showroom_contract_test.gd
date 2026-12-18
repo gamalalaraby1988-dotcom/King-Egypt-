@@ -52,6 +52,18 @@ func _run_contract() -> void:
 	root.add_child(showroom)
 	await process_frame
 	await process_frame
+	var selector := showroom.get_node_or_null("ShowroomUI/CharacterSelector") as HBoxContainer
+	if not is_instance_valid(selector) or selector.get_child_count() != 3:
+		_fail("the complete-color outfit selector must contain exactly three options")
+		return
+	for button_name in ["OutfitButtonBlack", "OutfitButtonBurgundy", "OutfitButtonCamel"]:
+		if selector.get_node_or_null(button_name) == null:
+			_fail("a complete-color outfit option is missing: " + button_name)
+			return
+	var selected_label := showroom.get_node_or_null("ShowroomUI/SelectedOutfitLabel") as Label
+	if not is_instance_valid(selected_label) or not selected_label.text.contains("أسود"):
+		_fail("the default complete-color outfit selection is not displayed")
+		return
 	var avatar := showroom.get_node_or_null("ShopCharacterPreview")
 	if not is_instance_valid(avatar):
 		_fail("existing character asset was not instantiated")
@@ -67,7 +79,7 @@ func _run_contract() -> void:
 	if ShopAssetDiscovery.count_renderable_meshes(avatar) < 1 or not ShopAssetDiscovery.has_skeleton(avatar):
 		_fail("character preview must contain a mesh and Skeleton3D")
 		return
-	print("SHOP_CHARACTER_SHOWROOM_RESULT status=passed candidates=", candidates.size(), " nested_glTF=passed")
+	print("SHOP_CHARACTER_SHOWROOM_RESULT status=passed candidates=", candidates.size(), " color_outfits=3 nested_glTF=passed")
 	quit(0)
 
 func _fail(reason: String) -> void:
