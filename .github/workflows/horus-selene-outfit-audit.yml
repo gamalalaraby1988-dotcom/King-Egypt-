@@ -391,5 +391,8 @@ jobs:
             /tmp/selene-material-slots/*.png
             /tmp/horus-selene-color-variants.jpg
             /tmp/selene-variants/*.png
+            /tmp/selene-shirt-isolation-front.png
+            /tmp/selene-shirt-isolation-rear.png
+            /tmp/selene-shirt-isolation-report.json
           if-no-files-found: error
           retention-days: 14
