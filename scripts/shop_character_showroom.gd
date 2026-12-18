@@ -3,15 +3,21 @@ extends Node3D
 
 const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
 const DISPLAY_HEIGHT := 1.7
+const TF_COLOR_OUTFITS := [
+	{"file": "tf_character_black.glb", "label": "أسود", "button_name": "OutfitButtonBlack"},
+	{"file": "tf_character_burgundy.glb", "label": "عنابي", "button_name": "OutfitButtonBurgundy"},
+	{"file": "tf_character_camel.glb", "label": "جملي", "button_name": "OutfitButtonCamel"}
+]
 
 var character_root: Node3D
 var camera: Camera3D
 var _touch_index := -1
 var _last_pointer := Vector2.ZERO
 var _character_paths: Array[String] = []
+var selected_outfit_label: Label
 
 func _ready() -> void:
-	_character_paths = ShopAssetDiscovery.discover_character_assets()
+	_character_paths = _discover_tf_color_outfits()
 	_build_stage()
 	_build_camera()
 	_build_ui()
@@ -100,6 +106,13 @@ func _build_ui() -> void:
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color("#eee6d5"))
 	layer.add_child(hint)
+	selected_outfit_label = Label.new()
+	selected_outfit_label.name = "SelectedOutfitLabel"
+	selected_outfit_label.text = "الإطلالة المحددة: أسود"
+	selected_outfit_label.position = Vector2(22.0, 78.0)
+	selected_outfit_label.add_theme_font_size_override("font_size", 17)
+	selected_outfit_label.add_theme_color_override("font_color", Color("#e4bd70"))
+	layer.add_child(selected_outfit_label)
 	var selector := HBoxContainer.new()
 	selector.name = "CharacterSelector"
 	selector.position = Vector2(22.0, 92.0)
@@ -107,11 +120,28 @@ func _build_ui() -> void:
 	layer.add_child(selector)
 	for character_path in _character_paths:
 		var button := Button.new()
-		button.text = character_path.get_file().get_basename()
-		button.custom_minimum_size = Vector2(150.0, 40.0)
+		var outfit := _get_tf_outfit_data(character_path)
+		button.name = str(outfit.get("button_name", "OutfitButton"))
+		button.text = str(outfit.get("label", "إطلالة"))
+		button.custom_minimum_size = Vector2(104.0, 44.0)
 		button.add_theme_color_override("font_color", Color("#f1d28d"))
 		button.pressed.connect(func() -> void: select_character_for_preview(character_path))
 		selector.add_child(button)
+
+func _discover_tf_color_outfits() -> Array[String]:
+	var discovered := ShopAssetDiscovery.discover_character_assets()
+	var selected: Array[String] = []
+	for outfit in TF_COLOR_OUTFITS:
+		var expected_path := "res://assets/models/characters/" + str(outfit.get("file", ""))
+		if discovered.has(expected_path):
+			selected.append(expected_path)
+	return selected
+
+func _get_tf_outfit_data(character_path: String) -> Dictionary:
+	for outfit in TF_COLOR_OUTFITS:
+		if character_path.get_file() == str(outfit.get("file", "")):
+			return outfit
+	return {}
 
 func select_character_for_preview(character_path: String) -> bool:
 	if not _character_paths.has(character_path) or not FileAccess.file_exists(character_path):
@@ -141,6 +171,8 @@ func select_character_for_preview(character_path: String) -> bool:
 	add_child(character_root)
 	await get_tree().process_frame
 	_fit_character_to_platform()
+	if is_instance_valid(selected_outfit_label):
+		selected_outfit_label.text = "الإطلالة المحددة: " + str(_get_tf_outfit_data(character_path).get("label", "إطلالة"))
 	return true
 
 func _fit_character_to_platform() -> void:
