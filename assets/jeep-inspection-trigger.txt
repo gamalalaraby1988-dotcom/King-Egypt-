@@ -1,0 +1,1 @@
+Trigger refreshed UV and material assignment inspection for the Jeep Renegade 2016 OBJ source. Revision: 2026-12-01T02:20Z. No game assets or scenes changed.

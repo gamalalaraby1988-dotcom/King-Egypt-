@@ -107,10 +107,10 @@ const CITY_ADVENTURES := {
 	"city_adventure_survival": {"title": "سباق النجاة", "description": "اعبر نقاط المسار المحددة في شوارع المدينة بالترتيب."}
 }
 const CITY_ADVENTURE_STAGES := {
-	"city_adventure_rescue": [Vector3(-75.0, 0.15, 20.9), Vector3(-75.0, 0.15, 0.9)],
-	"city_adventure_treasure": [Vector3(-30.0, 0.15, -23.6), Vector3(0.0, 0.15, 6.4), Vector3(60.0, 0.15, 36.4)],
-	"city_adventure_message": [Vector3(75.0, 0.15, 0.9), Vector3(75.0, 0.15, 20.9), Vector3(60.0, 0.15, -23.6)],
-	"city_adventure_survival": [Vector3(-60.0, 0.15, 45.0), Vector3(-30.0, 0.15, 45.0), Vector3(0.0, 0.15, 45.0), Vector3(30.0, 0.15, 45.0), Vector3(60.0, 0.15, 45.0)]
+	"city_adventure_rescue": [Vector3(-150.0, 0.15, 31.35), Vector3(-150.0, 0.15, 1.35)],
+	"city_adventure_treasure": [Vector3(-60.0, 0.15, -35.4), Vector3(0.0, 0.15, 9.6), Vector3(60.0, 0.15, 56.1)],
+	"city_adventure_message": [Vector3(120.0, 0.15, 9.6), Vector3(150.0, 0.15, 31.35), Vector3(120.0, 0.15, -35.4)],
+	"city_adventure_survival": [Vector3(-123.744, 0.15, 68.744), Vector3(-66.970, 0.15, 106.679), Vector3(0.0, 0.15, 120.0), Vector3(66.970, 0.15, 106.679), Vector3(123.744, 0.15, 68.744)]
 }
 
 const MAX_CURRENCY_BALANCE := 2000000000
@@ -766,21 +766,17 @@ func _update_interaction_hud() -> void:
 	var player_is_busy: bool = is_instance_valid(player) and (bool(player.get("sitting")) or bool(player.get("animal_riding")))
 	var city_root := get_tree().current_scene
 	var nearby_vehicle: Node3D = city_root.get("city_vehicle") as Node3D if is_instance_valid(city_root) else null
-	var nearby_scooter: Node3D = city_root.get("city_scooter") as Node3D if is_instance_valid(city_root) else null
 	var vehicle_in_range := not GameModeManager.is_online_ready() and not player_is_busy and is_instance_valid(nearby_vehicle) and is_instance_valid(player) and player.global_position.distance_to(nearby_vehicle.global_position) <= 5.0
-	var scooter_in_range := not GameModeManager.is_online_ready() and not player_is_busy and is_instance_valid(nearby_scooter) and is_instance_valid(player) and player.global_position.distance_to(nearby_scooter.global_position) <= 5.0
-	var has_interaction: bool = (is_instance_valid(nearest_interactable) or vehicle_in_range or scooter_in_range) and not player_is_busy
-	interact_button.visible = true
+	# The scooter has its own dedicated summon/dismount control; do not advertise it as a hand-button interaction.
+	var has_interaction: bool = (is_instance_valid(nearest_interactable) or vehicle_in_range) and not player_is_busy
+	interact_button.visible = has_interaction
 	interact_button.text = "✋"
-	interact_button.add_theme_font_size_override("font_size", 28)
+	interact_button.add_theme_font_size_override("font_size", 34)
 	var hand_color := Color(0.20, 0.62, 1.0, 1.0) if has_interaction else Color.WHITE
 	interact_button.add_theme_color_override("font_color", hand_color)
 	interact_button.add_theme_color_override("font_hover_color", hand_color)
 	interact_button.add_theme_color_override("font_pressed_color", hand_color)
-	if scooter_in_range:
-		interact_button.tooltip_text = "ركوب السكوتر" if CityLanguage.get_language() == "ar" else "Ride scooter"
-		prompt_label.text = "اقتربت من السكوتر — اضغط زر التفاعل للركوب."
-	elif vehicle_in_range:
+	if vehicle_in_range:
 		interact_button.tooltip_text = "ركوب السيارة" if CityLanguage.get_language() == "ar" else "Enter vehicle"
 		prompt_label.text = "اقتربت من السيارة — اضغط زر التفاعل للركوب."
 	elif has_interaction:
@@ -2284,10 +2280,26 @@ func _build_ui() -> void:
 	root_control.add_child(navigation_cancel_button)
 
 	interact_button = Button.new()
-	interact_button.text = "تفاعل"
+	interact_button.name = "PrimaryWorldInteractionButton"
+	interact_button.text = "✋"
+	interact_button.tooltip_text = CityLanguage.translate("interaction_approach")
 	interact_button.visible = false
-	interact_button.position = Vector2(18, 120)
-	interact_button.size = Vector2(130, 54)
+	interact_button.anchor_left = 1.0
+	interact_button.anchor_right = 1.0
+	interact_button.anchor_top = 1.0
+	interact_button.anchor_bottom = 1.0
+	# اترك عمود أزرار السيارة والسكوتر على اليمين، وضع زر اليد يساره حتى لا تتداخل الأزرار.
+	var interaction_viewport_size := get_viewport().get_visible_rect().size
+	var interaction_control_scale := clampf(minf(interaction_viewport_size.x, interaction_viewport_size.y) / 720.0, 0.58, 1.0)
+	var interaction_vehicle_column_width := 142.0 * interaction_control_scale
+	var interaction_vehicle_right_margin := 7.0 * interaction_control_scale
+	var interaction_column_gap := 12.0 * interaction_control_scale
+	interact_button.offset_right = -(interaction_vehicle_column_width + interaction_vehicle_right_margin + interaction_column_gap)
+	interact_button.offset_left = interact_button.offset_right - 90.0
+	interact_button.offset_top = -132.0
+	interact_button.offset_bottom = -42.0
+	interact_button.custom_minimum_size = Vector2(90.0, 90.0)
+	interact_button.add_theme_font_size_override("font_size", 34)
 	interact_button.pressed.connect(interact)
 	root_control.add_child(interact_button)
 

@@ -1,0 +1,57 @@
+name: Prepare Road Asphalt Assets
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - "Asphalt032_1K-JPG.zip"
+      - ".github/workflows/prepare-road-asphalt-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract-and-commit-road-textures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          fetch-depth: 0
+
+      - name: Extract selected asphalt maps
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s Asphalt032_1K-JPG.zip
+          mkdir -p assets/textures/road_asphalt032
+          unzip -Z1 Asphalt032_1K-JPG.zip > /tmp/archive-files.txt
+          for map in Color NormalGL Roughness; do
+            entry="$(grep -E '(^|/)Asphalt032_1K-JPG_'"${map}"'\.jpg$' /tmp/archive-files.txt | head -n 1)"
+            test -n "$entry"
+            unzip -p Asphalt032_1K-JPG.zip "$entry" > "assets/textures/road_asphalt032/Asphalt032_${map}.jpg"
+            test -s "assets/textures/road_asphalt032/Asphalt032_${map}.jpg"
+          done
+          cat > assets/textures/road_asphalt032/README.md <<'EOF'
+          # Road asphalt texture
+          Extracted from Asphalt032_1K-JPG.zip for the isolated KING OF EGYPT CITY road scene.
+          Maps: Color, NormalGL, Roughness. Displacement is intentionally not used.
+          Source: ambientCG Asphalt 032, CC0.
+          EOF
+
+      - name: Commit extracted maps to development branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/textures/road_asphalt032
+          if git diff --cached --quiet; then
+            echo "No road texture changes to commit."
+            exit 0
+          fi
+          git commit -m "Prepare clean asphalt texture assets for modern road"
+          git push origin HEAD:feature/expanded-city-master-plan

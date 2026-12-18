@@ -1,0 +1,181 @@
+name: Project toolchain cache and verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/project-toolchain.yml
+      - docs/PROJECT_TOOLCHAIN_AR.md
+      - tools/requirements-ci.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-toolchain-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-toolchain:
+    name: Install cached tools and verify versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout project with Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Install system utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl xz-utils unzip zip p7zip-full git-lfs jq file \
+            libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+          git lfs install --local
+          git lfs version
+          7z i >/dev/null
+          jq --version
+          file --version | sed -n '1p'
+
+      - name: Restore cached Godot, export templates and Blender
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/king-egypt-toolchain/godot
+            ${{ runner.temp }}/king-egypt-toolchain/blender-4.5.17-linux-x64
+            ${{ runner.temp }}/king-egypt-toolchain/godot-templates
+          key: ${{ runner.os }}-king-egypt-toolchain-godot-4.7.2-blender-4.5.17-v1
+
+      - name: Install Godot 4.7.2 when cache is empty
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/king-egypt-toolchain"
+          GODOT_DIR="$ROOT/godot"
+          GODOT_BIN="$GODOT_DIR/Godot_v4.7.2-stable_linux.x86_64"
+          mkdir -p "$GODOT_DIR"
+          if [ ! -x "$GODOT_BIN" ]; then
+            curl -fL --retry 3 \
+              "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+              -o "$ROOT/godot-4.7.2.zip"
+            unzip -oq "$ROOT/godot-4.7.2.zip" -d "$GODOT_DIR"
+            chmod +x "$GODOT_BIN"
+          else
+            echo "GODOT_CACHE_HIT: 4.7.2"
+          fi
+          "$GODOT_BIN" --headless --version
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Install matching Godot 4.7.2 export templates when cache is empty
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/king-egypt-toolchain"
+          TEMPLATE_DIR="$ROOT/godot-templates"
+          TEMPLATE_MARKER="$TEMPLATE_DIR/version.txt"
+          mkdir -p "$TEMPLATE_DIR"
+          if [ ! -s "$TEMPLATE_MARKER" ]; then
+            curl -fL --retry 3 \
+              "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" \
+              -o "$ROOT/godot-templates.tpz"
+            mkdir -p "$ROOT/godot-templates-unpack"
+            unzip -oq "$ROOT/godot-templates.tpz" -d "$ROOT/godot-templates-unpack"
+            cp -a "$ROOT/godot-templates-unpack/templates/." "$TEMPLATE_DIR/"
+            printf '4.7.2.stable\n' > "$TEMPLATE_MARKER"
+          else
+            echo "GODOT_EXPORT_TEMPLATES_CACHE_HIT: 4.7.2.stable"
+          fi
+          test -s "$TEMPLATE_MARKER"
+          GODOT_USER_TEMPLATES="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$GODOT_USER_TEMPLATES"
+          cp -a "$TEMPLATE_DIR/." "$GODOT_USER_TEMPLATES/"
+          echo "GODOT_EXPORT_TEMPLATES=$GODOT_USER_TEMPLATES" >> "$GITHUB_ENV"
+          test -s "$GODOT_USER_TEMPLATES/version.txt"
+
+      - name: Install Blender 4.5.17 LTS when cache is empty
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/king-egypt-toolchain"
+          BLENDER_DIR="$ROOT/blender-4.5.17-linux-x64"
+          BLENDER_BIN="$BLENDER_DIR/blender"
+          ARCHIVE="$ROOT/blender-4.5.17-linux-x64.tar.xz"
+          mkdir -p "$ROOT"
+          if [ ! -x "$BLENDER_BIN" ]; then
+            curl -fL --retry 3 \
+              "https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz" \
+              -o "$ARCHIVE"
+            curl -fL --retry 3 \
+              "https://download.blender.org/release/Blender4.5/blender-4.5.17.sha256" \
+              -o "$ARCHIVE.sha256"
+            grep -F "blender-4.5.17-linux-x64.tar.xz" "$ARCHIVE.sha256" | sed "s#  #  $ROOT/#" > "$ROOT/blender-checksum.txt"
+            (cd "$ROOT" && sha256sum -c blender-checksum.txt)
+            tar -xJf "$ARCHIVE" -C "$ROOT"
+          else
+            echo "BLENDER_CACHE_HIT: 4.5.17"
+          fi
+          test -x "$BLENDER_BIN"
+          "$BLENDER_BIN" --version
+          echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
+
+      - name: Set up Python and restore pip cache
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tools/requirements-ci.txt
+
+      - name: Install pinned asset-inspection libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/requirements-ci.txt
+          python - <<'PY'
+          import PIL, numpy, trimesh
+from importlib.metadata import version
+          print("Pillow:", PIL.__version__)
+          print("NumPy:", numpy.__version__)
+          print("trimesh:", trimesh.__version__)
+          print("pygltflib:", version("pygltflib"))
+          PY
+
+      - name: Verify Blender headless import and EGL libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BLENDER_BIN" --background --factory-startup --python-expr \
+            "import bpy; print('BLENDER_HEADLESS_OK:', bpy.app.version_string); assert bpy.app.version[:2] == (4,5)"
+          ldconfig -p | grep -E 'libEGL.so|libGL.so' | sed -n '1,5p'
+
+      - name: Verify toolchain manifest and report
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p toolchain-report
+          {
+            echo "# KING OF EGYPT CITY toolchain verification"
+            echo
+            echo "- Godot: $("$GODOT_BIN" --headless --version)"
+            echo "- Blender: $("$BLENDER_BIN" --version | sed -n '1p')"
+            echo "- Git LFS: $(git lfs version)"
+            echo "- Python: $(python --version)"
+            echo "- 7-Zip: $(7z i | head -1)"
+            echo "- ZIP: $(zip -v | sed -n '1p')"
+            echo
+            echo "All required toolchain smoke checks passed."
+          } | tee toolchain-report/PROJECT_TOOLCHAIN_REPORT.md
+
+      - name: Upload toolchain verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-egypt-project-toolchain-report
+          path: toolchain-report/PROJECT_TOOLCHAIN_REPORT.md
+          if-no-files-found: error
+          retention-days: 30

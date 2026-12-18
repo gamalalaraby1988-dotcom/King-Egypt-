@@ -1,0 +1,165 @@
+name: Inspect Realistic Deer GLB
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/inspect-realistic-deer-glb.yml
+      - assets/Realistic+Deer_GLB.zip
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Validate archive and inventory
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, pathlib, hashlib
+          p=pathlib.Path("assets/Realistic+Deer_GLB.zip")
+          if not p.is_file(): raise SystemExit(f"Missing archive: {p}")
+          print("ZIP_BYTES",p.stat().st_size)
+          print("ZIP_SHA256",hashlib.sha256(p.read_bytes()).hexdigest())
+          with zipfile.ZipFile(p) as z:
+              bad=z.testzip()
+              if bad: raise SystemExit("ZIP integrity failed at "+bad)
+              files=[i for i in z.infolist() if not i.is_dir()]
+              print("ZIP_INTEGRITY_PASS")
+              print("FILE_COUNT",len(files))
+              for i in files: print("FILE",i.filename,"BYTES",i.file_size)
+              glbs=[i for i in files if i.filename.lower().endswith(".glb")]
+              if not glbs: raise SystemExit("No .glb file found in archive")
+              pathlib.Path("deer-extracted").mkdir(exist_ok=True)
+              for i in glbs: 
+                  target=pathlib.Path("deer-extracted")/pathlib.Path(i.filename).name
+                  target.write_bytes(z.read(i))
+          PY
+
+      - name: Inspect GLB structure, meshes, materials and textures
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pygltflib pillow numpy
+          python3 - <<'PY'
+          from pygltflib import GLTF2
+          from pathlib import Path
+          import json, struct
+          report=["# Realistic Deer GLB — technical inspection",""]
+          glbs=list(Path("deer-extracted").glob("*.glb"))
+          if not glbs: raise SystemExit("Extracted GLB not found")
+          for path in glbs:
+              g=GLTF2().load(str(path))
+              report += [f"## {path.name}","",f"- File size: {path.stat().st_size:,} bytes",
+                         f"- Scenes: {len(g.scenes or [])}",f"- Nodes: {len(g.nodes or [])}",
+                         f"- Meshes: {len(g.meshes or [])}",f"- Materials: {len(g.materials or [])}",
+                         f"- Textures: {len(g.textures or [])}",f"- Images: {len(g.images or [])}",
+                         f"- Skins/armatures: {len(g.skins or [])}",f"- Animations: {len(g.animations or [])}","",
+                         "### Mesh primitives"]
+              for mi,m in enumerate(g.meshes or []):
+                  for pi,p in enumerate(m.primitives or []):
+                      report.append(f"- Mesh {mi} ({m.name or 'unnamed'}), primitive {pi}: mode={p.mode}, material={p.material}, indices_accessor={p.indices}, attributes={list((p.attributes.__dict__ if p.attributes else {}).keys())}")
+              report += ["","### Materials"]
+              for i,m in enumerate(g.materials or []):
+                  report.append(f"- {i}: {m.name or 'unnamed'}; PBR={bool(m.pbrMetallicRoughness)}; alphaMode={m.alphaMode}; doubleSided={m.doubleSided}")
+              report += ["","### Embedded images"]
+              for i,img in enumerate(g.images or []):
+                  report.append(f"- {i}: {img.name or 'unnamed'}; mimeType={img.mimeType}; uri={img.uri}; bufferView={img.bufferView}")
+              report += ["","### Animation names"]
+              report += [f"- {a.name or 'unnamed'}" for a in (g.animations or [])] or ["- None"]
+          Path("deer-inspection-report.md").write_text("\n".join(report)+"\n")
+          print("\n".join(report))
+          PY
+
+      - name: Render multi-angle preview and collect dimensions
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
+          mkdir -p deer-preview
+          GLB_PATH="$(find deer-extracted -iname '*.glb' -print -quit)"
+          export GLB_PATH
+          cat > /tmp/render_deer.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=os.environ["GLB_PATH"])
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("GLB imported but contains no mesh objects")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)*0.5
+          dims=hi-lo
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_WORKBENCH'
+          scene.display.shading.light='STUDIO'
+          scene.display.shading.color_type='MATERIAL'
+          scene.display.shading.show_shadows=True
+          scene.display.shading.show_cavity=True
+          scene.display.shading.cavity_type='BOTH'
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=1000
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.view_settings.view_transform='Standard'
+          span=max(dims.length,1.0)
+          cam_data=bpy.data.cameras.new("DeerPreviewCamera")
+          cam=bpy.data.objects.new("DeerPreviewCamera",cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          cam.data.type='ORTHO'
+          cam.data.ortho_scale=span*1.35
+          views=[("front",Vector((0,-1,0.22))),("side",Vector((1,0,0.18))),
+                 ("rear",Vector((0,1,0.22))),("three-quarter",Vector((1,-1,0.35))),
+                 ("top",Vector((0,0,1)))]
+          for name,direction in views:
+              cam.location=center+direction.normalized()*span*2.8
+              cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+              scene.render.filepath=os.path.abspath("deer-preview/"+name+".png")
+              bpy.ops.render.render(write_still=True)
+          report={"mesh_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),
+                  "polygons":sum(len(o.data.polygons) for o in meshes),
+                  "triangles":sum(sum(max(0,len(p.vertices)-2) for p in o.data.polygons) for o in meshes),
+                  "dimensions_model_units":[round(float(x),5) for x in dims],
+                  "bounds_min":[round(float(x),5) for x in lo],
+                  "bounds_max":[round(float(x),5) for x in hi],
+                  "materials":len(bpy.data.materials),
+                  "uv_layers":sum(len(o.data.uv_layers) for o in meshes),
+                  "actions":[a.name for a in bpy.data.actions]}
+          with open("deer-preview/geometry-report.json","w") as f: json.dump(report,f,indent=2)
+          print("DEER_GEOMETRY_REPORT",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_deer.py
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          names=["front","side","rear","three-quarter","top"]
+          sheet=Image.new("RGB",(1800,1500),(28,30,34))
+          for i,n in enumerate(names):
+              im=Image.open(Path("deer-preview")/(n+".png")).convert("RGB")
+              im.thumbnail((880,700))
+              x=(i%2)*900+(900-im.width)//2
+              y=(i//2)*500+5
+              sheet.paste(im,(x,y))
+              ImageDraw.Draw(sheet).text(((i%2)*900+20,(i//2)*500+470),n.upper(),fill="white")
+          sheet.save("deer-preview/realistic-deer-five-view-preview.png")
+          PY
+
+      - name: Upload deer inspection and previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: realistic-deer-glb-inspection
+          path: |
+            deer-inspection-report.md
+            deer-preview/
+          if-no-files-found: error
+          retention-days: 14

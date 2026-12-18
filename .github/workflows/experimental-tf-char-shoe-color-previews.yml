@@ -1,0 +1,548 @@
+name: Experimental TF Character Outfit Color Previews
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/experimental-tf-char-shoe-color-previews.yml
+permissions:
+  contents: read
+jobs:
+  render-shoe-color-previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install archive tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Install NumPy for Blender Python
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y python3-numpy python3-pil
+          blender -b --python-expr "import numpy; print(numpy.__version__)"
+      - name: Stage original character OBJ and its supplied textures
+        run: |
+          set -euo pipefail
+          mkdir -p shoe-color-previews/source shoe-color-previews/source/textures
+          7z t "assets/TF_char_Textures.7z"
+          7z t "assets/TF_char_Textures 2.7z"
+          7z x "assets/TF_char_Textures.7z" -oshoe-color-previews/a1 -y >/dev/null
+          7z x "assets/TF_char_Textures 2.7z" -oshoe-color-previews/a2 -y >/dev/null
+          cp assets/TF_char_main.obj shoe-color-previews/source/TF_char_main.obj
+          cp shoe-color-previews/a1/TF_char_Textures/lowerbody_color.png shoe-color-previews/source/textures/
+          cp shoe-color-previews/a1/TF_char_Textures/lowerbody_normal.png shoe-color-previews/source/textures/
+          cp shoe-color-previews/a1/TF_char_Textures/shirt_fn_alpha.png shoe-color-previews/source/textures/
+          cp shoe-color-previews/a1/TF_char_Textures/shirt_fn_color.png shoe-color-previews/source/textures/
+          cp shoe-color-previews/a1/TF_char_Textures/shirt_normal.png shoe-color-previews/source/textures/
+          cp shoe-color-previews/a1/TF_char_Textures/hair_normal.png shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/bag_low-color.png" shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/bag_low-normal.png" shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/body_low-color_.png" shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/body_normal_.png" shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/eye_color.jpg" shoe-color-previews/source/textures/
+          cp "shoe-color-previews/a2/TF_char_Textures 2/hair_color.png" shoe-color-previews/source/textures/
+          cat > shoe-color-previews/source/TF_char_main.mtl <<'MTL'
+          newmtl boot
+          Ka 0.12 0.12 0.12
+          Kd 0.28 0.25 0.22
+          Ks 0.18 0.18 0.18
+          Ns 24
+          newmtl pant
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/lowerbody_color.png
+          bump -bm 0.35 textures/lowerbody_normal.png
+          newmtl Skirt
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/lowerbody_color.png
+          bump -bm 0.35 textures/lowerbody_normal.png
+          newmtl body_
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/body_low-color_.png
+          bump -bm 0.3 textures/body_normal_.png
+          newmtl eye
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/eye_color.jpg
+          newmtl Hair_main
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/hair_color.png
+          bump -bm 0.25 textures/hair_normal.png
+          newmtl Fishnet
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/shirt_fn_color.png
+          map_d textures/shirt_fn_alpha.png
+          bump -bm 0.3 textures/shirt_normal.png
+          newmtl bag
+          Ka 1 1 1
+          Kd 1 1 1
+          map_Kd textures/bag_low-color.png
+          bump -bm 0.3 textures/bag_low-normal.png
+          MTL
+      - name: Render full-character previews with coordinated outfit colors
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/render.py <<'PY'
+          import bpy, os
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path(__file__).parent
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          scene=bpy.context.scene
+          # Remove the unwanted bag from the character preview; preserve the source OBJ untouched.
+          for ob in scene.objects:
+              if ob.type=='MESH' and ob.name.startswith('bag_low'):
+                  ob.hide_render=True
+                  ob.hide_viewport=True
+          meshes=[o for o in scene.objects if o.type=='MESH' and not o.name.startswith('bag_low')]
+          if not meshes:
+              raise RuntimeError('OBJ import produced no character meshes')
+          boots=[o for o in meshes if o.name in {'boot_low','boot_low_2'} or o.name.startswith('boot_low')]
+          if not boots:
+              raise RuntimeError('Could not find the two boot_low shoe meshes')
+          tex=root/'source'/'textures'
+          def img(name,noncolor=False):
+              im=bpy.data.images.load(str(tex/name),check_existing=True)
+              if noncolor: im.colorspace_settings.name='Non-Color'
+              return im
+          specs={
+            'pant':('lowerbody_color.png','lowerbody_normal.png',None),
+            'Skirt':('lowerbody_color.png','lowerbody_normal.png',None),
+            'body_':('body_low-color_.png','body_normal_.png',None),
+            'eye':('eye_color.jpg',None,None),
+            'Hair_main':('hair_color.png','hair_normal.png',None),
+            'Fishnet':('shirt_fn_color.png','shirt_normal.png','shirt_fn_alpha.png'),
+            'bag':('bag_low-color.png','bag_low-normal.png',None),
+          }
+          for name,(color,normal,alpha) in specs.items():
+              mat=bpy.data.materials.get(name)
+              if mat is None: continue
+              mat.use_nodes=True
+              nodes=mat.node_tree.nodes; links=mat.node_tree.links
+              bs=next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
+              if color:
+                  c=nodes.new('ShaderNodeTexImage'); c.image=img(color); links.new(c.outputs['Color'],bs.inputs['Base Color'])
+              if normal:
+                  n=nodes.new('ShaderNodeTexImage'); n.image=img(normal,True)
+                  bump=nodes.new('ShaderNodeNormalMap'); links.new(n.outputs['Color'],bump.inputs['Color']); links.new(bump.outputs['Normal'],bs.inputs['Normal'])
+              if alpha:
+                  a=nodes.new('ShaderNodeTexImage'); a.image=img(alpha,True); links.new(a.outputs['Color'],bs.inputs['Alpha'])
+                  mat.surface_render_method='DITHERED'
+              bs.inputs['Roughness'].default_value=0.72
+          boot_slots=[]
+          original_slots=[]
+          for ob in meshes:
+              for i,slot in enumerate(ob.material_slots):
+                  if slot.material:
+                      original_slots.append((ob,i,slot.material))
+          for ob in boots:
+              for i,slot in enumerate(ob.material_slots):
+                  if slot.material:
+                      boot_slots.append((ob,i,slot.material))
+          if not boot_slots:
+              raise RuntimeError('Shoe meshes have no assigned materials')
+          # The source OBJ uses a separate material named boot; tint only that material.
+          if not any(m.name.lower()=='boot' for _,_,m in boot_slots):
+              raise RuntimeError('Expected separate boot material was not assigned to shoe meshes')
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+hi)*0.5
+          span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          def aim(obj,target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
+          bpy.ops.object.camera_add(location=center+Vector((span*1.8,-span*2.8,span*0.25)))
+          cam=bpy.context.object; aim(cam,center); cam.data.type='ORTHO'; cam.data.ortho_scale=span*1.42; scene.camera=cam
+          def light(loc,power,size):
+              bpy.ops.object.light_add(type='AREA',location=center+Vector(loc)*span)
+              ob=bpy.context.object; ob.data.energy=power; ob.data.shape='DISK'; ob.data.size=size*span; aim(ob,center)
+          light((1,-1,2),520,1.5); light((-1,-0.5,0.7),260,1.3); light((0,1,1),380,1.1)
+          scene.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in scene.render.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_WORKBENCH'
+          scene.render.resolution_x=1100; scene.render.resolution_y=1100; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGBA'
+          scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
+          scene.view_settings.exposure=-1.0; scene.world.color=(0.12,0.12,0.12)
+          variants=[
+            ('00_original',None,None,None),
+            # shoe and trouser colors; jacket trims/head cover follow shoe, inner shirt stays original
+            ('01_royal_navy',(0.025,0.12,0.48,1.0),(0.82,0.86,0.94,1.0),None),
+            ('02_deep_burgundy',(0.42,0.015,0.075,1.0),(0.30,0.33,0.40,1.0),None),
+            ('03_dark_teal',(0.0,0.30,0.27,1.0),(0.82,0.70,0.52,1.0),None),
+          ]
+          def tinted_copy(original,label,tint):
+              # Duplicate the material so the source asset and its shared texture stay untouched.
+              mat=original.copy(); mat.name=original.name+'_PREVIEW_'+label
+              mat.use_nodes=True
+              nodes=mat.node_tree.nodes; links=mat.node_tree.links
+              bs=next((n for n in nodes if n.type=='BSDF_PRINCIPLED'),None)
+              if bs:
+                  # Convert the source texture to grayscale before applying the new
+                  # hue. Multiplying the original olive/brown RGB texture directly
+                  # preserves its old hue, which caused the previous failed previews.
+                  incoming=[l for l in list(links) if l.to_node==bs and l.to_socket==bs.inputs['Base Color']]
+                  source_socket=incoming[0].from_socket if incoming else None
+                  for link in incoming: links.remove(link)
+                  if source_socket:
+                      bw=nodes.new('ShaderNodeRGBToBW')
+                      links.new(source_socket,bw.inputs['Color'])
+                      ramp=nodes.new('ShaderNodeValToRGB')
+                      ramp.color_ramp.elements[0].position=0.0
+                      ramp.color_ramp.elements[0].color=(0.38,0.38,0.38,1)
+                      ramp.color_ramp.elements[1].position=1.0
+                      ramp.color_ramp.elements[1].color=(1,1,1,1)
+                      links.new(bw.outputs['Val'],ramp.inputs['Fac'])
+                      shade_socket=ramp.outputs['Color']
+                  else:
+                      shade_socket=None
+                  mix=nodes.new('ShaderNodeMixRGB'); mix.blend_type='MULTIPLY'
+                  mix.inputs[0].default_value=1.0
+                  mix.inputs[2].default_value=tint
+                  if shade_socket:
+                      links.new(shade_socket,mix.inputs[1])
+                  else:
+                      mix.inputs[1].default_value=(1,1,1,1)
+                  links.new(mix.outputs['Color'],bs.inputs['Base Color'])
+              return mat
+          for label,shoe_tint,pants_tint,shirt_tint in variants:
+              # Reset every mesh to its untouched source materials for each render.
+              for ob,i,original in original_slots:
+                  ob.material_slots[i].material=original
+              if shoe_tint is not None:
+                  shoe_copies={}
+                  for ob,i,original in boot_slots:
+                      key=original.name
+                      if key not in shoe_copies:
+                          mat=original.copy(); mat.name=key+'_PREVIEW_'+label
+                          mat.use_nodes=True
+                          bs=next((n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+                          if bs: bs.inputs['Base Color'].default_value=shoe_tint
+                          shoe_copies[key]=mat
+                      ob.material_slots[i].material=shoe_copies[key]
+                  # pant_low_ is the trousers. The Skirt material on shirt_low
+                  # covers the jacket trim and hood in this supplied OBJ; match it
+                  # to the shoe color. The visible black inner top is not recolored.
+                  # Fishnet, body, hair and bag remain unchanged.
+                  outfit_copies={}
+                  tint_by_material={'pant':pants_tint,'Skirt':shoe_tint}
+                  for ob in meshes:
+                      for i,slot in enumerate(ob.material_slots):
+                          original=slot.material
+                          if original and original.name in tint_by_material:
+                              key=original.name
+                              if key not in outfit_copies:
+                                  outfit_copies[key]=tinted_copy(original,label,tint_by_material[key])
+                              ob.material_slots[i].material=outfit_copies[key]
+                  print('Applied outfit tints:',label,'trousers=',pants_tint,'jacket-trim-and-hood=',shoe_tint,'inner-shirt=original','materials=',sorted(outfit_copies))
+              # Save both front and rear views with identical framing and lighting.
+              for view,offset in [('front',(span*1.8,-span*2.8,span*0.25)),('back',(-span*1.8,span*2.8,span*0.25))]:
+                  cam.location=center+Vector(offset); aim(cam,center)
+                  scene.render.filepath=str(root/(label+'_'+view+'.png'))
+                  bpy.ops.render.render(write_still=True)
+                  out=root/(label+'_'+view+'.png')
+                  if not out.exists() or out.stat().st_size<50000:
+                      raise RuntimeError('Preview is missing or suspiciously small: '+str(out))
+              # Export the approved appearance as a standalone GLB character variant.
+              # Only character meshes are selected; the unwanted bag meshes stay excluded.
+              bpy.ops.object.select_all(action='DESELECT')
+              for ob in meshes:
+                  if ob.type=='MESH' and not ob.name.startswith('bag_low'):
+                      ob.hide_render=False
+                      ob.hide_viewport=False
+                      ob.select_set(True)
+              bpy.context.view_layer.objects.active=meshes[0]
+              glb_path=root/(label+'.glb')
+              bpy.ops.export_scene.gltf(filepath=str(glb_path),export_format='GLB',use_selection=True,export_apply=True)
+              if not glb_path.exists() or glb_path.stat().st_size<100000:
+                  raise RuntimeError('GLB export missing or suspiciously small: '+str(glb_path))
+              print('Exported character GLB:',glb_path,glb_path.stat().st_size)
+          print('Rendered and exported four character variants; meshes:',len(meshes),'shoe meshes:',len(boots))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/render.py
+      - name: Validate previews are full-character images
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from PIL import Image, ImageChops
+          from pathlib import Path
+          files=sorted(Path('shoe-color-previews').glob('*.png'))
+          assert len(files)==8, f'Expected 8 renders (4 outfits x front/back), got {len(files)}'
+          for p in files:
+              im=Image.open(p).convert('RGB')
+              assert im.size==(1100,1100), (p,im.size)
+              # Reject the prior cube-only failure: require substantial non-background pixels.
+              bg=Image.new('RGB',im.size,(31,31,31))
+              diff=ImageChops.difference(im,bg)
+              assert diff.getbbox(), f'Blank render: {p}'
+              assert p.stat().st_size>50000, f'Image too small: {p}'
+          print('Validated eight full-size character preview files (four front and four rear).')
+          PY
+      - name: Render close-up shoe views for sole and metal-ring inspection
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/render_shoes.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          scene=bpy.context.scene
+          boots=[o for o in scene.objects if o.type=='MESH' and o.name.startswith('boot_low')]
+          if len(boots)!=2: raise RuntimeError(f'Expected two shoe meshes, found {len(boots)}')
+          # The source OBJ's boot material has no supplied color texture. Give it a
+          # controlled neutral preview material so highlights do not clip to white.
+          for ob in boots:
+              for slot in ob.material_slots:
+                  if slot.material:
+                      mat=slot.material
+                      mat.use_nodes=True
+                      bs=next((n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+                      if bs:
+                          bs.inputs['Base Color'].default_value=(0.22,0.20,0.18,1.0)
+                          bs.inputs['Roughness'].default_value=0.82
+                          bs.inputs['Metallic'].default_value=0.0
+          pts=[o.matrix_world @ Vector(c) for o in boots for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          target=(lo+hi)*0.5
+          span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          bpy.ops.object.camera_add(location=target+Vector((0,-span*3,span*0.8)))
+          cam=bpy.context.object
+          def aim(obj,point): obj.rotation_euler=(Vector(point)-obj.location).to_track_quat('-Z','Y').to_euler()
+          aim(cam,target); cam.data.type='ORTHO'; cam.data.ortho_scale=span*2.4; scene.camera=cam
+          bpy.ops.object.light_add(type='AREA',location=target+Vector((0,-span*2,span*2)))
+          key=bpy.context.object; key.data.energy=95; key.data.shape='DISK'; key.data.size=span*3; aim(key,target)
+          bpy.ops.object.light_add(type='AREA',location=target+Vector((span*2,span,span)))
+          fill=bpy.context.object; fill.data.energy=45; fill.data.size=span*2; aim(fill,target)
+          scene.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in scene.render.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_WORKBENCH'
+          scene.render.resolution_x=1200; scene.render.resolution_y=800; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGBA'
+          scene.view_settings.view_transform='Standard'; scene.view_settings.look='Medium High Contrast'
+          scene.view_settings.exposure=-1.0
+          scene.view_settings.gamma=1.0
+          for view,offset in [('front',(0,-span*3,span*0.8)),('back',(0,span*3,span*0.8)),('side',(span*3,0,span*0.8)),('sole',(0,-span*0.15,-span*3))]:
+              cam.location=target+Vector(offset); aim(cam,target)
+              scene.render.filepath=str(root/f'SHOES_CLOSEUP_{view}.png')
+              bpy.ops.render.render(write_still=True)
+          print('Rendered close-up of both original shoe meshes from front and rear.')
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/render_shoes.py
+      - name: Export UV maps for precise jacket and inner-shirt edits
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/export_uv.py <<'PY'
+          import bpy
+          from pathlib import Path
+          from PIL import Image
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          tex=root/'source'/'textures'
+          targets={
+            'shirt_low':'lowerbody_color.png',
+            'shirt_low_fishnet':'shirt_fn_color.png',
+            'pant_low_':'lowerbody_color.png',
+            'body_low':'body_low-color_.png',
+            'boot_low':None,
+          }
+          for obj in [o for o in bpy.context.scene.objects if o.type=='MESH']:
+              key=next((k for k in targets if obj.name==k or obj.name.startswith(k)),None)
+              if not key or not obj.data.uv_layers:
+                  continue
+              bpy.ops.object.select_all(action='DESELECT')
+              obj.select_set(True)
+              bpy.context.view_layer.objects.active=obj
+              bpy.ops.object.mode_set(mode='EDIT')
+              bpy.ops.mesh.select_all(action='SELECT')
+              bpy.ops.object.mode_set(mode='OBJECT')
+              overlay=root/('UV_'+obj.name+'.png')
+              # Rasterize UV polygon edges directly with Pillow. Blender's built-in
+              # export_layout requires a GPU context and fails in headless CI.
+              from PIL import ImageDraw
+              overlay=root/('UV_'+obj.name+'.png')
+              size=1024
+              lines=Image.new('RGBA',(size,size),(0,0,0,0))
+              mask=Image.new('L',(size,size),0)
+              draw=ImageDraw.Draw(lines)
+              mask_draw=ImageDraw.Draw(mask)
+              uv_layer=obj.data.uv_layers.active
+              for poly in obj.data.polygons:
+                  coords=[]
+                  for loop_index in poly.loop_indices:
+                      uv=uv_layer.data[loop_index].uv
+                      coords.append((int(uv.x*(size-1)),int((1.0-uv.y)*(size-1))))
+                  if len(coords)>=3:
+                      mask_draw.polygon(coords,fill=255)
+                      draw.line(coords+[coords[0]],fill=(255,70,40,235),width=2)
+              base=(Image.open(tex/targets[key]).convert('RGBA').resize((size,size)) if targets[key] else Image.new('RGBA',(size,size),(225,225,225,255)))
+              base.alpha_composite(lines)
+              base.convert('RGB').save(overlay)
+              mask_path=root/('MASK_'+obj.name+'.png')
+              mask.save(mask_path)
+              print('Exported UV map and filled region mask:',obj.name,'texture:',targets[key], 'mask:',mask_path)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/export_uv.py
+      - name: Inspect character mesh and material assignments
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/inspect_meshes.py <<'PY'
+          import bpy
+          from pathlib import Path
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          out=[]
+          for ob in sorted((o for o in bpy.context.scene.objects if o.type=='MESH'),key=lambda x:x.name):
+              out.append(f'OBJECT {ob.name} vertices={len(ob.data.vertices)} faces={len(ob.data.polygons)}')
+              counts={}
+              for p in ob.data.polygons:
+                  name=ob.material_slots[p.material_index].material.name if p.material_index<len(ob.material_slots) and ob.material_slots[p.material_index].material else 'NONE'
+                  counts[name]=counts.get(name,0)+1
+              for name,count in sorted(counts.items()): out.append(f'  MATERIAL {name}: {count} faces')
+              if ob.data.uv_layers:
+                  uv=ob.data.uv_layers.active.data
+                  us=[x.uv.x for x in uv]; vs=[x.uv.y for x in uv]
+                  out.append(f'  UV bounds u={min(us):.5f}..{max(us):.5f} v={min(vs):.5f}..{max(vs):.5f}')
+              else: out.append('  UV NONE')
+          # Diagnose connected shoe parts so sole and metal rings can be recolored independently.
+          for ob in sorted((o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith('boot_low')),key=lambda x:x.name):
+              mesh=ob.data
+              adjacency=[set() for _ in mesh.vertices]
+              for edge in mesh.edges:
+                  a,b=edge.vertices; adjacency[a].add(b); adjacency[b].add(a)
+              unseen=set(range(len(mesh.vertices))); components=[]
+              while unseen:
+                  seed=unseen.pop(); stack=[seed]; comp={seed}
+                  while stack:
+                      v=stack.pop()
+                      for n in adjacency[v]:
+                          if n in unseen: unseen.remove(n); comp.add(n); stack.append(n)
+                  if len(comp)>=3:
+                      faces=[p for p in mesh.polygons if all(i in comp for i in p.vertices)]
+                      coords=[ob.matrix_world @ mesh.vertices[i].co for i in comp]
+                      mins=[min(v[k] for v in coords) for k in range(3)]; maxs=[max(v[k] for v in coords) for k in range(3)]
+                      components.append((len(faces),len(comp),mins,maxs))
+              out.append(f'SHOE_COMPONENTS {ob.name} count={len(components)}')
+              for idx,(fc,vc,mins,maxs) in enumerate(sorted(components,key=lambda x:x[0],reverse=True)):
+                  out.append(f'  PART {idx}: faces={fc} vertices={vc} bounds=({mins[0]:.4f},{mins[1]:.4f},{mins[2]:.4f})..({maxs[0]:.4f},{maxs[1]:.4f},{maxs[2]:.4f})')
+          report='\\n'.join(out)+'\\n'
+          (root/'mesh_material_report.txt').write_text(report)
+          print(report)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/inspect_meshes.py
+      - name: Build spatial face-color diagnostic for shoe buckle identification
+        run: |
+          set -euo pipefail
+          cat > shoe-color-previews/diagnose_shoe_faces.py <<'PY'
+          import bpy, csv, colorsys, math
+          from pathlib import Path
+          from mathutils import Vector
+          root=Path('shoe-color-previews')
+          src=root/'source'/'TF_char_main.obj'
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          if hasattr(bpy.ops.wm,'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(src))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(src),use_image_search=True)
+          scene=bpy.context.scene
+          boots=[o for o in scene.objects if o.type=='MESH' and o.name.startswith('boot_low')]
+          if len(boots)!=2: raise RuntimeError(f'Expected 2 shoes, got {len(boots)}')
+          # Remove unrelated character meshes so the diagnostic shows only the shoes.
+          for ob in list(scene.objects):
+              if ob.type=='MESH' and ob not in boots: bpy.data.objects.remove(ob,do_unlink=True)
+          csv_path=root/'shoe_face_regions.csv'
+          cell=0.018
+          with csv_path.open('w',newline='') as f:
+              w=csv.writer(f); w.writerow(['object','face_index','region_x','region_y','region_z','center_x','center_y','center_z','normal_x','normal_y','normal_z','uv_center'])
+              for ob in boots:
+                  mesh=ob.data
+                  # Remove imported slots and assign a flat diagnostic material to each small spatial region.
+                  mesh.materials.clear()
+                  for p in mesh.polygons: p.material_index=0
+                  bins={}
+                  for p in mesh.polygons:
+                      c=ob.matrix_world @ p.center
+                      key=tuple(int(math.floor(v/cell)) for v in c)
+                      if key not in bins:
+                          h=((key[0]*73856093 ^ key[1]*19349663 ^ key[2]*83492791)&0xffffffff)/0xffffffff
+                          rgb=colorsys.hsv_to_rgb(h,0.78,0.95)
+                          m=bpy.data.materials.new(name=f'{ob.name}_region_{len(bins):03d}')
+                          m.diffuse_color=(*rgb,1)
+                          m.use_nodes=True
+                          bs=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+                          bs.inputs['Base Color'].default_value=(*rgb,1)
+                          bs.inputs['Roughness'].default_value=1
+                          mesh.materials.append(m); bins[key]=len(mesh.materials)-1
+                      p.material_index=bins[key]
+                      uv=''
+                      if mesh.uv_layers:
+                          vals=[mesh.uv_layers.active.data[i].uv for i in p.loop_indices]
+                          uv=f'{sum(v.x for v in vals)/len(vals):.5f},{sum(v.y for v in vals)/len(vals):.5f}'
+                      n=ob.matrix_world.to_3x3() @ p.normal
+                      w.writerow([ob.name,p.index,*key,*(round(v,6) for v in c),*(round(v,5) for v in n),uv])
+                  print(ob.name,'diagnostic regions',len(bins),'faces',len(mesh.polygons))
+          pts=[o.matrix_world @ Vector(c) for o in boots for c in o.bound_box]
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          target=(lo+hi)*0.5
+          span=max(hi.x-lo.x,hi.y-lo.y,hi.z-lo.z)
+          def aim(obj,point): obj.rotation_euler=(Vector(point)-obj.location).to_track_quat('-Z','Y').to_euler()
+          bpy.ops.object.camera_add(location=target+Vector((0,-span*3,span*0.65)))
+          cam=bpy.context.object; aim(cam,target); cam.data.type='ORTHO'; cam.data.ortho_scale=span*2.35; scene.camera=cam
+          scene.render.engine='BLENDER_WORKBENCH'
+          scene.display.shading.light='FLAT'
+          scene.display.shading.color_type='MATERIAL'
+          scene.display.shading.show_shadows=False
+          scene.display.shading.show_cavity=True
+          scene.display.shading.cavity_type='BOTH'
+          scene.display.shading.curvature_ridge_factor=1.2
+          scene.display.shading.curvature_valley_factor=1.0
+          scene.render.resolution_x=1400; scene.render.resolution_y=950; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'; scene.render.image_settings.color_mode='RGBA'
+          for view,offset in [('front',(0,-span*3,span*0.65)),('back',(0,span*3,span*0.65)),('side',(span*3,0,span*0.65)),('top',(0,0,span*3))]:
+              cam.location=target+Vector(offset); aim(cam,target)
+              scene.render.filepath=str(root/f'SHOE_FACE_REGIONS_{view}.png')
+              bpy.ops.render.render(write_still=True)
+          print('Wrote spatially colored face regions and per-face CSV:',csv_path)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python shoe-color-previews/diagnose_shoe_faces.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-outfit-color-previews
+          path: |
+            shoe-color-previews/*.png
+            shoe-color-previews/*.glb
+            shoe-color-previews/mesh_material_report.txt
+          if-no-files-found: error
+          retention-days: 14

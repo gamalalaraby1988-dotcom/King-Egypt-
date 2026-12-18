@@ -2,6 +2,7 @@ extends Node3D
 ## نقطة التوظيف الموحدة التي تعرض الوظائف السبع المعتمدة.
 
 @export var job_id: String = "city_jobs_hub"
+@export var entrance_side: String = "unspecified"
 @export var job_title: String = "مكتب الوظائف"
 @export_multiline var job_description: String = "اختر إحدى وظائف التوصيل السبع، استلم الطرد، سلّمه بنفسك، ثم عُد بالمركبة إلى محطة الوقود."
 @export var reward_money: int = 0

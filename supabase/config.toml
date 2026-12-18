@@ -27,3 +27,7 @@ verify_jwt = false
 # Dedicated game-server result ingestion uses timestamped HMAC authentication.
 [functions.jet-ski-race-results]
 verify_jwt = false
+
+# Dedicated city servers use per-server HMAC to request authoritative vehicle ownership.
+[functions.vehicle-ownership]
+verify_jwt = false

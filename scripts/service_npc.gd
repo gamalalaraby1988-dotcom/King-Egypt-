@@ -4,6 +4,7 @@ extends Node3D
 @export var character_name: String = "موظف"
 @export_multiline var interaction_text: String = "أهلًا بك! كيف يمكنني مساعدتك؟"
 @export var interaction_radius: float = 4.0
+@export var entrance_side: String = "unspecified"
 @export var role_title: String = "موظف خدمة"
 @export var name_key: String = ""
 @export var role_key: String = ""

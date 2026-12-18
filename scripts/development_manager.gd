@@ -97,7 +97,11 @@ func register_city_layout(layout: Node3D) -> void:
 		marker.set("building_title", str(definition.get("name", building_id)))
 		marker.set("interaction_radius", INTERACTION_RADIUS)
 		layout.add_child(marker)
-		marker.global_position = building.to_global(Vector3(0.0, 0.0, 8.0))
+		var footprint: Vector2 = building.get_meta("dual_gate_footprint", Vector2(14.0, 12.0))
+		# Place the marker just beyond the front entrance step, not at a fixed
+		# distance that could put it inside a larger building.
+		var marker_front_distance := footprint.y * 0.5 + 2.0
+		marker.global_position = building.to_global(Vector3(0.0, 0.0, marker_front_distance))
 		_create_ground_marker(marker)
 		building.set_meta("development_interaction_created", true)
 		registered += 1
@@ -105,30 +109,51 @@ func register_city_layout(layout: Node3D) -> void:
 		push_warning("Development progression: expected %d approved buildings, registered %d." % [TOTAL_BUILDINGS, registered])
 
 func _create_ground_marker(parent: Node3D) -> void:
+	# A true flat annulus: triangles only around the perimeter, with no
+	# center surface, so the ground tiles remain visible through the middle.
 	var ring := MeshInstance3D.new()
 	ring.name = "DevelopmentGroundCircle"
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.78
-	mesh.outer_radius = 0.98
-	ring.mesh = mesh
-	ring.rotation.x = PI / 2.0
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.88, 0.68, 0.22, 0.92)
+	material.albedo_color = Color(0.92, 0.70, 0.20, 0.96)
 	material.emission_enabled = true
-	material.emission = Color(0.55, 0.32, 0.06)
+	material.emission = Color(0.62, 0.36, 0.06)
+	material.emission_energy_multiplier = 1.15
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring.material_override = material
-	ring.position.y = 0.08
-	parent.add_child(ring)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var label := Label3D.new()
-	label.name = "DevelopmentMarkerLabel"
-	label.text = "التطوير"
-	label.position.y = 0.35
-	label.font_size = 24
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color(1.0, 0.86, 0.45)
-	parent.add_child(label)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	const SEGMENTS := 64
+	const OUTER_RADIUS := 2.2
+	const INNER_RADIUS := 1.95
+	for i in range(SEGMENTS):
+		var a0 := TAU * float(i) / float(SEGMENTS)
+		var a1 := TAU * float(i + 1) / float(SEGMENTS)
+		var outer0 := Vector3(cos(a0) * OUTER_RADIUS, 0.0, sin(a0) * OUTER_RADIUS)
+		var inner0 := Vector3(cos(a0) * INNER_RADIUS, 0.0, sin(a0) * INNER_RADIUS)
+		var outer1 := Vector3(cos(a1) * OUTER_RADIUS, 0.0, sin(a1) * OUTER_RADIUS)
+		var inner1 := Vector3(cos(a1) * INNER_RADIUS, 0.0, sin(a1) * INNER_RADIUS)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(outer0)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(inner0)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(outer1)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(inner0)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(inner1)
+		surface.set_normal(Vector3.UP)
+		surface.add_vertex(outer1)
+
+	ring.mesh = surface.commit()
+	ring.material_override = material
+	# A tiny lift prevents z-fighting while keeping the marker visually painted
+	# onto the floor; there is no raised torus or floating label.
+	ring.position.y = 0.018
+	parent.add_child(ring)
 
 func open_for_building(building_id: String, building_title: String) -> void:
 	if GameModeManager.is_online_ready():

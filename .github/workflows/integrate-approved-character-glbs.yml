@@ -1,0 +1,61 @@
+name: Integrate approved TF character outfit GLBs
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths: [.github/workflows/integrate-approved-character-glbs.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out approved project branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Download the approved TF outfit candidate artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tf-character-texture-candidate
+          path: /tmp/character-export
+          repository: gamalalaraby1988-dotcom/King-Egypt-
+          run-id: 50162423761
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and configure Git LFS
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y git-lfs
+          git lfs install
+          mkdir -p assets/models/characters
+          git lfs track "assets/models/characters/*.glb"
+          install -m 0644 /tmp/character-export/TF_character_black_candidate.glb assets/models/characters/tf_character_black.glb
+          install -m 0644 /tmp/character-export/TF_character_burgundy_candidate.glb assets/models/characters/tf_character_burgundy.glb
+          install -m 0644 /tmp/character-export/TF_character_camel_candidate.glb assets/models/characters/tf_character_camel.glb
+          test "$(find assets/models/characters -maxdepth 1 -name 'tf_character_*.glb' | wc -l)" -eq 3
+          ls -lh assets/models/characters/tf_character_*.glb
+          git lfs ls-files
+
+      - name: Commit approved character outfits to the project branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .gitattributes assets/models/characters/tf_character_*.glb
+          if git diff --cached --quiet; then
+            echo "No character model changes to commit."
+            exit 0
+          fi
+          git commit -m "Add approved TF character outfit variants"
+          git pull --rebase origin feature/expanded-city-master-plan
+          git push origin HEAD:feature/expanded-city-master-plan

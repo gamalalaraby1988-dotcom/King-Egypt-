@@ -1,0 +1,90 @@
+name: Inspect City Street Props Archive
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - assets/models/city_street_props/street_props.rar
+      - .github/workflows/inspect-city-street-props.yml
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+      - name: Install inspection utilities
+        run: sudo apt-get update && sudo apt-get install -y unar assimp-utils p7zip-full file
+      - name: Diagnose and inventory archive in temporary runner only
+        shell: bash
+        run: |
+          set -uo pipefail
+          archive='assets/models/city_street_props/street_props.rar'
+          mkdir -p /tmp/street-props/extracted
+          {
+            echo "# Street props archive inspection"
+            echo
+            echo "- Temporary GitHub Actions runner only; no project files changed."
+            echo "- Archive: $archive"
+            echo "- Stored size: $(stat -c '%s bytes' "$archive" 2>/dev/null || echo unavailable)"
+            echo
+            echo "## Archive identification"
+            file "$archive" || true
+            echo
+            echo "## Archive listing"
+            unar -l "$archive" 2>&1 || 7z l "$archive" 2>&1 || true
+          } > street-props-inspection.md
+          if unar -o /tmp/street-props/extracted "$archive" >> street-props-inspection.md 2>&1; then
+            echo >> street-props-inspection.md
+            echo "## Extracted file inventory (temporary only)" >> street-props-inspection.md
+            python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import subprocess
+          root=Path('/tmp/street-props/extracted')
+          files=sorted(p for p in root.rglob('*') if p.is_file())
+          models=[p for p in files if p.suffix.lower() in {'.fbx','.obj','.glb','.gltf','.dae','.blend','.3ds','.stl','.ply'}]
+          textures=[p for p in files if p.suffix.lower() in {'.png','.jpg','.jpeg','.tga','.bmp','.webp','.dds','.tif','.tiff','.mtl'}]
+          with open('street-props-inspection.md','a',encoding='utf-8') as out:
+              out.write(f'\nFiles: {len(files)} | 3D candidates: {len(models)} | texture/material candidates: {len(textures)}\n')
+              out.write('\n### File type counts\n')
+              for ext,n in Counter(p.suffix.lower() or '(none)' for p in files).most_common():
+                  out.write(f'- {ext}: {n}\n')
+              out.write('\n### Complete inventory\n')
+              for p in files: out.write(f'- {p.relative_to(root)} — {p.stat().st_size:,} bytes\n')
+              out.write('\n### Model metadata\n')
+              for p in models:
+                  out.write(f'\n#### {p.relative_to(root)} — {p.stat().st_size:,} bytes\n')
+                  if p.suffix.lower() in {'.fbx','.obj','.glb','.gltf','.dae','.stl','.ply'}:
+                      result=subprocess.run(['assimp','info',str(p)],capture_output=True,text=True,timeout=120)
+                      safe=''.join(c if c.isalnum() else '_' for c in p.name)
+                      Path(f'assimp_{safe}.txt').write_text(result.stdout+'\n'+result.stderr,encoding='utf-8')
+                      for line in result.stdout.splitlines():
+                          if any(k in line.lower() for k in ['vertices','faces','meshes','materials','animations','textures','bounding','nodes']):
+                              out.write('  - '+line.strip()[:220]+'\n')
+              out.write('\n### Texture and material files\n')
+              for p in textures: out.write(f'- {p.relative_to(root)} — {p.stat().st_size:,} bytes\n')
+              out.write('\n### Evaluation notes\n- Candidate street props should be checked for benches, bins, bollards, planters, lamps, signs, barriers and shelters.\n- Technical inventory is not visual approval or game integration.\n')
+          PY
+            find /tmp/street-props/extracted -type f \( -iname '*.fbx' -o -iname '*.obj' -o -iname '*.glb' -o -iname '*.gltf' -o -iname '*.dae' -o -iname '*.blend' -o -iname '*.3ds' -o -iname '*.stl' -o -iname '*.ply' \) -printf '%P\n' > street-props-model-list.txt
+          else
+            echo >> street-props-inspection.md
+            echo "## Extraction failed" >> street-props-inspection.md
+            echo "The archive could not be extracted by the available tools. See the diagnostic output above; no assets were committed." >> street-props-inspection.md
+            echo "Archive extraction failed; diagnostic report generated."
+            : > street-props-model-list.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: street-props-inspection
+          path: |
+            street-props-inspection.md
+            street-props-model-list.txt
+            assimp_*.txt
+          if-no-files-found: warn
+          retention-days: 14

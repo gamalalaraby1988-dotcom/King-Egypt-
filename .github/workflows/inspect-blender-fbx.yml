@@ -1,0 +1,190 @@
+name: Inspect Blender FBX model and textures
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - assets/Blender.zip
+      - .github/workflows/inspect-blender-fbx.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-fbx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch with Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Restore cached Blender 4.5 LTS archive
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/blender/blender-4.5.17-linux-x64.tar.xz
+          key: ${{ runner.os }}-blender-4.5.17-linux-x64
+
+      - name: Install Blender 4.5 LTS
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils
+          mkdir -p ~/.cache/blender "$RUNNER_TEMP/blender-install"
+          ARCHIVE="$HOME/.cache/blender/blender-4.5.17-linux-x64.tar.xz"
+          if [ ! -s "$ARCHIVE" ]; then
+            curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$ARCHIVE"
+          fi
+          tar -xJf "$ARCHIVE" -C "$RUNNER_TEMP/blender-install"
+          BLENDER_DIR="$(find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"
+          echo "$BLENDER_DIR" >> "$GITHUB_PATH"
+          echo "$BLENDER_DIR" > "$RUNNER_TEMP/blender_install_path.txt"
+
+      - name: Verify Blender version and bundled NumPy
+        run: |
+          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_install_path.txt")"
+          "$BLENDER_DIR/blender" --version
+          "$BLENDER_DIR/blender" --background --factory-startup --python-expr "import numpy; print('Blender NumPy:', numpy.__version__)"
+
+      - name: Extract model and texture files to temporary runner workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/blender_model"
+          python3 - <<'PY'
+          import zipfile, pathlib
+          archive = pathlib.Path("assets/Blender.zip")
+          target = pathlib.Path(__import__("os").environ["RUNNER_TEMP"]) / "blender_model"
+          with zipfile.ZipFile(archive) as z:
+              matches = [i for i in z.infolist() if not i.is_dir() and pathlib.PurePosixPath(i.filename).suffix.lower() in {".fbx", ".bmp", ".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff"}]
+              fbx = [i for i in matches if pathlib.PurePosixPath(i.filename).suffix.lower() == ".fbx"]
+              if not fbx:
+                  raise SystemExit("No FBX file found in Blender.zip")
+              for item in matches:
+                  # Extract only model and likely texture images, never the full archive.
+                  z.extract(item, target)
+              print("FBX files:", [i.filename for i in fbx])
+              print("Extracted model/texture candidates:", len(matches))
+              print("Main FBX:", fbx[0].filename)
+              (target / "main_fbx_path.txt").write_text(str(target / fbx[0].filename), encoding="utf-8")
+          PY
+
+      - name: Inspect FBX with Blender in background mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          FBX_PATH="$(cat "$RUNNER_TEMP/blender_model/main_fbx_path.txt")"
+          cat > "$RUNNER_TEMP/inspect_fbx.py" <<'PY'
+          import bpy, json, sys, os
+          from pathlib import Path
+          args = sys.argv[sys.argv.index("--") + 1:]
+          fbx_path = Path(args[0])
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "blender-fbx-report.json"
+          result = {
+              "fbx_file": fbx_path.name,
+              "blender_version": bpy.app.version_string,
+              "import_status": "started",
+              "objects": [],
+              "armatures": [],
+              "meshes": [],
+              "materials": [],
+              "images": [],
+              "actions": [],
+              "warnings": []
+          }
+          try:
+              bpy.ops.import_scene.fbx(filepath=str(fbx_path))
+              result["import_status"] = "success"
+              for obj in bpy.context.scene.objects:
+                  item = {"name": obj.name, "type": obj.type}
+                  if obj.type == "ARMATURE":
+                      item["bone_count"] = len(obj.data.bones)
+                      item["bones"] = [b.name for b in obj.data.bones]
+                      result["armatures"].append(item)
+                  elif obj.type == "MESH":
+                      item.update({
+                          "vertices": len(obj.data.vertices),
+                          "polygons": len(obj.data.polygons),
+                          "material_slots": [s.material.name if s.material else None for s in obj.material_slots]
+                      })
+                      result["meshes"].append(item)
+                  result["objects"].append(item)
+              for mat in bpy.data.materials:
+                  m = {"name": mat.name, "uses_nodes": mat.use_nodes, "image_textures": []}
+                  if mat.use_nodes and mat.node_tree:
+                      for node in mat.node_tree.nodes:
+                          if node.type == "TEX_IMAGE" and node.image:
+                              m["image_textures"].append({
+                                  "name": node.image.name,
+                                  "filepath": node.image.filepath,
+                                  "exists": bool(node.image.filepath and Path(bpy.path.abspath(node.image.filepath)).exists())
+                              })
+                  result["materials"].append(m)
+              for img in bpy.data.images:
+                  p = bpy.path.abspath(img.filepath) if img.filepath else ""
+                  result["images"].append({"name": img.name, "filepath": img.filepath, "exists": bool(p and Path(p).exists()), "packed": img.packed_file is not None})
+              result["actions"] = [{"name": a.name, "frame_range": list(a.frame_range)} for a in bpy.data.actions]
+              result["summary"] = {
+                  "object_count": len(result["objects"]),
+                  "mesh_count": len(result["meshes"]),
+                  "armature_count": len(result["armatures"]),
+                  "total_bones": sum(a["bone_count"] for a in result["armatures"]),
+                  "material_count": len(result["materials"]),
+                  "image_count": len(result["images"]),
+                  "action_count": len(result["actions"])
+              }
+          except Exception as exc:
+              result["import_status"] = "failed"
+              result["error"] = repr(exc)
+              raise
+          finally:
+              report_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+              print("FBX_INSPECTION_REPORT=" + str(report_path))
+          PY
+          blender --background --factory-startup --python "$RUNNER_TEMP/inspect_fbx.py" -- "$FBX_PATH"
+
+      - name: Create readable inspection summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          src = Path(os.environ["RUNNER_TEMP"]) / "blender-fbx-report.json"
+          out = Path("blender-fbx-report.md")
+          if not src.exists():
+              out.write_text("# Blender FBX inspection\n\nInspection report was not produced. Review the job logs for the import error.\n", encoding="utf-8")
+          else:
+              d = json.loads(src.read_text(encoding="utf-8"))
+              lines = ["# Blender FBX model inspection", "", f"- FBX: {d.get('fbx_file')}", f"- Blender: {d.get('blender_version')}", f"- Import: {d.get('import_status')}", ""]
+              if d.get("error"): lines += [f"- Error: {d['error']}", ""]
+              s = d.get("summary", {})
+              lines += ["## Summary", ""] + [f"- {k}: {v}" for k, v in s.items()] + ["", "## Armatures and bones", ""]
+              for a in d.get("armatures", []):
+                  lines += [f"- {a['name']}: {a['bone_count']} bones"]
+                  lines += [f"  - {b}" for b in a.get("bones", [])]
+              lines += ["", "## Meshes", ""]
+              for m in d.get("meshes", []): lines.append(f"- {m['name']}: {m['vertices']} vertices, {m['polygons']} polygons; materials: {m['material_slots']}")
+              lines += ["", "## Materials and texture references", ""]
+              for m in d.get("materials", []):
+                  lines.append(f"- {m['name']}: {m['image_textures']}")
+              lines += ["", "## Imported images", ""]
+              for i in d.get("images", []): lines.append(f"- {i['name']} | path: {i['filepath']} | exists: {i['exists']} | packed: {i['packed']}")
+              lines += ["", "## Animation actions", ""]
+              for a in d.get("actions", []): lines.append(f"- {a['name']}: frames {a['frame_range']}")
+              lines += ["", "Read-only inspection: the ZIP and game project assets were not modified or imported into the game.", ""]
+              out.write_text("\n".join(lines), encoding="utf-8")
+          PY
+
+      - name: Upload FBX inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-fbx-inspection
+          path: blender-fbx-report.md
+          if-no-files-found: warn
+          retention-days: 14

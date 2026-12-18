@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/royal_palace_room.gd" id="1_room"]
+
+[node name="ThroneHall" type="Node3D"]
+script = ExtResource("1_room")
+room_id = "throne"
+room_label = "قاعة العرش الملكية"
+palace_center = Vector3(-10, 0, -9)
+door_side = "south"
+room_color = Color(0.52, 0.34, 0.22, 1)

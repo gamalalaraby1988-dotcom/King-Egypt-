@@ -1,0 +1,119 @@
+name: Fit Horus Man Skeleton To Body Dimensions
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/fit-horus-man-rig-to-body.yml"
+      - "assets/Horus Man.glb"
+permissions:
+  contents: read
+jobs:
+  fit-rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Fit skeleton length and width to body bounds (working copy only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-fitted-rig/output
+          cat > horus-man-fitted-rig/build.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          bpy.ops.import_scene.gltf(filepath=os.path.abspath("assets/Horus Man.glb"))
+          scene=bpy.context.scene
+          body=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("BODY_MESH_NOT_FOUND")
+          body_pts=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          bmin=Vector(tuple(min(p[i] for p in body_pts) for i in range(3)))
+          bmax=Vector(tuple(max(p[i] for p in body_pts) for i in range(3)))
+          body_size=bmax-bmin
+          if min(body_size)<=0: raise RuntimeError("INVALID_BODY_DIMENSIONS")
+          body_center=(bmin+bmax)*0.5
+          bpy.ops.preferences.addon_enable(module="rigify")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          meta.name="HORUS_MAN_FITTED_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=list(meta.data.edit_bones)
+          rig_pts=[Vector(v) for bone in bones for v in (bone.head.copy(),bone.tail.copy())]
+          rmin=Vector(tuple(min(p[i] for p in rig_pts) for i in range(3)))
+          rmax=Vector(tuple(max(p[i] for p in rig_pts) for i in range(3)))
+          rig_size=rmax-rmin
+          if min(rig_size)<=0: raise RuntimeError("INVALID_METARIG_DIMENSIONS")
+          rig_center=(rmin+rmax)*0.5
+          scale=Vector(tuple(body_size[i]/rig_size[i] for i in range(3)))
+          # Fit all three axes independently so skeleton height, shoulder/hip width,
+          # and front-to-back depth follow the imported character's actual bounds.
+          for bone in bones:
+              for attr in ("head","tail"):
+                  p=getattr(bone,attr).copy()
+                  q=Vector(tuple((p[i]-rig_center[i])*scale[i]+body_center[i] for i in range(3)))
+                  setattr(bone,attr,q)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.context.view_layer.update()
+          bpy.ops.object.select_all(action="DESELECT")
+          meta.select_set(True)
+          bpy.context.view_layer.objects.active=meta
+          bpy.ops.pose.rigify_generate()
+          rig=bpy.context.object
+          if not rig or rig.type!="ARMATURE" or rig==meta:
+              candidates=[o for o in scene.objects if o.type=="ARMATURE" and o!=meta]
+              rig=candidates[-1] if candidates else None
+          if rig is None: raise RuntimeError("RIGIFY_GENERATION_FAILED")
+          rig.name="HORUS_MAN_FITTED_CONTROLS"
+          rig.show_in_front=True
+          rig.data.display_type="STICK"
+          # Render body with the fitted skeleton visible; do not bind or deform source mesh.
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1200
+          scene.render.resolution_y=1200
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("FittedRigWorld") if scene.world is None else scene.world
+          scene.world=world
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.025,0.03,0.045,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.8
+          extent=max(body_size)
+          camd=bpy.data.cameras.new("FittedRigCamera")
+          cam=bpy.data.objects.new("FittedRigCamera",camd)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          camd.type="ORTHO"
+          camd.ortho_scale=extent*1.28
+          for name,offset in [("front",(0,-3.5,0.05)),("side",(3.5,0,0.05))]:
+              cam.location=body_center+Vector(offset)*extent
+              cam.rotation_euler=(body_center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath=os.path.abspath("horus-man-fitted-rig/output/fitted-rig-"+name+".png")
+              bpy.ops.render.render(write_still=True)
+          blend=os.path.abspath("horus-man-fitted-rig/output/horus-man-fitted-rig.blend")
+          bpy.ops.wm.save_as_mainfile(filepath=blend)
+          report={
+            "source":"assets/Horus Man.glb","source_modified":False,"working_copy_only":True,
+            "body_mesh":body.name,
+            "body_dimensions_xyz":[round(v,6) for v in body_size],
+            "rig_dimensions_before_xyz":[round(v,6) for v in rig_size],
+            "applied_scale_xyz":[round(v,6) for v in scale],
+            "fitted_dimensions_xyz":[round(body_size[i],6) for i in range(3)],
+            "automatic_weights_bound":False,
+            "status":"RIG_FITTED_TO_BODY_BOUNDS_REVIEW_REQUIRED"
+          }
+          with open("horus-man-fitted-rig/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_FITTED_RIG_REPORT="+json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-fitted-rig/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-fitted-rig-review
+          path: horus-man-fitted-rig/output/
+          if-no-files-found: error
+          retention-days: 14

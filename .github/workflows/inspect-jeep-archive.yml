@@ -1,0 +1,108 @@
+name: Inspect Jeep Renegade 2016 OBJ archive
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-jeep-archive.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-jeep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved city branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+
+      - name: Inspect ZIP, OBJ, MTL and texture references
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, pathlib, re, csv, hashlib
+          from collections import Counter
+
+          archive = pathlib.Path("assets/Jeep_Renegade_2016_obj.zip")
+          if not archive.is_file():
+              raise SystemExit(f"Archive not found: {archive}")
+          report = []
+          inventory = []
+          def add(s=""): report.append(str(s))
+
+          add("# Jeep Renegade 2016 archive inspection")
+          add("")
+          add(f"- Archive: `{archive}`")
+          add(f"- ZIP size: {archive.stat().st_size:,} bytes")
+          add(f"- SHA-256: `{hashlib.sha256(archive.read_bytes()).hexdigest()}`")
+          add("")
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              add(f"- ZIP integrity: {'PASS' if bad is None else 'FAIL: ' + bad}")
+              files = [i for i in z.infolist() if not i.is_dir()]
+              add(f"- File count: {len(files)}")
+              add("")
+              add("## Archive inventory")
+              for i in files:
+                  inventory.append((i.filename, i.file_size, i.compress_size))
+                  add(f"- `{i.filename}` — {i.file_size:,} bytes")
+              obj_names = [i.filename for i in files if i.filename.lower().endswith('.obj')]
+              mtl_names = [i.filename for i in files if i.filename.lower().endswith('.mtl')]
+              add("")
+              add("## OBJ geometry summary")
+              if not obj_names:
+                  add("No OBJ files found.")
+              for name in obj_names:
+                  text = z.read(name).decode('utf-8', errors='replace')
+                  counts = Counter(line.split()[0] for line in text.splitlines()
+                                   if line.strip() and not line.lstrip().startswith('#')
+                                   and line.split())
+                  verts = counts['v']; faces = counts['f']
+                  tris = 0
+                  for line in text.splitlines():
+                      s=line.strip()
+                      if s.startswith('f '):
+                          n=len(s.split())-1
+                          if n >= 3: tris += n-2
+                  mtllibs = re.findall(r'^\s*mtllib\s+(.+?)\s*$', text, re.M)
+                  add(f"- **{name}**: {verts:,} vertices; {faces:,} polygon faces; approx. {tris:,} triangulated faces")
+                  add(f"  - Material libraries referenced: {', '.join(mtllibs) if mtllibs else 'none'}")
+              add("")
+              add("## Materials and texture references")
+              if not mtl_names:
+                  add("No MTL files found.")
+              known = {pathlib.PurePosixPath(n).name.lower(): n for n in [i.filename for i in files]}
+              missing = []
+              for name in mtl_names:
+                  text = z.read(name).decode('utf-8', errors='replace')
+                  maps = re.findall(r'^\s*(?:map_Kd|map_Ka|map_Ks|bump|map_Bump|norm|disp|decal)\s+(.+?)\s*$', text, re.M | re.I)
+                  add(f"- **{name}**")
+                  for ref in maps:
+                      tex = ref.split()[-1].replace('\\\\','/')
+                      candidate = str(pathlib.PurePosixPath(name).parent / tex)
+                      exists = candidate in known.values() or pathlib.PurePosixPath(tex).name.lower() in known
+                      add(f"  - Texture: `{ref}` — {'found in archive' if exists else 'NOT FOUND by filename'}")
+                      if not exists: missing.append((name, ref))
+              add("")
+              add("## Preliminary assessment")
+              add("- This is a source-asset inspection only; no Godot import or in-city test was run.")
+              add(f"- Missing texture references detected: {len(missing)}")
+              add("- Suitability for integration requires reviewing the geometry, scale, materials and visual appearance after extraction.")
+              pathlib.Path("jeep-inspection-report.md").write_text("\n".join(report)+"\n", encoding="utf-8")
+              with open("jeep-archive-inventory.csv","w",newline="",encoding="utf-8") as f:
+                  w=csv.writer(f); w.writerow(["path","uncompressed_bytes","compressed_bytes"]); w.writerows(inventory)
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeep-renegade-2016-inspection
+          path: |
+            jeep-inspection-report.md
+            jeep-archive-inventory.csv
+          if-no-files-found: error
+          retention-days: 14

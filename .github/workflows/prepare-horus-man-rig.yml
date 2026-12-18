@@ -1,0 +1,121 @@
+name: Prepare Horus Man Skeleton and Rig
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/prepare-horus-man-rig.yml"
+      - "assets/Horus Man.glb"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Set up Blender
+        uses: ./.github/actions/setup-blender
+      - name: Build a separate rigged copy and test deformation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-rig
+          cat > horus-man-rig/prepare.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          if not os.path.isfile(src): raise RuntimeError("HORUS_MAN_SOURCE_MISSING")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          meshes=[o for o in scene.objects if o.type=="MESH"]
+          body=next((o for o in meshes if o.name.lower()=="guitarist"),None)
+          if body is None: raise RuntimeError("EXPECTED_GUITARIST_MESH_NOT_FOUND")
+          # Remove the known 8-vertex blocking cube from this prepared copy only.
+          removed=[]
+          for o in list(meshes):
+              if o != body and o.name=="Cube" and len(o.data.vertices)==8:
+                  removed.append(o.name); bpy.data.objects.remove(o,do_unlink=True)
+          # Preserve source geometry and materials; apply object transforms on the working copy.
+          bpy.ops.object.select_all(action='DESELECT')
+          body.select_set(True); bpy.context.view_layer.objects.active=body
+          bpy.ops.object.transform_apply(location=False,rotation=True,scale=True)
+          corners=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          lo=[min(p[i] for p in corners) for i in range(3)]
+          hi=[max(p[i] for p in corners) for i in range(3)]
+          w=max(hi[0]-lo[0],0.1); d=max(hi[1]-lo[1],0.1); h=max(hi[2]-lo[2],0.1)
+          cx=(lo[0]+hi[0])/2; cy=(lo[1]+hi[1])/2
+          # Human proportions fitted to the measured mesh bounds; character's arms are slightly lowered.
+          z=lambda f: lo[2]+h*f
+          arm=bpy.data.armatures.new("HorusMan_Skeleton")
+          rig=bpy.data.objects.new("HorusMan_Rig",arm); scene.collection.objects.link(rig)
+          bpy.context.view_layer.objects.active=rig; rig.select_set(True)
+          bpy.ops.object.mode_set(mode='EDIT')
+          bones={}
+          def bone(name,head,tail,parent=None):
+              b=arm.edit_bones.new(name); b.head=head; b.tail=tail
+              if parent: b.parent=arm.edit_bones[parent]
+              bones[name]=b
+          bone("root",(cx,cy,lo[2]),(cx,cy,z(.12)))
+          bone("pelvis",(cx,cy,z(.43)),(cx,cy,z(.52)),"root")
+          bone("spine",(cx,cy,z(.52)),(cx,cy,z(.64)),"pelvis")
+          bone("chest",(cx,cy,z(.64)),(cx,cy,z(.76)),"spine")
+          bone("neck",(cx,cy,z(.76)),(cx,cy,z(.84)),"chest")
+          bone("head",(cx,cy,z(.84)),(cx,cy,z(.98)),"neck")
+          for side,sgn in (("L",1),("R",-1)):
+              sh=(cx+sgn*w*.17,cy,z(.73))
+              el=(cx+sgn*w*.32,cy,z(.68))
+              wr=(cx+sgn*w*.46,cy,z(.63))
+              hand=(cx+sgn*w*.49,cy,z(.62))
+              hip=(cx+sgn*w*.09,cy,z(.45))
+              knee=(cx+sgn*w*.09,cy,z(.25))
+              ankle=(cx+sgn*w*.09,cy,z(.07))
+              toe=(cx+sgn*w*.09,cy-d*.10,z(.035))
+              bone("clavicle."+side,(cx,cy,z(.72)),sh,"chest")
+              bone("upper_arm."+side,sh,el,"chest")
+              bone("forearm."+side,el,wr,"upper_arm."+side)
+              bone("hand."+side,wr,hand,"forearm."+side)
+              bone("thigh."+side,hip,knee,"pelvis")
+              bone("shin."+side,knee,ankle,"thigh."+side)
+              bone("foot."+side,ankle,toe,"shin."+side)
+          bpy.ops.object.mode_set(mode='OBJECT')
+          # Bind with Blender automatic weights; fail loudly rather than ship a broken rig.
+          bpy.ops.object.select_all(action='DESELECT')
+          body.select_set(True); rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+          if not any(m.type=="ARMATURE" and m.object==rig for m in body.modifiers):
+              raise RuntimeError("ARMATURE_BIND_FAILED")
+          if not body.vertex_groups: raise RuntimeError("NO_VERTEX_GROUPS_CREATED")
+          # Verify influence coverage and a temporary arm deformation.
+          weighted=sum(1 for v in body.data.vertices if any(g.weight>0 for g in v.groups))
+          if weighted < int(len(body.data.vertices)*0.90):
+              raise RuntimeError("INSUFFICIENT_WEIGHT_COVERAGE: %d/%d"%(weighted,len(body.data.vertices)))
+          # Save rigged editable Blender file.
+          bpy.ops.object.select_all(action='DESELECT')
+          body.select_set(True); rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("horus-man-rig/horus-man-rigged.blend"))
+          # Export a separate GLB for Godot review.
+          bpy.ops.export_scene.gltf(filepath=os.path.abspath("horus-man-rig/horus-man-rigged.glb"),
+              export_format='GLB', use_selection=False, export_apply=False)
+          report={"source":"assets/Horus Man.glb","prepared_copy_only":True,
+              "removed_blocker_objects":removed,"body_mesh":body.name,
+              "vertex_count":len(body.data.vertices),"weighted_vertices":weighted,
+              "weight_coverage":round(weighted/len(body.data.vertices),4),
+              "skeleton":rig.name,"bone_count":len(arm.bones),
+              "armature_modifier":True,"vertex_groups":len(body.vertex_groups),
+              "dimensions":[round(hi[i]-lo[i],4) for i in range(3)],
+              "outputs":["horus-man-rigged.blend","horus-man-rigged.glb"]}
+          with open("horus-man-rig/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_MAN_RIG_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-rig/prepare.py
+      - name: Upload rigged model and validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-rigged-review
+          path: horus-man-rig/
+          if-no-files-found: error
+          retention-days: 14

@@ -204,7 +204,7 @@ func _build() -> void:
 	dock.anchor_top = 0.15
 	dock.anchor_bottom = 0.68
 	dock.offset_left = 0
-	dock.offset_right = 143
+	dock.offset_right = 184
 	dock.add_theme_stylebox_override("panel", _make_hud_panel_style())
 	root.add_child(dock)
 
@@ -218,7 +218,7 @@ func _build() -> void:
 	var actions := VBoxContainer.new()
 	actions.name = "CityDockActions"
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	actions.add_theme_constant_override("separation", 4)
+	actions.add_theme_constant_override("separation", 7)
 	scroll.add_child(actions)
 
 	money_label = _make_button(actions, "ذهب: 0 +", "wallet")
@@ -244,16 +244,19 @@ func _build() -> void:
 	popup.anchor_right = 0.5
 	popup.anchor_top = 0.5
 	popup.anchor_bottom = 0.5
-	popup.offset_left = -190
-	popup.offset_right = 190
-	popup.offset_top = -145
-	popup.offset_bottom = 145
+	var viewport_size := get_viewport().get_visible_rect().size
+	var popup_width := minf(460.0, maxf(280.0, viewport_size.x - 36.0))
+	var popup_height := minf(360.0, maxf(220.0, viewport_size.y - 48.0))
+	popup.offset_left = -popup_width * 0.5
+	popup.offset_right = popup_width * 0.5
+	popup.offset_top = -popup_height * 0.5
+	popup.offset_bottom = popup_height * 0.5
 	popup.visible = false
 	popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	popup.add_theme_stylebox_override("panel", _make_hud_panel_style())
 	root.add_child(popup)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 14)
 	popup.add_child(content)
 	var header := HBoxContainer.new()
 	content.add_child(header)
@@ -718,22 +721,54 @@ func _on_social_connection_state_changed(connected: bool, message: String) -> vo
 
 func _make_hud_panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.045, 0.06, 0.88)
-	style.border_color = Color(0.72, 0.57, 0.29, 0.82)
+	style.bg_color = Color(0.018, 0.024, 0.036, 0.96)
+	style.border_color = Color(0.78, 0.61, 0.30, 0.96)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(16)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	style.shadow_size = 12
+	style.shadow_offset = Vector2(0, 5)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	return style
+
+
+func _make_hud_button_style(state: String) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	match state:
+		"hover":
+			style.bg_color = Color(0.22, 0.16, 0.075, 0.98)
+			style.border_color = Color(1.0, 0.82, 0.43, 1.0)
+		"pressed":
+			style.bg_color = Color(0.12, 0.095, 0.05, 1.0)
+			style.border_color = Color(0.92, 0.70, 0.30, 1.0)
+		_:
+			style.bg_color = Color(0.065, 0.075, 0.09, 0.96)
+			style.border_color = Color(0.48, 0.38, 0.20, 0.92)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 5
-	style.content_margin_right = 5
+	style.set_corner_radius_all(9)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	return style
 
+
 func _make_button(parent: Control, caption: String, section: String) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(126, 34)
+	button.custom_minimum_size = Vector2(164, 42)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.83, 1.0))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 0.86, 0.52, 1.0))
+	button.add_theme_color_override("font_pressed_color", Color(1.0, 0.91, 0.67, 1.0))
+	button.add_theme_stylebox_override("normal", _make_hud_button_style("normal"))
+	button.add_theme_stylebox_override("hover", _make_hud_button_style("hover"))
+	button.add_theme_stylebox_override("pressed", _make_hud_button_style("pressed"))
+	button.add_theme_stylebox_override("focus", _make_hud_button_style("hover"))
 	button.pressed.connect(_on_button_pressed.bind(section))
 	parent.add_child(button)
 	return button
@@ -966,6 +1001,24 @@ func _refresh_vehicle_store_phone() -> void:
 			action.disabled = price < 0
 			action.pressed.connect(_buy_vehicle_from_phone.bind(str(vehicle_id)))
 		row.add_child(action)
+		if str(vehicle_id) == "suzuki_carry":
+			var colors_heading := Label.new()
+			colors_heading.text = "ألوان Suzuki Carry"
+			colors_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_child(colors_heading)
+			var selected_color := VehicleStoreManager.get_selected_suzuki_carry_color()
+			for color_option in [{"id":"white", "name":"الأبيض الأصلي"}, {"id":"burgundy", "name":"النبيتي"}]:
+				var color_id := str(color_option["id"])
+				var color_button := Button.new()
+				color_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				if not owned.has("suzuki_carry"):
+					color_button.text = "%s — يتاح بعد امتلاك السيارة" % str(color_option["name"])
+					color_button.disabled = true
+				else:
+					color_button.text = "%s%s" % [str(color_option["name"]), " • مختار" if selected_color == color_id else ""]
+					color_button.disabled = selected_color == color_id
+					color_button.pressed.connect(_select_suzuki_carry_color_from_phone.bind(color_id))
+				row.add_child(color_button)
 	if owned.has("horus_2030"):
 		var colors_heading := Label.new()
 		colors_heading.text = "ألوان Horus 2030"
@@ -1091,6 +1144,15 @@ func _select_vehicle_from_phone(vehicle_id: String) -> void:
 	else:
 		vehicle_store_status.text = "تعذر اختيار مركبة غير مملوكة."
 	_refresh_vehicle_store_phone()
+
+func _select_suzuki_carry_color_from_phone(color_id: String) -> void:
+	if VehicleStoreManager.select_suzuki_carry_color(color_id):
+		var color_name := "الأبيض الأصلي" if color_id == "white" else "النبيتي"
+		vehicle_store_status.text = "تم حفظ لون %s. سيظهر عند استدعاء Suzuki Carry التالي." % color_name
+	else:
+		vehicle_store_status.text = "تعذر اختيار اللون: يجب امتلاك Suzuki Carry أولًا."
+	_refresh_vehicle_store_phone()
+
 
 func _buy_horus_color_from_phone(color_id: String) -> void:
 	if VehicleStoreManager.purchase_horus_color(color_id):

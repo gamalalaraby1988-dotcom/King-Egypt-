@@ -1,0 +1,208 @@
+name: Test Blender FBX import in Godot (read only)
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - '.github/workflows/test-blender-fbx-godot-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract original FBX to isolated review folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "assets/Blender.zip"
+          mkdir -p /tmp/blender-source assets/review artifacts
+          unzip -p "assets/Blender.zip" "Blender/blender.Fbx" > /tmp/blender-source/blender.Fbx
+          test -s /tmp/blender-source/blender.Fbx
+          cp /tmp/blender-source/blender.Fbx assets/review/blender_candidate.fbx
+          sha256sum /tmp/blender-source/blender.Fbx | tee artifacts/source-sha256.txt
+          echo "Original archive was read only; candidate copy exists only in this CI workspace."
+
+      - name: Install Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
+            -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Install Blender 4.5 LTS for FBX conversion and Godot .blend scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          curl -fL --retry 3 "https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          mkdir -p "$RUNNER_TEMP/blender-install"
+          tar -xf /tmp/blender.tar.xz -C "$RUNNER_TEMP/blender-install"
+          BLENDER="$(find "$RUNNER_TEMP/blender-install" -maxdepth 4 -type f -name blender -perm -111 -print -quit)"
+          test -n "$BLENDER" && test -x "$BLENDER"
+          "$BLENDER" -b --python-expr "import bpy, numpy; print('Blender:', bpy.app.version_string); print('NumPy:', numpy.__version__)"
+          echo "BLENDER_BIN=$BLENDER" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          filesystem/import/blender/blender_path = "$BLENDER"
+          EOF
+          "$BLENDER" --version | head -1
+
+      - name: Convert isolated FBX to GLB with Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BLENDER_BIN" -b --factory-startup --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath='assets/review/blender_candidate.fbx'); bpy.ops.export_scene.gltf(filepath='assets/review/blender_candidate.glb', export_format='GLB', export_image_format='AUTO', export_apply=True)"
+          test -s assets/review/blender_candidate.glb
+          # Keep the original FBX out of Godot's project scan; this test validates the Blender-converted GLB.
+          rm -f assets/review/blender_candidate.fbx
+
+      - name: Render four views of the exact GLB candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/preview
+          cat > /tmp/render_glb_preview.py <<'PY'
+          import bpy
+          from mathutils import Vector
+          from pathlib import Path
+          import json, sys
+          glb = Path(sys.argv[sys.argv.index("--") + 1])
+          out = Path("artifacts/preview")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=str(glb))
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("Converted GLB contains no mesh objects")
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+          hi = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+          center = (lo + hi) * 0.5
+          dims = hi - lo
+          span = max(dims.x, dims.y, dims.z, 0.1)
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x = 1100
+          scene.render.resolution_y = 1100
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.film_transparent = False
+          if scene.world is None:
+              scene.world = bpy.data.worlds.new("PreviewWorld")
+          scene.world.color = (0.06, 0.06, 0.06)
+          def light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+          light("Key", (1.8,-2.2,2.5), 1700, span*1.5)
+          light("Fill", (-2,-1,0.8), 900, span*1.8)
+          light("Rim", (0.5,2,1.8), 1200, span*1.2)
+          cam_data = bpy.data.cameras.new("InspectionCamera")
+          cam = bpy.data.objects.new("InspectionCamera", cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 1.35
+          views = {"front":(0,-1,0.15), "back":(0,1,0.15), "side":(1,0,0.15), "top":(0,0,1)}
+          for name, direction in views.items():
+              direction = Vector(direction).normalized()
+              cam.location = center + direction * span * 3.5
+              cam.rotation_euler = (center - cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath = str(out / (name + ".png"))
+              bpy.ops.render.render(write_still=True)
+          (out / "preview-report.json").write_text(json.dumps({
+              "source": glb.name, "mesh_count": len(meshes),
+              "materials": len(bpy.data.materials), "images": len(bpy.data.images),
+              "views": list(views), "bounds_dimensions": list(dims),
+              "note": "Rendered from the exact GLB candidate imported by Godot; read-only."
+          }, indent=2))
+          print("GLB_PREVIEW_RENDERED", list(views))
+          PY
+          "$BLENDER_BIN" -b --factory-startup --python /tmp/render_glb_preview.py -- "$GITHUB_WORKSPACE/assets/review/blender_candidate.glb"
+
+      - name: Create isolated minimal Godot review project
+        shell: bash
+        run: |
+          set -euo pipefail
+          REVIEW="/tmp/blender-fbx-godot-project"
+          mkdir -p "$REVIEW/assets"
+          cp assets/review/blender_candidate.glb "$REVIEW/assets/blender_candidate.glb"
+          cp tests/blender_fbx_godot_import_review.gd "$REVIEW/review.gd"
+          sed -i 's#res://assets/review/blender_candidate.glb#res://assets/blender_candidate.glb#' "$REVIEW/review.gd"
+          cat > "$REVIEW/project.godot" <<'EOF'
+          config_version=5
+
+          [application]
+          config/name="Blender FBX Read Only Review"
+
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          EOF
+          echo "Created a clean Godot project containing only the converted candidate and review script."
+
+      - name: Import converted candidate into isolated Godot project
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          REVIEW="/tmp/blender-fbx-godot-project"
+          LOG="/tmp/godot-fbx-import.log"
+          set +e
+          "$GODOT" --headless --editor --path "$REVIEW" --quit 2>&1 | tee "$LOG"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ] || grep -E '(^|[[:space:]])(ERROR|SCRIPT ERROR):|Parse Error:|Failed to load|Could not load' "$LOG"; then
+            echo "Godot isolated candidate import reported an error."
+            exit 1
+          fi
+          grep -Ei 'blender_candidate|glTF|GLB' "$LOG" > artifacts/godot-import-log-matches.txt || true
+
+      - name: Inspect imported scene, skeleton, animations, and materials
+        shell: bash
+        run: |
+          set -euo pipefail
+          GODOT="/tmp/godot/Godot_v4.7.2-stable_linux.x86_64"
+          REVIEW="/tmp/blender-fbx-godot-project"
+          LOG="/tmp/godot-fbx-contract.log"
+          set +e
+          "$GODOT" --headless --path "$REVIEW" --script res://review.gd 2>&1 | tee "$LOG"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ] || ! grep -q 'BLENDER_FBX_GODOT_IMPORT status=passed' "$LOG"; then
+            echo "Godot FBX import contract failed."
+            exit 1
+          fi
+          cp "$LOG" artifacts/godot-fbx-import-report.txt
+
+      - name: Upload read-only Godot import report
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-fbx-godot-import-review
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+# Re-run trigger after the isolated contract test script is committed.

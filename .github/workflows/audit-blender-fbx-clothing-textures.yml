@@ -1,0 +1,154 @@
+name: Audit Blender FBX clothing and embedded textures (read only)
+
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - '.github/workflows/audit-blender-fbx-clothing-textures.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Verify and extract FBX from original archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s assets/Blender.zip
+          mkdir -p /tmp/fbx-audit artifacts/textures
+          unzip -p assets/Blender.zip Blender/blender.Fbx > /tmp/fbx-audit/source.fbx
+          test -s /tmp/fbx-audit/source.fbx
+          sha256sum /tmp/fbx-audit/source.fbx | tee artifacts/source-sha256.txt
+
+      - name: Install Blender and image tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          mkdir -p "$RUNNER_TEMP/blender-install"
+          tar -xf /tmp/blender.tar.xz -C "$RUNNER_TEMP/blender-install"
+          BLENDER="$(find "$RUNNER_TEMP/blender-install" -maxdepth 4 -type f -name blender -perm -111 -print -quit)"
+          test -n "$BLENDER" && test -x "$BLENDER"
+          echo "BLENDER_BIN=$BLENDER" >> "$GITHUB_ENV"
+          python3 -m pip install --user pillow
+
+      - name: Inspect clothing meshes, material assignments, and embedded images
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/audit_fbx.py <<'PY'
+          import bpy, json, os
+          from pathlib import Path
+          src = "/tmp/fbx-audit/source.fbx"
+          out = Path("artifacts")
+          texdir = out / "textures"
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=src)
+          report = {
+              "source": "assets/Blender.zip :: Blender/blender.Fbx",
+              "read_only": True,
+              "objects": [],
+              "materials": [],
+              "images": [],
+              "armatures": []
+          }
+          for obj in bpy.data.objects:
+              if obj.type == "MESH":
+                  report["objects"].append({
+                      "name": obj.name,
+                      "vertices": len(obj.data.vertices),
+                      "polygons": len(obj.data.polygons),
+                      "material_slots": [
+                          {"slot": i, "material": slot.material.name if slot.material else None}
+                          for i, slot in enumerate(obj.material_slots)
+                      ],
+                      "vertex_groups": [g.name for g in obj.vertex_groups]
+                  })
+              elif obj.type == "ARMATURE":
+                  report["armatures"].append({
+                      "name": obj.name,
+                      "bones": len(obj.data.bones),
+                      "bone_names": [b.name for b in obj.data.bones]
+                  })
+          for mat in bpy.data.materials:
+              item = {"name": mat.name, "diffuse_color": list(mat.diffuse_color), "nodes": []}
+              if mat.use_nodes and mat.node_tree:
+                  for node in mat.node_tree.nodes:
+                      entry = {"type": node.bl_idname, "name": node.name}
+                      if node.type == "TEX_IMAGE" and node.image:
+                          entry["image"] = node.image.name
+                      item["nodes"].append(entry)
+              report["materials"].append(item)
+          for idx, img in enumerate(bpy.data.images):
+              item = {
+                  "name": img.name,
+                  "source": img.source,
+                  "size": list(img.size),
+                  "packed": bool(img.packed_file),
+                  "filepath": img.filepath
+              }
+              try:
+                  if img.size[0] > 0 and img.size[1] > 0:
+                      safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in img.name)[:70]
+                      target = texdir / (f"{idx:02d}_{safe}.png")
+                      img.save_render(str(target), scene=bpy.context.scene)
+                      item["exported_preview"] = str(target)
+              except Exception as e:
+                  item["export_error"] = str(e)
+              report["images"].append(item)
+          (out / "fbx-clothing-texture-audit.json").write_text(json.dumps(report, indent=2))
+          print("AUDIT_COUNTS", json.dumps({
+              "meshes": len(report["objects"]),
+              "materials": len(report["materials"]),
+              "images": len(report["images"]),
+              "armatures": len(report["armatures"])
+          }))
+          PY
+          "$BLENDER_BIN" -b --factory-startup --python /tmp/audit_fbx.py
+
+      - name: Build texture contact sheet
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          files = sorted(Path("artifacts/textures").glob("*.png"))
+          if not files:
+              raise SystemExit("No renderable embedded images were found.")
+          cell_w, cell_h, label_h, cols = 240, 210, 34, 4
+          rows = (len(files) + cols - 1) // cols
+          sheet = Image.new("RGB", (cols*cell_w, rows*(cell_h+label_h)), (38,38,38))
+          draw = ImageDraw.Draw(sheet)
+          for i, path in enumerate(files):
+              im = Image.open(path).convert("RGBA")
+              im.thumbnail((cell_w-12, cell_h-12))
+              x, y = (i%cols)*cell_w, (i//cols)*(cell_h+label_h)
+              bg = Image.new("RGBA", (cell_w-12, cell_h-12), (65,65,65,255))
+              bg.alpha_composite(im, ((bg.width-im.width)//2, (bg.height-im.height)//2))
+              sheet.paste(bg.convert("RGB"), (x+6,y+6))
+              draw.text((x+6,y+cell_h), path.name[:34], fill=(255,255,255))
+          sheet.save("artifacts/texture-contact-sheet.jpg", quality=90)
+          print("TEXTURE_CONTACT_SHEET", len(files))
+          PY
+
+      - name: Upload read-only audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-fbx-clothing-texture-audit
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+# Trigger audit after workflow file is present on the development branch.

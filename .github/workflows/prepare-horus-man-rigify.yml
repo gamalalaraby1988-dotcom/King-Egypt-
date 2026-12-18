@@ -1,0 +1,113 @@
+name: Prepare Horus Man with Rigify Human Meta-Rig
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/prepare-horus-man-rigify.yml"
+      - ".github/actions/setup-blender/action.yml"
+      - "assets/Horus Man.glb"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rigify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Create fitted Rigify Human Meta-Rig review copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-rigify/output
+          cat > horus-man-rigify/prepare.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          if not os.path.isfile(src): raise RuntimeError("HORUS_MAN_SOURCE_MISSING")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          meshes=[o for o in scene.objects if o.type=="MESH"]
+          body=next((o for o in meshes if o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("EXPECTED_GUITARIST_BODY_MESH_NOT_FOUND")
+          removed=[]
+          for ob in list(meshes):
+              if ob!=body and ob.name=="Cube" and len(ob.data.vertices)==8:
+                  removed.append(ob.name); bpy.data.objects.remove(ob,do_unlink=True)
+          points=[ob.matrix_world @ Vector(c) for ob in [body] for c in ob.bound_box]
+          lo=Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center=(lo+hi)*0.5; height=hi.z-lo.z
+          if height<=0: raise RuntimeError("INVALID_CHARACTER_HEIGHT")
+          bpy.ops.preferences.addon_enable(module="rigify")
+          import rigify
+          if not hasattr(bpy.ops.object,"armature_human_metarig_add"):
+              raise RuntimeError("RIGIFY_HUMAN_METARIG_OPERATOR_MISSING")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          if not meta or meta.type!="ARMATURE": raise RuntimeError("HUMAN_METARIG_CREATION_FAILED")
+          meta.name="HORUS_MAN_RIGIFY_HUMAN_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          eb=meta.data.edit_bones
+          pts=[Vector(v) for b in eb for v in (b.head,b.tail)]
+          rlo=min(v.z for v in pts); rhi=max(v.z for v in pts); rh=rhi-rlo
+          if rh<=0: raise RuntimeError("INVALID_METARIG_HEIGHT")
+          scale=height/rh
+          for b in eb:
+              for attr in ("head","tail"):
+                  v=(getattr(b,attr)-Vector((0,0,rlo)))*scale
+                  v.x+=center.x; v.y+=center.y; v.z+=lo.z
+                  setattr(b,attr,v)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          # Keep body and meta-rig as separate objects. No automatic weights or source edits here.
+          meta.show_in_front=True
+          meta.data.display_type="STICK"
+          # Render a clean review view with both source mesh and fitted skeleton.
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1000; scene.render.resolution_y=1000
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.render.film_transparent=False
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("HorusRigifyWorld") if scene.world is None else scene.world
+          scene.world=world; world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.025,0.03,0.045,1)
+          extent=max(hi[i]-lo[i] for i in range(3))
+          camd=bpy.data.cameras.new("HorusRigifyReviewCamera")
+          cam=bpy.data.objects.new("HorusRigifyReviewCamera",camd); scene.collection.objects.link(cam); scene.camera=cam
+          camd.type="ORTHO"; camd.ortho_scale=extent*1.35
+          cam.location=center+Vector((extent*.12,-extent*3.3,extent*.08))
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          for name,off,power in [("Key",(extent,-extent,extent*1.1),1000),("Fill",(-extent,-extent*.5,extent*.4),550)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.shape="DISK"; ld.size=extent*.8
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob)
+              ob.location=center+Vector(off); ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+          preview=os.path.abspath("horus-man-rigify/output/horus-man-rigify-preview.png")
+          scene.render.filepath=preview
+          bpy.ops.render.render(write_still=True)
+          blend=os.path.abspath("horus-man-rigify/output/horus-man-rigify-metarig.blend")
+          bpy.ops.wm.save_as_mainfile(filepath=blend)
+          report={"source":"assets/Horus Man.glb","source_modified":False,
+            "body_mesh":body.name,"body_vertices":len(body.data.vertices),
+            "removed_extra_cube_from_review_copy":removed,
+            "rig_type":"Rigify Human Meta-Rig","rigify_module":rigify.__file__,
+            "metarig":meta.name,"bone_count":len(meta.data.bones),
+            "character_height":round(height,5),"uniform_scale":round(scale,5),
+            "mesh_bound_to_rig":False,"automatic_weights_created":False,
+            "control_rig_generated":False,
+            "status":"METARIG_FITTED_FOR_VISUAL_REVIEW_ONLY"}
+          with open("horus-man-rigify/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_RIGIFY_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-rigify/prepare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-rigify-review
+          path: horus-man-rigify/output/
+          if-no-files-found: error
+          retention-days: 14

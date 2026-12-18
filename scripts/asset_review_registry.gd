@@ -9,7 +9,8 @@ const VALID_STATUSES := [
 	"integrated",
 	"rejected",
 	"existing_unverified",
-	"procedural_prototype_unverified"
+	"procedural_prototype_unverified",
+	"integration_pending_price_and_runtime_test"
 ]
 
 static func validate_manifest(path: String = MANIFEST_PATH) -> PackedStringArray:

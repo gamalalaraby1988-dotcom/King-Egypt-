@@ -1,0 +1,99 @@
+name: Inspect TF Character Walk Run Retarget Details
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/inspect-tf-character-retarget-details.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-rig-details:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Set up Blender
+        uses: ./.github/actions/setup-blender
+      - name: Extract bone hierarchy, rest transforms and animation channels (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-retarget-details/output
+          cat > tf-retarget-details/inspect.py <<'PY'
+          import bpy, os, json, re
+          from mathutils import Quaternion
+          root=os.path.abspath("assets")
+          files=[
+            ("target","TF_char_main_original_textured-rigged.glb","glb"),
+            ("walk","Start Walking.fbx","fbx"),
+            ("run","Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb","glb"),
+          ]
+          def import_one(path,kind):
+            before=set(bpy.context.scene.objects)
+            if kind=="glb": bpy.ops.import_scene.gltf(filepath=path)
+            else:
+              bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+              bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=False)
+            return [o for o in bpy.context.scene.objects if o not in before]
+          def bone_data(arm):
+            out=[]
+            for b in arm.data.bones:
+              m=b.matrix_local
+              q=m.to_quaternion()
+              out.append({
+                "name":b.name,"parent":b.parent.name if b.parent else None,
+                "head":[round(float(x),6) for x in b.head_local],
+                "tail":[round(float(x),6) for x in b.tail_local],
+                "length":round(float(b.length),6),
+                "rest_translation":[round(float(x),6) for x in m.translation],
+                "rest_rotation_quaternion":[round(float(x),7) for x in q],
+                "rest_matrix_4x4":[[round(float(x),7) for x in row] for row in m],
+                "use_inherit_rotation":bool(b.use_inherit_rotation),
+                "inherit_scale":str(b.inherit_scale),
+                "use_local_location":bool(b.use_local_location)
+              })
+            return out
+          def action_data(action):
+            curves=[]
+            for fc in action.fcurves:
+              keys=[{"frame":round(float(k.co.x),3),"value":round(float(k.co.y),6)} for k in fc.keyframe_points]
+              curves.append({
+                "data_path":fc.data_path,"array_index":fc.array_index,
+                "key_count":len(keys),"first_keys":keys[:4],"last_keys":keys[-4:]
+              })
+            return {"name":action.name,"frame_range":[float(action.frame_range[0]),float(action.frame_range[1])],"curves":curves}
+          report={"status":"READ_ONLY_REST_POSE_AND_ANIMATION_CHANNEL_INSPECTION"}
+          for role,filename,kind in files:
+            path=os.path.join(root,filename)
+            if not os.path.isfile(path) or os.path.getsize(path)==0:
+              raise RuntimeError("MISSING_REQUIRED_FILE: "+path)
+            imported=import_one(path,kind)
+            arms=[o for o in imported if o.type=="ARMATURE"]
+            if not arms: raise RuntimeError("NO_ARMATURE_IN_"+filename)
+            arm=max(arms,key=lambda a:len(a.data.bones))
+            actions=[]
+            if arm.animation_data and arm.animation_data.action:
+              actions.append(arm.animation_data.action)
+            # Keep only actions attached to imported armatures from this file.
+            for a in arms:
+              if a.animation_data and a.animation_data.action and a.animation_data.action not in actions:
+                actions.append(a.animation_data.action)
+            report[role]={
+              "file":filename,"armature":arm.name,"bone_count":len(arm.data.bones),
+              "bones":bone_data(arm),
+              "actions":[action_data(a) for a in actions]
+            }
+          out="tf-retarget-details/output/retarget-rest-pose-and-curves.json"
+          with open(out,"w") as f: json.dump(report,f,indent=2)
+          print("RETARGET_DETAIL_REPORT="+json.dumps({"status":report["status"],"target_bones":report["target"]["bone_count"],"walk_bones":report["walk"]["bone_count"],"run_bones":report["run"]["bone_count"],"walk_actions":[a["name"] for a in report["walk"]["actions"]],"run_actions":[a["name"] for a in report["run"]["actions"]]}))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-retarget-details/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-retarget-rest-pose-details
+          path: tf-retarget-details/output/
+          if-no-files-found: error
+          retention-days: 14

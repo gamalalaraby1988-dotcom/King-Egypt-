@@ -1,0 +1,134 @@
+name: Bind Horus Man Rig To Body (Working Copy Only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/bind-horus-man-rig-working-copy.yml"
+permissions:
+  contents: read
+jobs:
+  bind-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Fit rig, bind duplicate mesh, and validate weights
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-man-rig-binding/output
+          cat > horus-man-rig-binding/build.py <<'PY'
+          import bpy, os, json, traceback
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          source=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if source is None: raise RuntimeError("BODY_MESH_NOT_FOUND")
+          body=source.copy()
+          body.data=source.data.copy()
+          body.name="HORUS_MAN_BINDING_TEST_BODY"
+          scene.collection.objects.link(body)
+          source.hide_render=True
+          source.hide_viewport=True
+          pts=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          size=hi-lo
+          center=(lo+hi)*0.5
+          if min(size)<=0: raise RuntimeError("INVALID_BODY_BOUNDS")
+          bpy.ops.preferences.addon_enable(module="rigify")
+          bpy.ops.object.select_all(action="DESELECT")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object
+          meta.name="HORUS_MAN_FITTED_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          eb=list(meta.data.edit_bones)
+          rp=[Vector(v) for b in eb for v in (b.head.copy(),b.tail.copy())]
+          rlo=Vector(tuple(min(p[i] for p in rp) for i in range(3)))
+          rhi=Vector(tuple(max(p[i] for p in rp) for i in range(3)))
+          rsize=rhi-rlo
+          rcenter=(rlo+rhi)*0.5
+          scale=Vector(tuple(size[i]/rsize[i] for i in range(3)))
+          for b in eb:
+              for attr in ("head","tail"):
+                  p=getattr(b,attr).copy()
+                  setattr(b,attr,Vector(tuple((p[i]-rcenter[i])*scale[i]+center[i] for i in range(3))))
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.context.view_layer.objects.update()
+          bpy.ops.object.select_all(action="DESELECT")
+          meta.select_set(True)
+          bpy.context.view_layer.objects.active=meta
+          bpy.ops.pose.rigify_generate()
+          rig=bpy.context.object
+          if not rig or rig.type!="ARMATURE" or rig==meta:
+              rigs=[o for o in scene.objects if o.type=="ARMATURE" and o!=meta]
+              rig=rigs[-1] if rigs else None
+          if rig is None: raise RuntimeError("RIGIFY_GENERATION_FAILED")
+          rig.name="HORUS_MAN_FITTED_CONTROLS"
+          rig.show_in_front=True
+          report={
+            "source":"assets/Horus Man.glb","source_modified":False,
+            "working_copy_only":True,"source_vertices":len(source.data.vertices),
+            "body_dimensions_xyz":[round(v,6) for v in size],
+            "automatic_weights_attempted":True,"automatic_weights_bound":False,
+            "weighted_vertices":0,"deform_vertex_groups":0,
+            "status":"BINDING_NOT_YET_VALIDATED"
+          }
+          try:
+              bpy.ops.object.select_all(action="DESELECT")
+              body.select_set(True)
+              rig.select_set(True)
+              bpy.context.view_layer.objects.active=rig
+              bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+              bpy.context.view_layer.update()
+              deform_names={b.name for b in rig.data.bones if b.use_deform}
+              groups={g.index:g.name for g in body.vertex_groups}
+              deform_groups={i:n for i,n in groups.items() if n in deform_names}
+              weighted=sum(1 for v in body.data.vertices if any(g.group in deform_groups and g.weight>1e-6 for g in v.groups))
+              report["deform_vertex_groups"]=len(deform_groups)
+              report["weighted_vertices"]=weighted
+              report["automatic_weights_bound"]=weighted>0 and len(deform_groups)>0
+              report["status"]="WEIGHTS_CREATED_REVIEW_REQUIRED" if report["automatic_weights_bound"] else "WEIGHT_BIND_FAILED"
+          except Exception as e:
+              report["binding_error"]=str(e)
+              report["binding_traceback"]=traceback.format_exc()[-5000:]
+              report["status"]="WEIGHT_BIND_FAILED"
+          # Save diagnostic scene and report even when Blender's heat weighting fails.
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=1000
+          scene.render.resolution_y=1000
+          scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("HorusBindingWorld") if scene.world is None else scene.world
+          scene.world=world
+          world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(0.025,0.03,0.045,1)
+          world.node_tree.nodes["Background"].inputs["Strength"].default_value=0.8
+          camd=bpy.data.cameras.new("HorusBindingCamera")
+          cam=bpy.data.objects.new("HorusBindingCamera",camd)
+          scene.collection.objects.link(cam)
+          scene.camera=cam
+          camd.type="ORTHO"
+          camd.ortho_scale=max(size)*1.35
+          cam.location=center+Vector((0,-3.5,0.05))*max(size)
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          scene.render.filepath=os.path.abspath("horus-man-rig-binding/output/horus-man-binding-test.png")
+          bpy.ops.render.render(write_still=True)
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("horus-man-rig-binding/output/horus-man-binding-test.blend"))
+          with open("horus-man-rig-binding/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_BINDING_REPORT="+json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-man-rig-binding/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-rig-binding-review
+          path: horus-man-rig-binding/output/
+          if-no-files-found: error
+          retention-days: 14

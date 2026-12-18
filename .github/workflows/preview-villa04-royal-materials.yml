@@ -1,0 +1,273 @@
+name: Preview villa04 royal white and gold materials
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/preview-villa04-royal-materials.yml
+      - assets/villa04.FBX
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  royal-material-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Install Blender
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender python3-numpy libegl1 libgl1 libxkbcommon0 libwayland-client0
+          python3 -c 'import numpy; print("System NumPy:", numpy.__version__)'
+          BLENDER_BIN="$(command -v blender)"
+          "$BLENDER_BIN" --version
+          printf '%s\n' "$BLENDER_BIN" > "$RUNNER_TEMP/blender_bin.txt"
+
+      - name: Create separate royal-material test renders
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p villa04-royal-preview
+          BLENDER_BIN="$(cat "$RUNNER_TEMP/blender_bin.txt")"
+          cat > "$RUNNER_TEMP/royal_preview.py" <<'PY'
+          import bpy, json
+          from pathlib import Path
+          from mathutils import Vector
+
+          source = Path("assets/villa04.FBX").resolve()
+          out = Path("villa04-royal-preview")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          # Blender 5.x uses the new C++ FBX importer; the legacy Python
+          # operator is retained only for compatibility and can fail in headless runs.
+          if hasattr(bpy.ops.wm, "fbx_import"):
+              print("FBX importer: Blender native C++ (bpy.ops.wm.fbx_import)", flush=True)
+              bpy.ops.wm.fbx_import(filepath=str(source))
+          elif hasattr(bpy.ops.import_scene, "fbx"):
+              print("FBX importer: legacy Python (bpy.ops.import_scene.fbx)", flush=True)
+              bpy.ops.import_scene.fbx(filepath=str(source))
+          else:
+              raise RuntimeError("No supported FBX import operator is available")
+          scene = bpy.context.scene
+          meshes = [o for o in scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("No mesh geometry imported from villa04.FBX")
+
+          palette = {
+              "stone": (0.82, 0.78, 0.67, 1.0),
+              "gold": (0.92, 0.62, 0.16, 1.0),
+              "glass": (0.16, 0.28, 0.34, 1.0),
+              "wood": (0.19, 0.11, 0.055, 1.0),
+              "green": (0.10, 0.22, 0.10, 1.0),
+              "roof": (0.36, 0.20, 0.12, 1.0)
+          }
+          replacement = {}
+          for old in list(bpy.data.materials):
+              name = old.name.lower()
+              color = tuple(old.diffuse_color)
+              if "0023" in name or "0025" in name:
+                  key = "gold"
+              elif "0027" in name:
+                  key = "wood"
+              elif "0029" in name or "0026" in name:
+                  key = "glass"
+              elif "0003" in name or "0005" in name or "0006" in name:
+                  key = "green" if color[1] > color[0] else "stone"
+              elif "0009" in name:
+                  key = "roof"
+              else:
+                  key = "stone"
+              mat = bpy.data.materials.new("ROYAL_PREVIEW_" + key + "_" + old.name)
+              mat.diffuse_color = palette[key]
+              mat.use_nodes = True
+              bs = mat.node_tree.nodes.get("Principled BSDF")
+              bs.inputs["Base Color"].default_value = palette[key]
+              bs.inputs["Roughness"].default_value = 0.20 if key == "gold" else (0.22 if key == "glass" else 0.72)
+              if key == "gold":
+                  bs.inputs["Metallic"].default_value = 0.90
+              if key == "glass":
+                  bs.inputs["Metallic"].default_value = 0.28
+              replacement[old.name] = mat
+
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  if slot.material and slot.material.name in replacement:
+                      slot.material = replacement[slot.material.name]
+              if not obj.material_slots:
+                  fallback = bpy.data.materials.new("ROYAL_PREVIEW_stone_unassigned")
+                  fallback.diffuse_color = palette["stone"]
+                  fallback.use_nodes = True
+                  fallback.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = palette["stone"]
+                  obj.data.materials.append(fallback)
+
+          # Isolated material-only test: recolor the confirmed thin blue base candidate.
+          # Keep every mesh, vertex, face, transform and source file unchanged.
+          target_base_names = {"villa004-0191"}
+          stone_preview = bpy.data.materials.new("ROYAL_PREVIEW_stone_base_only")
+          stone_preview.diffuse_color = palette["stone"]
+          stone_preview.use_nodes = True
+          stone_bs = stone_preview.node_tree.nodes.get("Principled BSDF")
+          stone_bs.inputs["Base Color"].default_value = palette["stone"]
+          stone_bs.inputs["Roughness"].default_value = 0.72
+          recolored_base_objects = []
+          for obj in meshes:
+              if obj.name in target_base_names:
+                  obj.data.materials.clear()
+                  obj.data.materials.append(stone_preview)
+                  recolored_base_objects.append(obj.name)
+          print("Material-only base candidates recolored:", recolored_base_objects, flush=True)
+
+          bpy.context.view_layer.update()
+          points = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
+          hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
+          center = (lo + hi) / 2
+          dims = hi - lo
+          span = max(dims.x, dims.y, dims.z, 0.1)
+
+          # Select an engine supported by the installed Blender build.
+          available_engines = {item.identifier for item in scene.render.bl_rna.properties["engine"].enum_items}
+          for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "BLENDER_WORKBENCH"):
+              if engine in available_engines:
+                  scene.render.engine = engine
+                  print("Render engine:", engine, flush=True)
+                  break
+          else:
+              raise RuntimeError("No supported render engine found: " + repr(sorted(available_engines)))
+          scene.render.resolution_x = 720
+          scene.render.resolution_y = 540
+          scene.render.resolution_percentage = 65
+          scene.eevee.taa_render_samples = 8
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = -0.8
+          scene.world = bpy.data.worlds.new("Royal Preview World")
+          scene.world.use_nodes = True
+          world_bg = scene.world.node_tree.nodes.get("Background")
+          world_bg.inputs["Color"].default_value = (0.12, 0.12, 0.12, 1.0)
+          world_bg.inputs["Strength"].default_value = 0.22
+          scene.world.color = (0.12, 0.12, 0.12)
+
+          def add_light(name, offset, energy, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = energy
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+          add_light("Key", (1.8,-2.2,2.5), 18, span * 1.0)
+          add_light("Fill", (-2,-1,1), 7, span * 1.3)
+          add_light("Rim", (0.5,2,1.8), 12, span * 1.0)
+
+          cam_data = bpy.data.cameras.new("Royal Preview Camera")
+          cam = bpy.data.objects.new("Royal Preview Camera", cam_data)
+          scene.collection.objects.link(cam)
+          scene.camera = cam
+          cam_data.type = "ORTHO"
+          cam_data.ortho_scale = span * 1.55
+          views = {
+              "front": Vector((0,-1,0.18)),
+              "back": Vector((0,1,0.18)),
+              "side": Vector((1,0,0.18)),
+              "top": Vector((0,0,1))
+          }
+          for view, direction in views.items():
+              print("Rendering view:", view, flush=True)
+              cam.location = center + direction.normalized() * span * 3.8
+              cam.rotation_euler = (center-cam.location).to_track_quat("-Z","Y").to_euler()
+              scene.render.filepath = str((out / (view + ".png")).resolve())
+              bpy.ops.render.render(write_still=True)
+              print("Finished view:", view, flush=True)
+
+          blue_candidates = []
+          for obj in meshes:
+              mats = []
+              for slot in obj.material_slots:
+                  mat = slot.material
+                  if not mat:
+                      continue
+                  rgba = tuple(mat.diffuse_color)
+                  if ("blue" in mat.name.lower() or (rgba[2] > rgba[0] * 1.25 and rgba[2] > rgba[1] * 1.12)):
+                      mats.append({"material": mat.name, "diffuse_color": [round(x, 4) for x in rgba]})
+              if mats:
+                  corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+                  omin = [round(min(p[i] for p in corners), 5) for i in range(3)]
+                  omax = [round(max(p[i] for p in corners), 5) for i in range(3)]
+                  dims_obj = [round(float(v), 6) for v in obj.dimensions]
+                  blue_candidates.append({
+                      "object": obj.name,
+                      "materials": mats,
+                      "world_bounds_min": omin,
+                      "world_bounds_max": omax,
+                      "dimensions": dims_obj,
+                      "vertex_count": len(obj.data.vertices),
+                      "polygon_count": len(obj.data.polygons),
+                      "likely_thin_base_or_trim": (min(dims_obj) < max(dims_obj) * 0.08 and max(dims_obj) > span * 0.15)
+                  })
+
+          base_candidates = []
+          floor_z = lo.z
+          for obj in meshes:
+              corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+              omin = [min(p[i] for p in corners) for i in range(3)]
+              omax = [max(p[i] for p in corners) for i in range(3)]
+              dims_obj = [max(0.0, omax[i] - omin[i]) for i in range(3)]
+              max_dim = max(dims_obj) or 0.000001
+              min_dim = min(dims_obj)
+              # Report geometry near the building's lowest plane, independently
+              # of material color, so blue glass is not mistaken for a base.
+              if omin[2] <= floor_z + span * 0.12 and max_dim >= span * 0.12:
+                  base_candidates.append({
+                      "object": obj.name,
+                      "materials": [slot.material.name for slot in obj.material_slots if slot.material],
+                      "world_bounds_min": [round(v, 5) for v in omin],
+                      "world_bounds_max": [round(v, 5) for v in omax],
+                      "dimensions": [round(v, 6) for v in dims_obj],
+                      "vertex_count": len(obj.data.vertices),
+                      "polygon_count": len(obj.data.polygons),
+                      "thin_horizontal_piece": dims_obj[2] < max(dims_obj[0], dims_obj[1]) * 0.12
+                  })
+          base_candidates.sort(key=lambda item: item["world_bounds_min"][2])
+
+          report = {
+              "source": "assets/villa04.FBX",
+              "source_sha256": __import__("hashlib").sha256(source.read_bytes()).hexdigest(),
+              "mesh_count": len(meshes),
+              "bounds_dimensions": [round(v, 6) for v in dims],
+              "material_strategy": "preview-only white limestone, brighter polished royal gold, dark wood and tinted glass; only explicitly confirmed blue base candidate objects receive a separate white-stone material override",
+              "material_only_recolored_objects": recolored_base_objects,
+              "geometry_changed": False,
+              "blue_material_object_candidates": blue_candidates,
+              "lowest_geometry_candidates": base_candidates,
+              "lowest_geometry_review": "Geometry near the model's lowest Z plane is listed regardless of material. This helps distinguish a structural plinth/base from blue window glass; inspection only, no edits.",
+              "blue_candidate_review": "Dimensions, mesh complexity and world bounds are included to distinguish thin architectural trim/base pieces from window glass. No source geometry or game scenes are changed.",
+              "source_file_modified": False,
+              "game_scenes_modified": False,
+              "views": ["front.png", "back.png", "side.png", "top.png"]
+          }
+          (out/"report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+          "$BLENDER_BIN" --background --factory-startup --python "$RUNNER_TEMP/royal_preview.py"
+
+      - name: Upload royal-material preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: villa04-royal-white-gold-preview
+          path: villa04-royal-preview/
+          if-no-files-found: error
+          retention-days: 14

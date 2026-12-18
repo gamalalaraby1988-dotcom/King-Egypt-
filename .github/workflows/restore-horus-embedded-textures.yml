@@ -1,0 +1,83 @@
+name: Restore Horus Gas Station Embedded Textures
+# Retry with Blender 5 compatible FBX importer
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/restore-horus-embedded-textures.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install Blender 4.5 LTS
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/blender"
+          curl -fL "https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz" -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+          "$RUNNER_TEMP/blender/blender" --version
+      - name: Import FBX and export GLB with embedded textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/horus-restored"
+          7z x "assets/Horus gas station.7z" "-o$RUNNER_TEMP/horus-src" -y
+          7z x "assets/Horus Maps.rar" "-o$RUNNER_TEMP/horus-src/Horus gas station" -y
+          cat > "$RUNNER_TEMP/restore.py" <<'PY'
+          import bpy, pathlib, json, os
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          src=root/"horus-src"/"Horus gas station"/"4002336.FBX"
+          out=root/"horus-restored"/"horus-gas-station-textures-restored.glb"
+          report=root/"horus-restored"/"restore-report.json"
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(src))
+          images=[]
+          for im in bpy.data.images:
+              item={"name":im.name,"source":im.source,"size":list(im.size),"packed":bool(im.packed_file),"filepath":im.filepath}
+              images.append(item)
+              if im.has_data and im.size[0] and im.size[1]:
+                  try:
+                      im.pack()
+                  except Exception as e:
+                      item["pack_error"]=str(e)
+          mats=[]
+          for m in bpy.data.materials:
+              mats.append({"name":m.name,"use_nodes":m.use_nodes,"nodes":[{"type":n.type,"name":n.name,"image":getattr(getattr(n,"image",None),"name",None)} for n in m.node_tree.nodes] if m.use_nodes else []})
+          image_users={}
+          for m in bpy.data.materials:
+              if not m.use_nodes: continue
+              for n in m.node_tree.nodes:
+                  if n.type=="TEX_IMAGE" and n.image:
+                      image_users.setdefault(n.image.name,[]).append({"material":m.name,"node":n.name})
+          map_files=[str(p.relative_to(root/"horus-src")) for p in sorted((root/"horus-src").rglob("*")) if p.is_file() and p.suffix.lower() in (".jpg",".jpeg",".png",".tif",".tiff",".tga",".bmp")]
+          unresolved=[]
+          for im in bpy.data.images:
+              if not (im.has_data and im.size[0] and im.size[1]):
+                  unresolved.append({"name":im.name,"filepath":im.filepath,"users":image_users.get(im.name,[])})
+          (root/"horus-restored"/"texture-diagnostics.json").write_text(json.dumps({"map_files":map_files,"unresolved_images":unresolved},indent=2),encoding="utf-8")
+          meshes=[o.name for o in bpy.data.objects if o.type=="MESH"]
+          bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_image_format="AUTO", export_texcoords=True, export_normals=True, export_materials="EXPORT", export_cameras=False, export_lights=False)
+          data={"source":str(src.name),"objects":len(bpy.data.objects),"meshes":len(meshes),"materials":mats,"images":images,"image_count":len(images),"packed_image_count":sum(1 for x in images if x["packed"]),"output":out.name,"output_bytes":out.stat().st_size if out.exists() else 0}
+          report.write_text(json.dumps(data,indent=2),encoding="utf-8")
+          print(json.dumps(data,indent=2))
+          PY
+          "$RUNNER_TEMP/blender/blender" --background --factory-startup --python "$RUNNER_TEMP/restore.py"
+          test -s "$RUNNER_TEMP/horus-restored/horus-gas-station-textures-restored.glb"
+          mkdir -p "$RUNNER_TEMP/horus-restored/source-maps"
+          cp -a "$RUNNER_TEMP/horus-src/Horus gas station/Maps/." "$RUNNER_TEMP/horus-restored/source-maps/"
+          find "$RUNNER_TEMP/horus-restored/source-maps" -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-gas-station-textures-restored-candidate
+          path: ${{ runner.temp }}/horus-restored/
+          retention-days: 14
+
+# Trigger verification with the pinned Blender 4.5.0 binary

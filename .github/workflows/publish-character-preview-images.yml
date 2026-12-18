@@ -1,0 +1,51 @@
+name: Publish Character Preview Images
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/publish-character-preview-images.yml
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Existing experimental character run ID
+        required: true
+        default: "47580374596"
+      artifact_name:
+        description: Artifact containing the character previews
+        required: true
+        default: "tf-char-main-experimental-rig-test"
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the selected Actions artifact on the runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id || '47580374596' }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name || 'tf-char-main-experimental-rig-test' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/character-preview"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir "$RUNNER_TEMP/character-preview"
+          test -n "$(find "$RUNNER_TEMP/character-preview" -type f -iname '*.png' -print -quit)"
+      - name: Publish PNG previews on a separate review branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          PUBLISH_DIR="$RUNNER_TEMP/publish-character-preview"
+          mkdir -p "$PUBLISH_DIR/previews"
+          find "$RUNNER_TEMP/character-preview" -type f -iname '*.png' -exec cp --parents '{}' "$PUBLISH_DIR/" \;
+          find "$PUBLISH_DIR" -type f -iname '*.png' -printf '%P\n' | sort > "$PUBLISH_DIR/IMAGE-INDEX.txt"
+          cd "$PUBLISH_DIR"
+          git init -b "character-preview-$RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Publish character preview images for visual review"
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git push origin "HEAD:refs/heads/character-preview-$RUN_ID"

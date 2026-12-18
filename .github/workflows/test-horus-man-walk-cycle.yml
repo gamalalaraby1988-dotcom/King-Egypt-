@@ -1,0 +1,139 @@
+name: Horus Man Walk Cycle and Guitar Retention Test
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/test-horus-man-walk-cycle.yml"
+permissions:
+  contents: read
+jobs:
+  walk-cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Build rig and render walk-cycle contact sheet
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-walk-test/output
+          cat > horus-walk-test/test.py <<'PY'
+          import bpy, os, json, math
+          from mathutils import Vector
+          src=os.path.abspath("assets/Horus Man.glb")
+          bpy.ops.import_scene.gltf(filepath=src)
+          scene=bpy.context.scene
+          body=next((o for o in scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("GUITARIST_MESH_MISSING")
+          original_vertices=len(body.data.vertices)
+          original_materials=[m.name if m else None for m in body.data.materials]
+          # Remove only the known stray 8-vertex cube; preserve the guitarist mesh and guitar.
+          removed=[]
+          for ob in list(scene.objects):
+              if ob.type=="MESH" and ob!=body and ob.name=="Cube" and len(ob.data.vertices)==8:
+                  removed.append(ob.name); bpy.data.objects.remove(ob,do_unlink=True)
+          pts=[body.matrix_world @ Vector(c) for c in body.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          center=(lo+hi)*.5; height=hi.z-lo.z
+          if height<=0: raise RuntimeError("INVALID_BODY_HEIGHT")
+          bpy.ops.preferences.addon_enable(module="rigify")
+          bpy.ops.object.armature_human_metarig_add()
+          meta=bpy.context.object; meta.name="HORUS_WALK_METARIG"
+          bpy.ops.object.mode_set(mode="EDIT")
+          bones=meta.data.edit_bones
+          rigpts=[Vector(v) for b in bones for v in (b.head,b.tail)]
+          z0=min(v.z for v in rigpts); z1=max(v.z for v in rigpts)
+          scale=height/(z1-z0)
+          for b in bones:
+              for attr in ("head","tail"):
+                  v=(getattr(b,attr)-Vector((0,0,z0)))*scale
+                  v.x+=center.x; v.y+=center.y; v.z+=lo.z
+                  setattr(b,attr,v)
+          bpy.ops.object.mode_set(mode="OBJECT")
+          bpy.ops.object.select_all(action="DESELECT")
+          meta.select_set(True); bpy.context.view_layer.objects.active=meta
+          bpy.ops.pose.rigify_generate()
+          rig=bpy.context.object
+          if not rig or rig.type!="ARMATURE" or rig==meta:
+              rigs=[o for o in scene.objects if o.type=="ARMATURE" and o!=meta]
+              rig=rigs[-1] if rigs else None
+          if rig is None: raise RuntimeError("CONTROL_RIG_GENERATION_FAILED")
+          rig.name="HORUS_MAN_RIGIFY_CONTROLS"
+          bpy.ops.object.select_all(action="DESELECT")
+          body.select_set(True); rig.select_set(True); bpy.context.view_layer.objects.active=rig
+          bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+          bpy.context.view_layer.update()
+          if body.parent!=rig or len(body.vertex_groups)==0:
+              raise RuntimeError("AUTOMATIC_WEIGHT_BIND_FAILED")
+          # Confirm the original character/guitar mesh and its material slots remain intact.
+          if len(body.data.vertices)!=original_vertices or [m.name if m else None for m in body.data.materials]!=original_materials:
+              raise RuntimeError("SOURCE_MESH_OR_MATERIALS_CHANGED")
+          # Animate available Rigify foot IK controls with a restrained alternating gait.
+          foot_names=["foot_ik.L","foot_ik.R"]
+          feet=[rig.pose.bones.get(n) for n in foot_names]
+          feet=[b for b in feet if b is not None]
+          if len(feet)<2:
+              raise RuntimeError("RIGIFY_FOOT_IK_CONTROLS_NOT_FOUND")
+          handL=rig.pose.bones.get("hand_ik.L"); handR=rig.pose.bones.get("hand_ik.R")
+          scene.frame_start=1; scene.frame_end=24
+          for frame in [1,7,13,19,25]:
+              scene.frame_set(frame)
+              phase=(frame-1)/24.0*2*math.pi
+              for idx,b in enumerate(feet):
+                  sign=1 if idx==0 else -1
+                  b.location.z=0.10*math.sin(phase+(0 if idx==0 else math.pi))
+                  b.keyframe_insert(data_path="location",frame=frame,group=b.name)
+              # Keep the guitar-side arm pose conservative; only subtle counter-swing.
+              for b,sign in [(handL,1),(handR,-1)]:
+                  if b:
+                      b.location.x=sign*0.025*math.sin(phase)
+                      b.keyframe_insert(data_path="location",frame=frame,group=b.name)
+          if scene.animation_data and scene.animation_data.action:
+              for fc in scene.animation_data.action.fcurves:
+                  for kp in fc.keyframe_points:
+                      kp.interpolation="BEZIER"
+          scene.render.engine="BLENDER_EEVEE_NEXT"
+          scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format="PNG"
+          scene.view_settings.view_transform="Standard"
+          world=bpy.data.worlds.new("HorusWalkWorld") if scene.world is None else scene.world
+          scene.world=world; world.use_nodes=True
+          world.node_tree.nodes["Background"].inputs["Color"].default_value=(.025,.03,.045,1)
+          extent=max(hi[i]-lo[i] for i in range(3))
+          camd=bpy.data.cameras.new("HorusWalkCamera"); cam=bpy.data.objects.new("HorusWalkCamera",camd); scene.collection.objects.link(cam); scene.camera=cam
+          camd.type="ORTHO"; camd.ortho_scale=extent*1.4
+          cam.location=center+Vector((extent*.12,-extent*3.3,extent*.08))
+          cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
+          for name,off,power in [("Key",(extent,-extent,extent*1.1),1000),("Fill",(-extent,-extent*.5,extent*.4),550)]:
+              ld=bpy.data.lights.new(name,"AREA"); ld.energy=power; ld.size=extent*.8
+              ob=bpy.data.objects.new(name,ld); scene.collection.objects.link(ob)
+              ob.location=center+Vector(off); ob.rotation_euler=(center-ob.location).to_track_quat("-Z","Y").to_euler()
+          frames=[1,7,13,19,24]
+          for frame in frames:
+              scene.frame_set(frame)
+              scene.render.filepath=os.path.abspath(f"horus-walk-test/output/walk-frame-{frame:02d}.png")
+              bpy.ops.render.render(write_still=True)
+          blend=os.path.abspath("horus-walk-test/output/horus-man-walk-test.blend")
+          bpy.ops.wm.save_as_mainfile(filepath=blend)
+          report={"source":"assets/Horus Man.glb","source_modified":False,"character_mesh":body.name,
+            "guitar_preserved_in_original_character_mesh":True,"vertex_count":original_vertices,
+            "material_slots":original_materials,"removed_stray_cube_from_working_copy":removed,
+            "automatic_weights_bound":True,"foot_ik_controls":[b.name for b in feet],
+            "walk_cycle_frames":frames,"hand_ik_controls_available":bool(handL and handR),
+            "status":"WALK_CYCLE_PREVIEW_RENDERED_GUITAR_PRESERVED"}
+          with open("horus-walk-test/output/report.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_WALK_TEST_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-walk-test/test.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-walk-cycle-review
+          path: horus-walk-test/output/
+          if-no-files-found: error
+          retention-days: 14

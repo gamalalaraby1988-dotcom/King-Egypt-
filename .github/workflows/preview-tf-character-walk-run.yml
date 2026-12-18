@@ -1,0 +1,125 @@
+name: Preview TF Character Walk and Run
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/preview-tf-character-walk-run.yml
+permissions:
+  actions: read
+  contents: read
+jobs:
+  render-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Download validated retarget files
+        uses: actions/download-artifact@v4
+        with:
+          name: tf-character-walk-run-retarget-preview
+          path: tf-preview-input
+          run-id: 49100859882
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Render walk and run GIF previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-preview-output
+          cat > /tmp/render_preview.py <<'PY'
+          import bpy, os, math
+          from mathutils import Vector
+          ROOT = os.getcwd()
+          IN = os.path.join(ROOT, "tf-preview-input")
+          OUT = os.path.join(ROOT, "tf-preview-output")
+          os.makedirs(OUT, exist_ok=True)
+          def point_camera(obj, target):
+              direction = Vector(target) - obj.location
+              obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+          for slug in ("walk", "run"):
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              path = os.path.join(IN, f"TF_char_main_{slug}.glb")
+              if not os.path.exists(path): raise RuntimeError("Missing " + path)
+              bpy.ops.import_scene.gltf(filepath=path)
+              scene = bpy.context.scene
+              meshes = [o for o in scene.objects if o.type == "MESH"]
+              if not meshes: raise RuntimeError("No character meshes in " + slug)
+              deps = bpy.context.evaluated_depsgraph_get()
+              points = []
+              for obj in meshes:
+                  ev = obj.evaluated_get(deps)
+                  points.extend([ev.matrix_world @ Vector(corner) for corner in ev.bound_box])
+              minv = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+              maxv = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+              center = (minv + maxv) * 0.5
+              height = max(1.0, maxv.z - minv.z)
+              bpy.ops.object.camera_add(location=center + Vector((height*0.48, -height*1.9, height*0.45)))
+              cam = bpy.context.object
+              cam.data.type = 'ORTHO'
+              cam.data.ortho_scale = height * 1.65
+              point_camera(cam, center + Vector((0, 0, height*0.02)))
+              scene.camera = cam
+              # Neutral studio ground and lighting; imported character materials remain unchanged.
+              bpy.ops.mesh.primitive_plane_add(size=height*8, location=(center.x, center.y, minv.z))
+              floor = bpy.context.object
+              floor.name = "Preview_Ground"
+              mat = bpy.data.materials.new("Neutral_Studio_Ground")
+              mat.diffuse_color = (0.12, 0.14, 0.18, 1)
+              floor.data.materials.append(mat)
+              def area(name, loc, power, size):
+                  bpy.ops.object.light_add(type='AREA', location=loc)
+                  lamp = bpy.context.object
+                  lamp.name = name
+                  lamp.data.energy = power
+                  lamp.data.shape = 'DISK'
+                  lamp.data.size = size
+                  point_camera(lamp, center)
+              area("Key_Light", center + Vector((height*2, -height*2, height*2.2)), 1100, height*1.4)
+              area("Fill_Light", center + Vector((-height*2, -height, height*1.0)), 650, height*1.8)
+              area("Rim_Light", center + Vector((0, height*2, height*2)), 900, height*1.2)
+              scene.render.engine = 'BLENDER_EEVEE_NEXT'
+              scene.eevee.taa_render_samples = 16
+              scene.render.resolution_x = 512
+              scene.render.resolution_y = 512
+              scene.render.resolution_percentage = 100
+              scene.render.image_settings.file_format = 'PNG'
+              scene.render.film_transparent = False
+              scene.world = bpy.data.worlds.new('Preview_World')
+              scene.world.color = (0.055, 0.065, 0.085)
+              anims = bpy.data.actions
+              armatures = [o for o in scene.objects if o.type == 'ARMATURE']
+              if len(armatures) != 1: raise RuntimeError("Expected one character armature")
+              action = next((a for a in anims if slug in a.name.lower()), None)
+              if action is None: action = anims[0] if len(anims) == 1 else None
+              if action is None: raise RuntimeError("Could not identify the " + slug + " action")
+              arm = armatures[0]
+              arm.animation_data_create()
+              arm.animation_data.action = action
+              start, end = [int(round(v)) for v in action.frame_range]
+              frames = sorted(set(round(start + (end-start)*i/11) for i in range(12)))
+              for index, frame in enumerate(frames):
+                  scene.frame_set(frame)
+                  scene.render.filepath = os.path.join(OUT, f"{slug}_{index:02d}.png")
+                  bpy.ops.render.render(write_still=True)
+              print("RENDERED_FRAMES", slug, "frames", len(frames), "range", start, end)
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/render_preview.py
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          out = Path("tf-preview-output")
+          for slug in ("walk", "run"):
+              frames = [Image.open(out / f"{slug}_{i:02d}.png").convert("RGB") for i in range(12)]
+              target = out / f"TF_character_{slug}_preview.gif"
+              frames[0].save(target, save_all=True, append_images=frames[1:], duration=110, loop=0, optimize=True)
+              print("CREATED_GIF", target, "frames", len(frames))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-walk-run-visual-preview
+          path: tf-preview-output/TF_character_*_preview.gif
+          if-no-files-found: error
+          retention-days: 14

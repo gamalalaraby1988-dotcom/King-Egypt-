@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/royal_palace_room.gd" id="1_room"]
+
+[node name="IndoorGarden" type="Node3D"]
+script = ExtResource("1_room")
+room_id = "garden"
+room_label = "الحديقة الملكية الداخلية"
+palace_center = Vector3(7, 0, 9)
+door_side = "north"
+room_color = Color(0.19, 0.34, 0.23, 1)

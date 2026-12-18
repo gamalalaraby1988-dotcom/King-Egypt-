@@ -1,0 +1,170 @@
+name: Retarget TF Character Walk and Run
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/retarget-tf-character-walk-run.yml
+      - assets/TF_char_main_original_textured-rigged.glb
+      - assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retarget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Retarget walk and run onto the original character
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-character-retarget
+          cat > /tmp/retarget.py <<'PY'
+          import bpy, os, math
+          from mathutils import Matrix
+          ROOT = os.getcwd()
+          CHARACTER = os.path.join(ROOT, "assets/TF_char_main_original_textured-rigged.glb")
+          MOTIONS = os.path.join(ROOT, "assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb")
+          OUT = os.path.join(ROOT, "tf-character-retarget")
+          os.makedirs(OUT, exist_ok=True)
+          MAP = {
+            "Hips":"pelvis", "Spine":"spine_01", "Spine1":"spine_02", "Spine2":"spine_03",
+            "Neck":"neck_01", "Head":"head",
+            "LeftShoulder":"clavicle_l", "LeftArm":"upperarm_l", "LeftForeArm":"lowerarm_l", "LeftHand":"hand_l",
+            "RightShoulder":"clavicle_r", "RightArm":"upperarm_r", "RightForeArm":"lowerarm_r", "RightHand":"hand_r",
+            "LeftUpLeg":"thigh_l", "LeftLeg":"calf_l", "LeftFoot":"foot_l", "LeftToeBase":"ball_l",
+            "RightUpLeg":"thigh_r", "RightLeg":"calf_r", "RightFoot":"foot_r", "RightToeBase":"ball_r",
+          }
+          for side, suffix in [("Left","l"),("Right","r")]:
+            for finger, target in [("Index","index"),("Middle","middle"),("Ring","ring"),("Pinky","pinky"),("Thumb","thumb")]:
+              for i in range(1,4):
+                MAP[f"{side}Hand{finger}{i}"] = f"{target}_{i:02d}_{suffix}"
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=CHARACTER)
+          target_arms = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+          if len(target_arms) != 1: raise RuntimeError(f"Expected one target armature, found {len(target_arms)}")
+          target = target_arms[0]
+          target_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not target_meshes: raise RuntimeError("Original character meshes were not imported")
+          bpy.ops.import_scene.gltf(filepath=MOTIONS)
+          source_arms = [o for o in bpy.context.scene.objects if o.type == "ARMATURE" and o != target]
+          if len(source_arms) != 1: raise RuntimeError(f"Expected one motion armature, found {len(source_arms)}")
+          source = source_arms[0]
+          src_names = set(source.data.bones.keys())
+          dst_names = set(target.data.bones.keys())
+          missing = [(s,d) for s,d in MAP.items() if "mixamorig:"+s not in src_names or d not in dst_names]
+          if missing: raise RuntimeError("Missing mapped bones: " + repr(missing))
+          pairs = [("mixamorig:"+s,d) for s,d in MAP.items()]
+          if len(pairs) < 50: raise RuntimeError(f"Only {len(pairs)} mapped bones; refusing export")
+          src_z = [b.head_local.z for b in source.data.bones]
+          dst_z = [b.head_local.z for b in target.data.bones]
+          ratio = (max(dst_z)-min(dst_z))/(max(src_z)-min(src_z))
+          print(f"Mapped {len(pairs)} bones; translation scale factor {ratio:.5f}")
+          source_actions = {a.name:a for a in bpy.data.actions}
+          wanted = [("Running_SmartRigArmature","run"),("Walking_SmartRigArmature","walk")]
+          scene = bpy.context.scene
+          for action_name, slug in wanted:
+            action = source_actions.get(action_name)
+            if action is None: raise RuntimeError("Missing motion action " + action_name)
+            source.animation_data_create()
+            source.animation_data.action = action
+            start, end = [int(round(v)) for v in action.frame_range]
+            scene.frame_start, scene.frame_end = start, end
+            target.animation_data_create()
+            target.animation_data.action = None
+            baked = bpy.data.actions.new("TF_Character_" + slug)
+            target.animation_data.action = baked
+            for frame in range(start, end+1):
+              scene.frame_set(frame)
+              bpy.context.view_layer.update()
+              for src_name, dst_name in pairs:
+                sb = source.pose.bones[src_name]
+                db = target.pose.bones[dst_name]
+                delta = source.data.bones[src_name].matrix_local.inverted() @ sb.matrix
+                delta.translation *= ratio
+                db.matrix = target.data.bones[dst_name].matrix_local @ delta
+              bpy.context.view_layer.update()
+              for _, dst_name in pairs:
+                pb = target.pose.bones[dst_name]
+                pb.rotation_mode = "QUATERNION"
+                pb.keyframe_insert(data_path="location", frame=frame, group=dst_name)
+                pb.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=dst_name)
+                pb.keyframe_insert(data_path="scale", frame=frame, group=dst_name)
+            # Remove all imported motion-source objects before exporting the original character only.
+            bpy.ops.object.select_all(action="DESELECT")
+            for obj in list(bpy.context.scene.objects):
+              if obj == source or obj.type == "MESH" and obj not in target_meshes:
+                bpy.data.objects.remove(obj, do_unlink=True)
+            bpy.ops.object.select_all(action="DESELECT")
+            target.select_set(True)
+            for obj in target_meshes: obj.select_set(True)
+            bpy.context.view_layer.objects.active = target
+            scene.frame_start, scene.frame_end = start, end
+            scene.frame_set(start)
+            bpy.context.view_layer.update()
+            start_pose = {name: target.pose.bones[name].matrix.copy() for _, name in pairs}
+            scene.frame_set(end)
+            bpy.context.view_layer.update()
+            motion_delta = max((target.pose.bones[name].matrix.translation - start_pose[name].translation).length
+                               for _, name in pairs)
+            if motion_delta < 0.001:
+              raise RuntimeError(f"{slug} clip appears static; refusing export")
+            scene.frame_set(start)
+            # The source GLB contains several original actions. Remove every action except
+            # the baked target action so the exported file contains only this requested clip.
+            for old_action in list(bpy.data.actions):
+              if old_action != baked:
+                bpy.data.actions.remove(old_action)
+            target.animation_data.action = baked
+            dest = os.path.join(OUT, f"TF_char_main_{slug}.glb")
+            bpy.ops.export_scene.gltf(filepath=dest, export_format="GLB", use_selection=True,
+                                      export_animations=True, export_nla_strips=False,
+                                      export_current_frame=False)
+            # Validate the actual GLB payload: one clip only, and every animated node belongs
+            # to the original character's skin joints.
+            import struct, json
+            with open(dest, "rb") as glb:
+              header = glb.read(12)
+              if header[:4] != b"glTF": raise RuntimeError("Invalid GLB header")
+              chunk_len = struct.unpack("<I", glb.read(4))[0]
+              chunk_type = glb.read(4)
+              if chunk_type != b"JSON": raise RuntimeError("Missing GLB JSON chunk")
+              doc = json.loads(glb.read(chunk_len).decode("utf-8"))
+            animations = doc.get("animations", [])
+            if len(animations) != 1:
+              raise RuntimeError(f"{slug} export has {len(animations)} animations, expected exactly one")
+            joints = {doc["nodes"][i].get("name") for skin in doc.get("skins", []) for i in skin.get("joints", [])}
+            animated_nodes = {doc["nodes"][ch["target"]["node"]].get("name")
+                              for anim in animations for ch in anim.get("channels", [])}
+            if not animated_nodes or not animated_nodes.issubset(joints):
+              raise RuntimeError(f"{slug} export contains non-character animation targets: {sorted(animated_nodes-joints)}")
+            print("VALIDATED_EXPORT", dest, "clip", animations[0].get("name"),
+                  "frames", start, end, "meshes", len(target_meshes),
+                  "animated_joints", len(animated_nodes), "motion_delta", round(motion_delta, 5))
+            # Reset scene for the next action: reimport source motion rig and re-use target geometry/rig.
+            if slug == "run":
+              # Keep baked run action but remove it from the active slot before baking walk.
+              target.animation_data.action = None
+              bpy.ops.import_scene.gltf(filepath=MOTIONS)
+              candidates = [o for o in bpy.context.scene.objects if o.type == "ARMATURE" and o != target]
+              source = candidates[-1]
+              for obj in list(bpy.context.scene.objects):
+                if obj.type == "MESH" and obj not in target_meshes:
+                  bpy.data.objects.remove(obj, do_unlink=True)
+              source_actions = {a.name:a for a in bpy.data.actions}
+          print("RETARGET_PREVIEW_COMPLETE")
+          PY
+          blender -b -t 2 --python-exit-code 1 --python /tmp/retarget.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-walk-run-retarget-preview
+          path: tf-character-retarget/*.glb
+          if-no-files-found: error
+          retention-days: 14
+
+# Trigger isolated retarget preview workflow.

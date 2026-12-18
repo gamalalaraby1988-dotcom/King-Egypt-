@@ -1,0 +1,74 @@
+name: Experimental TF Character BLEND Material Inspection
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/experimental-tf-char-blend-material-inspection.yml
+permissions:
+  contents: read
+jobs:
+  inspect-blend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Inspect original BLEND without saving changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tf-blend-inspection
+          cat > tf-blend-inspection/inspect.py <<'PY'
+          import bpy, os, json
+          src=os.path.abspath("assets/TF_char_main.blend")
+          if not os.path.isfile(src):
+              raise FileNotFoundError(src)
+          bpy.ops.wm.open_mainfile(filepath=src, load_ui=False)
+          report={"source":src,"objects":[],"materials":[],"images":[]}
+          for ob in bpy.data.objects:
+              if ob.type=="MESH":
+                  report["objects"].append({
+                    "object":ob.name,
+                    "vertices":len(ob.data.vertices),
+                    "polygons":len(ob.data.polygons),
+                    "material_slots":[s.material.name if s.material else None for s in ob.material_slots]
+                  })
+          for mat in bpy.data.materials:
+              entry={"material":mat.name,"use_nodes":mat.use_nodes,"images":[]}
+              if mat.use_nodes and mat.node_tree:
+                  for n in mat.node_tree.nodes:
+                      if n.type=="TEX_IMAGE" and n.image:
+                          im=n.image
+                          entry["images"].append({
+                            "node":n.name,"image":im.name,"source":im.source,
+                            "filepath":im.filepath,"packed":bool(im.packed_file or im.packed_files),
+                            "size":list(im.size)
+                          })
+              report["materials"].append(entry)
+          for im in bpy.data.images:
+              report["images"].append({
+                "image":im.name,"source":im.source,"filepath":im.filepath,
+                "packed":bool(im.packed_file or im.packed_files),
+                "size":list(im.size),"has_data":bool(im.has_data)
+              })
+          with open("tf-blend-inspection/report.json","w") as f: json.dump(report,f,indent=2)
+          with open("tf-blend-inspection/report.txt","w") as f:
+              f.write("MESH OBJECTS\n")
+              for ob in report["objects"]: f.write(json.dumps(ob,ensure_ascii=False)+"\n")
+              f.write("\nMATERIALS AND IMAGE LINKS\n")
+              for m in report["materials"]: f.write(json.dumps(m,ensure_ascii=False)+"\n")
+              f.write("\nALL IMAGES\n")
+              for im in report["images"]: f.write(json.dumps(im,ensure_ascii=False)+"\n")
+          print(open("tf-blend-inspection/report.txt").read())
+          PY
+          blender -b -t 2 --python-exit-code 1 --python tf-blend-inspection/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-character-blend-material-inspection
+          path: tf-blend-inspection/
+          if-no-files-found: error
+          retention-days: 14

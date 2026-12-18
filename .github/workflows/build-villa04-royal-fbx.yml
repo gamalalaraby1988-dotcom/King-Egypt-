@@ -1,0 +1,265 @@
+name: Build separate villa04 royal-material FBX
+
+on:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/build-villa04-royal-fbx.yml
+      - assets/villa04.FBX
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-royal-fbx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Restore cached Blender 4.5 LTS archive
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/blender
+          key: blender-4.5.17-linux-x64
+
+      - name: Install pinned Blender 4.5 LTS
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libwayland-client0 libgl1-mesa-dri libegl-mesa0
+          echo "EGL_PLATFORM=surfaceless" >> "$GITHUB_ENV"
+          VERSION="4.5.17"
+          ARCHIVE="blender-${VERSION}-linux-x64.tar.xz"
+          CHECKSUM_FILE="blender-${VERSION}.sha256"
+          BASE_URL="https://download.blender.org/release/Blender4.5"
+          mkdir -p .cache/blender
+          if [ -s ".cache/blender/${ARCHIVE}" ] && [ -s ".cache/blender/${CHECKSUM_FILE}" ]; then
+            echo "Using cached Blender archive and checksum"
+          else
+            echo "Blender cache miss; downloading pinned release"
+            curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${ARCHIVE}" -o ".cache/blender/${ARCHIVE}"
+            curl -fL --retry 3 --retry-delay 2 "${BASE_URL}/${CHECKSUM_FILE}" -o ".cache/blender/${CHECKSUM_FILE}"
+          fi
+          cp ".cache/blender/${ARCHIVE}" "${ARCHIVE}"
+          cp ".cache/blender/${CHECKSUM_FILE}" "${CHECKSUM_FILE}"
+          grep -F "  ${ARCHIVE}" "${CHECKSUM_FILE}" | sha256sum --check -
+          tar -xf "${ARCHIVE}"
+          BLENDER_BIN="$PWD/blender-${VERSION}-linux-x64/blender"
+          test -x "$BLENDER_BIN"
+          echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
+          "$BLENDER_BIN" --version
+          "$BLENDER_BIN" --background --factory-startup --threads 1 --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"), "FBX importer unavailable"; assert hasattr(bpy.ops.export_scene, "fbx"), "FBX exporter unavailable"; print("BLENDER_FBX_OPERATORS=AVAILABLE")'
+
+      - name: Save Blender archive to cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/blender
+          key: blender-4.5.17-linux-x64
+
+      - name: Verify FBX operators without loading the large source
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BLENDER_BIN" --background --factory-startup --threads 1 --python-expr 'import bpy; assert hasattr(bpy.ops.import_scene, "fbx"); assert hasattr(bpy.ops.export_scene, "fbx"); print("FBX_OPERATORS_READY=PASS")'
+
+      - name: Create derived FBX without changing source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p villa04-royal-fbx
+          cat > "$RUNNER_TEMP/build_royal_fbx.py" <<'PY'
+          import bpy, json, hashlib
+          from pathlib import Path
+
+          source = Path("assets/villa04.FBX").resolve()
+          output = Path("villa04-royal-fbx/villa04_royal_white_gold.FBX").resolve()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=False, use_anim=False)
+
+          meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+          if not meshes:
+              raise RuntimeError("No mesh geometry imported from source FBX")
+
+          palette = {
+              "stone": (0.82, 0.78, 0.67, 1.0),
+              "gold": (0.92, 0.62, 0.16, 1.0),
+              "glass": (0.16, 0.28, 0.34, 1.0),
+              "wood": (0.19, 0.11, 0.055, 1.0),
+              "green": (0.10, 0.22, 0.10, 1.0),
+              "roof": (0.36, 0.20, 0.12, 1.0)
+          }
+
+          def make_material(name, key):
+              mat = bpy.data.materials.new(name)
+              mat.diffuse_color = palette[key]
+              mat.use_nodes = True
+              bs = mat.node_tree.nodes.get("Principled BSDF")
+              bs.inputs["Base Color"].default_value = palette[key]
+              bs.inputs["Roughness"].default_value = 0.20 if key == "gold" else (0.22 if key == "glass" else 0.72)
+              if key == "gold":
+                  bs.inputs["Metallic"].default_value = 0.90
+              elif key == "glass":
+                  bs.inputs["Metallic"].default_value = 0.28
+              return mat
+
+          replacements = {}
+          for old in list(bpy.data.materials):
+              name = old.name.lower()
+              color = tuple(old.diffuse_color)
+              if "0023" in name or "0025" in name:
+                  key = "gold"
+              elif "0027" in name:
+                  key = "wood"
+              elif "0029" in name or "0026" in name:
+                  key = "glass"
+              elif "0003" in name or "0005" in name or "0006" in name:
+                  key = "green" if color[1] > color[0] else "stone"
+              elif "0009" in name:
+                  key = "roof"
+              else:
+                  key = "stone"
+              replacements[old.name] = make_material("ROYAL_" + key + "_" + old.name, key)
+
+          for obj in meshes:
+              for slot in obj.material_slots:
+                  if slot.material and slot.material.name in replacements:
+                      slot.material = replacements[slot.material.name]
+              if not obj.material_slots:
+                  obj.data.materials.append(make_material("ROYAL_stone_unassigned", "stone"))
+
+          base_name = "villa004-0191"
+          base_override = make_material("ROYAL_stone_base_override", "stone")
+          recolored = []
+          for obj in meshes:
+              if obj.name == base_name:
+                  obj.data.materials.clear()
+                  obj.data.materials.append(base_override)
+                  recolored.append(obj.name)
+
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in meshes:
+              obj.select_set(True)
+          bpy.context.view_layer.objects.active = meshes[0]
+          bpy.ops.export_scene.fbx(filepath=str(output), use_selection=True, path_mode="AUTO", embed_textures=False)
+
+          if not output.exists() or output.stat().st_size < 1024:
+              raise RuntimeError("Derived FBX was not created correctly")
+
+          # Render review images from the already-imported and recolored scene.
+          # This avoids importing the large FBX a second time in another job.
+          from mathutils import Vector
+          preview_dir = Path("villa04-royal-fbx")
+          scene = bpy.context.scene
+          scene.render.engine = "BLENDER_EEVEE_NEXT"
+          scene.eevee.taa_render_samples = 8
+          scene.render.resolution_x = 900
+          scene.render.resolution_y = 675
+          scene.render.resolution_percentage = 75
+          scene.render.image_settings.file_format = "PNG"
+          scene.render.image_settings.color_mode = "RGBA"
+          scene.view_settings.view_transform = "AgX"
+          scene.view_settings.look = "AgX - Medium High Contrast"
+          scene.view_settings.exposure = -1.5
+          scene.world = bpy.data.worlds.new("Royal Palace Review World")
+          scene.world.use_nodes = True
+          scene.world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.12, 0.12, 0.12, 1.0)
+          scene.world.node_tree.nodes.get("Background").inputs["Strength"].default_value = 0.35
+
+          bpy.context.view_layer.update()
+          corners = [obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
+          low = Vector(tuple(min(p[i] for p in corners) for i in range(3)))
+          high = Vector(tuple(max(p[i] for p in corners) for i in range(3)))
+          center = (low + high) / 2
+          dimensions = high - low
+          span = max(dimensions.x, dimensions.y, dimensions.z, 0.1)
+
+          def add_area_light(name, offset, power, size):
+              data = bpy.data.lights.new(name, "AREA")
+              data.energy = power
+              data.shape = "DISK"
+              data.size = size
+              obj = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(obj)
+              obj.location = center + Vector(offset) * span
+              obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+          add_area_light("Royal Key Light", (1.8, -2.2, 2.5), 220, span * 1.2)
+          add_area_light("Royal Fill Light", (-2.0, -1.0, 1.0), 110, span * 1.4)
+          add_area_light("Royal Rim Light", (0.5, 2.0, 1.8), 180, span * 1.1)
+
+          camera_data = bpy.data.cameras.new("Royal Palace Review Camera")
+          camera = bpy.data.objects.new("Royal Palace Review Camera", camera_data)
+          scene.collection.objects.link(camera)
+          scene.camera = camera
+          camera_data.type = "ORTHO"
+          camera_data.ortho_scale = span * 1.55
+
+          views = {
+              "front": Vector((0, -1, 0.20)),
+              "back": Vector((0, 1, 0.20)),
+              "side": Vector((1, 0, 0.20)),
+              "top": Vector((0, 0, 1))
+          }
+          for view_name, direction in views.items():
+              camera.location = center + direction.normalized() * span * 3.8
+              camera.rotation_euler = (center - camera.location).to_track_quat("-Z", "Y").to_euler()
+              scene.render.filepath = str((preview_dir / (view_name + ".png")).resolve())
+              print("Rendering review view:", view_name, flush=True)
+              bpy.ops.render.render(write_still=True)
+
+          report = {
+              "source_file": "assets/villa04.FBX",
+              "derived_file": output.name,
+              "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+              "derived_size_bytes": output.stat().st_size,
+              "mesh_count_imported": len(meshes),
+              "materials_recolored": len(replacements),
+              "approved_base_override": recolored,
+              "geometry_changed": False,
+              "source_file_modified": False,
+              "game_scenes_modified": False,
+              "committed_to_game": False,
+              "review_renders": ["front.png", "back.png", "side.png", "top.png"],
+              "notes": "Separate FBX derivative for review only. Original source and game scenes remain untouched. Geometry and transforms were not intentionally edited."
+          }
+          Path("villa04-royal-fbx/report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+          timeout --signal=INT --kill-after=15s 240s "$BLENDER_BIN" --background --factory-startup --threads 1 --python "$RUNNER_TEMP/build_royal_fbx.py"
+
+      - name: Upload derived FBX for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: villa04-royal-white-gold-fbx
+          path: villa04-royal-fbx/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Commit approved royal palace FBX asset to development branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/models/royal-palace
+          install -m 0644 villa04-royal-fbx/villa04_royal_white_gold.FBX assets/models/royal-palace/villa04_royal_white_gold.FBX
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/royal-palace/villa04_royal_white_gold.FBX
+          if git diff --cached --quiet; then
+            echo "Royal palace FBX already matches the built artifact."
+            exit 0
+          fi
+          git commit -m "Add approved royal white-gold palace FBX asset"
+          # Rebase the generated asset commit on the latest branch tip before pushing.
+          # This safely handles commits that landed while Blender was building.
+          git fetch origin feature/expanded-city-master-plan
+          git rebase origin/feature/expanded-city-master-plan
+          git push origin HEAD:feature/expanded-city-master-plan

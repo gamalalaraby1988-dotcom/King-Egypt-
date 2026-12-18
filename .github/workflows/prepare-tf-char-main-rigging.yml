@@ -1,0 +1,80 @@
+name: Prepare TF Char Main Rigging Readiness
+on:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/prepare-tf-char-main-rigging.yml
+      - .github/actions/setup-blender/action.yml
+      - assets/TF_char_main.fbx
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rigging-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender and inspection dependencies
+        uses: ./.github/actions/setup-blender
+      - name: Analyze source and prepare a separate rigging workspace
+        run: |
+          set -euo pipefail
+          mkdir -p tf-char-rig-prep
+          blender -b -t 2 --python-exit-code 1 --python-expr '
+          import bpy, os, json
+          from mathutils import Vector
+          src=os.path.abspath("assets/TF_char_main.fbx")
+          if not os.path.isfile(src): raise RuntimeError("Missing source FBX")
+          bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+          bpy.ops.preferences.addon_enable(module="io_scene_fbx")
+          bpy.ops.import_scene.fbx(filepath=src)
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          if not meshes: raise RuntimeError("No mesh imported")
+          bpy.context.view_layer.update()
+          pts=[o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+          lo=Vector(tuple(min(p[i] for p in pts) for i in range(3)))
+          hi=Vector(tuple(max(p[i] for p in pts) for i in range(3)))
+          dims=hi-lo
+          report={
+            "source":"assets/TF_char_main.fbx",
+            "source_modified":False,
+            "mesh_objects":len(meshes),
+            "dimensions":{k:round(v,6) for k,v in zip(("x","y","z"),dims)},
+            "mesh_details":[],
+            "existing_armatures":[o.name for o in bpy.context.scene.objects if o.type=="ARMATURE"],
+            "existing_animation_actions":[a.name for a in bpy.data.actions],
+            "rigging_readiness":"needs bone placement and skin-weight validation; no automatic rig was applied"
+          }
+          for o in meshes:
+            report["mesh_details"].append({
+              "name":o.name,
+              "vertices":len(o.data.vertices),
+              "polygons":len(o.data.polygons),
+              "materials":[m.name if m else None for m in o.data.materials],
+              "vertex_groups":[g.name for g in o.vertex_groups],
+              "parent":o.parent.name if o.parent else None,
+              "dimensions_world":[round(v,6) for v in o.dimensions],
+              "location":[round(v,6) for v in o.location],
+              "rotation_euler":[round(v,6) for v in o.rotation_euler],
+              "scale":[round(v,6) for v in o.scale]
+            })
+          with open("tf-char-rig-prep/rigging-readiness.json","w") as f: json.dump(report,f,indent=2)
+          with open("tf-char-rig-prep/rigging-readiness.txt","w") as f:
+            f.write("TF_char_main — Rigging readiness\n")
+            f.write("Source FBX was imported for analysis only; original assets were not modified.\n")
+            f.write("Meshes: %d\n" % len(meshes))
+            f.write("Dimensions XYZ: %s\n" % ", ".join("%.5f" % v for v in dims))
+            f.write("Existing armatures: %s\n" % (", ".join(report["existing_armatures"]) or "None"))
+            f.write("Existing actions: %s\n" % (", ".join(report["existing_animation_actions"]) or "None"))
+            f.write("No bones, weights, or animations have been added. This is a safe rigging workspace checkpoint.\n")
+          bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("tf-char-rig-prep/TF_char_main_rigging_workspace.blend"))
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-main-rigging-preparation
+          path: tf-char-rig-prep/
+          if-no-files-found: error
+          retention-days: 14

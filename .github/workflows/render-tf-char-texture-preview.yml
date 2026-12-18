@@ -1,0 +1,243 @@
+name: Render TF Character Original Texture Preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - .github/workflows/render-tf-char-texture-preview.yml
+      - assets/TF_char_Textures.7z
+      - assets/TF_char_Textures 2.7z
+      - assets/TF_char_main.obj
+permissions:
+  contents: read
+jobs:
+  render-textured-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Prepare isolated texture package and material library
+        run: |
+          set -euo pipefail
+          mkdir -p texture-preview/source
+          7z t "assets/TF_char_Textures.7z"
+          7z t "assets/TF_char_Textures 2.7z"
+          7z x "assets/TF_char_Textures.7z" -otexture-preview/a1 -y >/dev/null
+          7z x "assets/TF_char_Textures 2.7z" -otexture-preview/a2 -y >/dev/null
+          cp assets/TF_char_main.obj texture-preview/source/TF_char_main.obj
+          mkdir -p texture-preview/source/textures
+          cp texture-preview/a1/TF_char_Textures/lowerbody_color.png texture-preview/source/textures/
+          cp texture-preview/a1/TF_char_Textures/lowerbody_normal.png texture-preview/source/textures/
+          cp texture-preview/a1/TF_char_Textures/shirt_fn_alpha.png texture-preview/source/textures/
+          cp texture-preview/a1/TF_char_Textures/shirt_fn_color.png texture-preview/source/textures/
+          cp texture-preview/a1/TF_char_Textures/shirt_normal.png texture-preview/source/textures/
+          cp texture-preview/a1/TF_char_Textures/hair_normal.png texture-preview/source/textures/
+          cp "texture-preview/a2/TF_char_Textures 2/bag_low-color.png" texture-preview/source/textures/
+          cp "texture-preview/a2/TF_char_Textures 2/bag_low-normal.png" texture-preview/source/textures/
+          cp "texture-preview/a2/TF_char_Textures 2/body_low-color_.png" texture-preview/source/textures/
+          cp "texture-preview/a2/TF_char_Textures 2/body_normal_.png" texture-preview/source/textures/
+          cp "texture-preview/a2/TF_char_Textures 2/eye_color.jpg" texture-preview/source/textures/
+          cp "texture-preview/a2/TF_char_Textures 2/hair_color.png" texture-preview/source/textures/
+          cat > texture-preview/source/TF_char_main.mtl <<'MTL'
+          newmtl boot
+          Ka 0.12 0.12 0.12
+          Kd 0.28 0.25 0.22
+          Ks 0.18 0.18 0.18
+          Ns 24
+
+          newmtl pant
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.12 0.12 0.12
+          Ns 18
+          map_Kd textures/lowerbody_color.png
+          bump -bm 0.35 textures/lowerbody_normal.png
+
+          newmtl Skirt
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.12 0.12 0.12
+          Ns 18
+          map_Kd textures/lowerbody_color.png
+          bump -bm 0.35 textures/lowerbody_normal.png
+
+          newmtl body_
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.08 0.08 0.08
+          Ns 12
+          map_Kd textures/body_low-color_.png
+          bump -bm 0.3 textures/body_normal_.png
+
+          newmtl eye
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.35 0.35 0.35
+          Ns 64
+          map_Kd textures/eye_color.jpg
+
+          newmtl Hair_main
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.16 0.16 0.16
+          Ns 20
+          map_Kd textures/hair_color.png
+          bump -bm 0.25 textures/hair_normal.png
+
+          newmtl Fishnet
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.1 0.1 0.1
+          Ns 16
+          map_Kd textures/shirt_fn_color.png
+          map_d textures/shirt_fn_alpha.png
+          bump -bm 0.3 textures/shirt_normal.png
+
+          newmtl bag
+          Ka 1 1 1
+          Kd 1 1 1
+          Ks 0.12 0.12 0.12
+          Ns 18
+          map_Kd textures/bag_low-color.png
+          bump -bm 0.3 textures/bag_low-normal.png
+          MTL
+          cat > texture-preview/render.py <<'PY'
+          import bpy, math, os
+          from mathutils import Vector
+          from pathlib import Path
+          root=Path(__file__).parent
+          obj=root/'source'/'TF_char_main.obj'
+          # Clear scene
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
+          # Import OBJ using the operator available in this Blender build
+          if hasattr(bpy.ops.wm, 'obj_import'):
+              bpy.ops.wm.obj_import(filepath=str(obj))
+          else:
+              bpy.ops.import_scene.obj(filepath=str(obj), use_image_search=True)
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          if not meshes:
+              raise RuntimeError('OBJ import produced no mesh objects')
+          # Rebuild each material from the staged MTL texture assignments
+          def image(name):
+              return bpy.data.images.load(str(root/'source'/'textures'/name), check_existing=True)
+          specs={
+            'pant':('lowerbody_color.png','lowerbody_normal.png',None),
+            'Skirt':('lowerbody_color.png','lowerbody_normal.png',None),
+            'body_':('body_low-color_.png','body_normal_.png',None),
+            'eye':('eye_color.jpg',None,None),
+            'Hair_main':('hair_color.png','hair_normal.png',None),
+            'Fishnet':('shirt_fn_color.png','shirt_normal.png','shirt_fn_alpha.png'),
+            'bag':('bag_low-color.png','bag_low-normal.png',None),
+          }
+          for name,(color,normal,alpha) in specs.items():
+              mat=bpy.data.materials.get(name) or bpy.data.materials.new(name)
+              mat.use_nodes=True
+              nodes=mat.node_tree.nodes; links=mat.node_tree.links
+              bs=next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
+              tex=nodes.new('ShaderNodeTexImage'); tex.image=image(color); links.new(tex.outputs['Color'],bs.inputs['Base Color'])
+              if normal:
+                  nt=nodes.new('ShaderNodeTexImage'); nt.image=image(normal); nt.image.colorspace_settings.name='Non-Color'
+                  bump=nodes.new('ShaderNodeNormalMap'); links.new(nt.outputs['Color'],bump.inputs['Color']); links.new(bump.outputs['Normal'],bs.inputs['Normal'])
+              if alpha:
+                  at=nodes.new('ShaderNodeTexImage'); at.image=image(alpha); at.image.colorspace_settings.name='Non-Color'
+                  links.new(at.outputs['Color'],bs.inputs['Alpha'])
+                  mat.surface_render_method='DITHERED'
+              bs.inputs['Roughness'].default_value=0.72
+              for o in meshes:
+                  for slot in o.material_slots:
+                      if slot.material and slot.material.name==name:
+                          slot.material=mat
+          # Optional colorway preview: recolor clothing while preserving texture detail.
+          variant=os.environ.get('TF_COLORWAY','original').lower()
+          palettes={
+            'red': (0.62,0.035,0.055,1.0),
+            'yellow': (0.92,0.55,0.015,1.0),
+          }
+          shoe_palettes={
+            'red': (0.48,0.025,0.04,1.0),
+            'yellow': (0.85,0.48,0.02,1.0),
+          }
+          if variant in palettes:
+              tint=palettes[variant]
+              for name in ('pant','Skirt','Fishnet'):
+                  mat=bpy.data.materials.get(name)
+                  if not mat or not mat.use_nodes: continue
+                  nodes=mat.node_tree.nodes; links=mat.node_tree.links
+                  bs=next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
+                  image_node=next((n for n in nodes if n.type=='TEX_IMAGE' and n.image),None)
+                  if image_node:
+                      mix=nodes.new('ShaderNodeMixRGB'); mix.blend_type='MULTIPLY'; mix.inputs[0].default_value=1.0; mix.inputs[2].default_value=tint
+                      links.new(image_node.outputs['Color'],mix.inputs[1])
+                      for link in list(bs.inputs['Base Color'].links): links.remove(link)
+                      links.new(mix.outputs['Color'],bs.inputs['Base Color'])
+              boot=bpy.data.materials.get('boot')
+              if boot:
+                  boot.use_nodes=True
+                  bs=next(n for n in boot.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+                  bs.inputs['Base Color'].default_value=shoe_palettes[variant]
+          # Set a neutral studio presentation and frame all geometry
+          scene=bpy.context.scene
+          scene.render.engine='BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_EEVEE'
+          scene.render.resolution_x=1200; scene.render.resolution_y=1200; scene.render.resolution_percentage=100
+          scene.render.image_settings.file_format='PNG'
+          scene.render.filepath=str(root/os.environ.get('TF_OUTPUT','tf-char-textured-preview.png'))
+          scene.world.color=(0.12,0.12,0.12)
+          # Bounds and center
+          pts=[]
+          for o in meshes:
+              for c in o.bound_box: pts.append(o.matrix_world @ Vector(c))
+          lo=Vector((min(p.x for p in pts),min(p.y for p in pts),min(p.z for p in pts)))
+          hi=Vector((max(p.x for p in pts),max(p.y for p in pts),max(p.z for p in pts)))
+          center=(lo+hi)/2; size=max((hi-lo).length,1.0)
+          def aim(o,p): o.rotation_euler=(Vector(p)-o.location).to_track_quat('-Z','Y').to_euler()
+          bpy.ops.object.camera_add(location=center+Vector((size*1.8,-size*2.8,size*0.25)))
+          cam=bpy.context.object; aim(cam,center); cam.data.type='ORTHO'; cam.data.ortho_scale=size*1.35; scene.camera=cam
+          def light(loc,power,size_l):
+              bpy.ops.object.light_add(type='AREA',location=center+Vector(loc)*size)
+              l=bpy.context.object; l.data.energy=power; l.data.shape='DISK'; l.data.size=size_l*size; aim(l,center)
+          light((1,-1,2),520,1.5); light((-1,-0.5,0.7),260,1.3); light((0,1,1),380,1.1)
+          scene.render.image_settings.color_mode='RGBA'
+          scene.view_settings.view_transform='Standard'
+          scene.view_settings.look='Medium High Contrast'
+          scene.view_settings.exposure=-1.0
+          scene.view_settings.gamma=1.0
+          bpy.ops.render.render(write_still=True)
+          print('Rendered meshes:',len(meshes),'materials:',sorted(specs))
+          PY
+      - name: Render preview with original supplied maps
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python texture-preview/render.py
+          test -s texture-preview/tf-char-textured-preview.png
+          TF_COLORWAY=red TF_OUTPUT=tf-char-red-preview.png blender -b -t 2 --python texture-preview/render.py
+          test -s texture-preview/tf-char-red-preview.png
+          TF_COLORWAY=yellow TF_OUTPUT=tf-char-yellow-preview.png blender -b -t 2 --python texture-preview/render.py
+          test -s texture-preview/tf-char-yellow-preview.png
+          cp texture-preview/source/TF_char_main.mtl texture-preview/TF_char_main.preview.mtl
+          cat > texture-preview/README.txt <<'EOF'
+          Experimental preview only. Original color is preserved; red and yellow are additional recolor previews. Original OBJ/FBX and both source 7z archives are unchanged.
+          Material-to-map assignments are provisional, inferred from OBJ material names and texture filenames.
+          Inspect the preview before any permanent material integration.
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-original-texture-preview
+          path: |
+            texture-preview/tf-char-textured-preview.png
+            texture-preview/tf-char-red-preview.png
+            texture-preview/tf-char-yellow-preview.png
+            texture-preview/TF_char_main.preview.mtl
+            texture-preview/README.txt
+          if-no-files-found: error
+          retention-days: 14
+
+# Preview workflow revision: soften studio lights and reduce overexposure.

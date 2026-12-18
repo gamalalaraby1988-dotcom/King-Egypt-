@@ -1,0 +1,65 @@
+name: Inspect Horus Man Guitar Geometry
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/expanded-city-master-plan]
+    paths:
+      - ".github/workflows/inspect-horus-man-guitar-geometry.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+      - name: Setup Blender
+        uses: ./.github/actions/setup-blender
+      - name: Split loose geometry for inspection only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p horus-guitar-inspection/output
+          cat > horus-guitar-inspection/inspect.py <<'PY'
+          import bpy, os, json
+          from mathutils import Vector
+          bpy.ops.import_scene.gltf(filepath=os.path.abspath("assets/Horus Man.glb"))
+          body=next((o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.casefold()=="guitarist"),None)
+          if body is None: raise RuntimeError("GUITARIST_MESH_MISSING")
+          work=body.copy(); work.data=body.data.copy()
+          bpy.context.scene.collection.objects.link(work)
+          work.name="INSPECTION_ONLY_LOOSE_PARTS"
+          bpy.ops.object.select_all(action="DESELECT")
+          work.select_set(True); bpy.context.view_layer.objects.active=work
+          bpy.ops.object.mode_set(mode="EDIT")
+          bpy.ops.mesh.select_all(action="SELECT")
+          bpy.ops.mesh.separate(type="LOOSE")
+          bpy.ops.object.mode_set(mode="OBJECT")
+          parts=[o for o in bpy.context.scene.objects if o.type=="MESH" and o.name.startswith("INSPECTION_ONLY_LOOSE_PARTS")]
+          rows=[]
+          for i,o in enumerate(parts):
+              pts=[o.matrix_world @ Vector(c) for c in o.bound_box]
+              lo=[min(p[k] for p in pts) for k in range(3)]
+              hi=[max(p[k] for p in pts) for k in range(3)]
+              rows.append({"object":o.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),
+                "bounds_min":[round(x,5) for x in lo],"bounds_max":[round(x,5) for x in hi],
+                "center":[round((lo[k]+hi[k])/2,5) for k in range(3)],
+                "dimensions":[round(hi[k]-lo[k],5) for k in range(3)],
+                "material_slots":[m.name if m else None for m in o.data.materials]})
+          rows.sort(key=lambda x:x["vertices"],reverse=True)
+          report={"source":"assets/Horus Man.glb","source_modified":False,
+            "original_mesh_vertices":len(body.data.vertices),"original_material_slots":[m.name if m else None for m in body.data.materials],
+            "loose_component_count":len(rows),"components":rows,
+            "status":"GEOMETRY_COMPONENTS_INSPECTED_NO_SOURCE_CHANGES"}
+          with open("horus-guitar-inspection/output/components.json","w") as f: json.dump(report,f,indent=2)
+          print("HORUS_GUITAR_COMPONENT_REPORT:",json.dumps(report))
+          PY
+          blender -b -t 2 --python-exit-code 1 --python horus-guitar-inspection/inspect.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horus-man-guitar-geometry-inspection
+          path: horus-guitar-inspection/output/
+          if-no-files-found: error
+          retention-days: 14

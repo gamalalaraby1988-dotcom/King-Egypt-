@@ -1,0 +1,129 @@
+name: Inspect Blender animations and materials
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/expanded-city-master-plan
+    paths:
+      - .github/workflows/inspect-blender-animation-materials.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout development branch with Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: feature/expanded-city-master-plan
+          lfs: true
+
+      - name: Install Blender runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils libegl1 libgl1 libxkbcommon0 libwayland-client0
+          mkdir -p ~/.cache/blender "$RUNNER_TEMP/blender-install"
+          ARCHIVE="$HOME/.cache/blender/blender-4.5.17-linux-x64.tar.xz"
+          if [ ! -s "$ARCHIVE" ]; then
+            curl -fL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz -o "$ARCHIVE"
+          fi
+          tar -xJf "$ARCHIVE" -C "$RUNNER_TEMP/blender-install"
+          BLENDER_DIR="$(find "$RUNNER_TEMP/blender-install" -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"
+          echo "$BLENDER_DIR" > "$RUNNER_TEMP/blender_dir.txt"
+
+      - name: Extract FBX and texture candidates to temporary workspace
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, pathlib, os
+          archive = pathlib.Path("assets/Blender.zip")
+          target = pathlib.Path(os.environ["RUNNER_TEMP"]) / "animation_material_source"
+          target.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              items = [i for i in z.infolist() if not i.is_dir() and pathlib.PurePosixPath(i.filename).suffix.lower() in {".fbx",".bmp",".png",".jpg",".jpeg",".tga",".tif",".tiff"}]
+              fbxs = [i for i in items if pathlib.PurePosixPath(i.filename).suffix.lower() == ".fbx"]
+              if not fbxs:
+                  raise SystemExit("No FBX found in assets/Blender.zip")
+              for i in items:
+                  z.extract(i, target)
+              (target / "fbx_path.txt").write_text(str(target / fbxs[0].filename), encoding="utf-8")
+              print("Extracted FBX/texture files:", len(items))
+          PY
+
+      - name: Inspect animation curves and material texture connections
+        shell: bash
+        run: |
+          set -euo pipefail
+          BLENDER_DIR="$(cat "$RUNNER_TEMP/blender_dir.txt")"
+          FBX_PATH="$(cat "$RUNNER_TEMP/animation_material_source/fbx_path.txt")"
+          mkdir -p inspection-output
+          cat > "$RUNNER_TEMP/deep_inspect.py" <<'PY'
+          import bpy, json, sys, os
+          from pathlib import Path
+          args = sys.argv[sys.argv.index("--")+1:]
+          fbx = Path(args[0])
+          out = Path("inspection-output")
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.fbx(filepath=str(fbx))
+          result = {"fbx": fbx.name, "blender": bpy.app.version_string, "read_only": True,
+                    "actions": [], "armatures": [], "materials": [], "images": [], "mesh_materials": []}
+          for arm in [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]:
+              result["armatures"].append({"name": arm.name, "bone_count": len(arm.data.bones),
+                  "bones": [b.name for b in arm.data.bones]})
+          for action in bpy.data.actions:
+              a = {"name": action.name, "frame_range": list(action.frame_range), "fcurves": []}
+              for fc in action.fcurves:
+                  keys = [float(k.co.x) for k in fc.keyframe_points]
+                  a["fcurves"].append({"data_path": fc.data_path, "array_index": fc.array_index,
+                      "key_count": len(keys), "first_frame": min(keys) if keys else None,
+                      "last_frame": max(keys) if keys else None, "group": fc.group.name if fc.group else None})
+              result["actions"].append(a)
+          for mat in bpy.data.materials:
+              m = {"name": mat.name, "uses_nodes": mat.use_nodes, "base_color": list(mat.diffuse_color),
+                   "image_textures": [], "node_types": []}
+              if mat.use_nodes and mat.node_tree:
+                  for node in mat.node_tree.nodes:
+                      m["node_types"].append(node.type)
+                      if node.type == "TEX_IMAGE" and node.image:
+                          m["image_textures"].append({"image": node.image.name, "filepath": node.image.filepath,
+                              "packed": node.image.packed_file is not None})
+              result["materials"].append(m)
+          for img in bpy.data.images:
+              result["images"].append({"name": img.name, "filepath": img.filepath,
+                  "packed": img.packed_file is not None, "size": list(img.size)})
+          for obj in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+              result["mesh_materials"].append({"mesh": obj.name,
+                  "slots": [s.material.name if s.material else None for s in obj.material_slots]})
+          result["summary"] = {"actions": len(result["actions"]), "fcurves": sum(len(a["fcurves"]) for a in result["actions"]),
+              "armatures": len(result["armatures"]), "materials": len(result["materials"]),
+              "images": len(result["images"]), "meshes": len(result["mesh_materials"])}
+          (out / "animation-material-report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+          lines = ["# Animation and material inspection", "", f"- FBX: {fbx.name}", f"- Blender: {bpy.app.version_string}", "",
+                   "## Summary", "", *[f"- {k}: {v}" for k,v in result["summary"].items()], "", "## Animation actions", ""]
+          for a in result["actions"]:
+              lines.append(f"- **{a['name']}** — frames {a['frame_range']}, {len(a['fcurves'])} curves")
+          lines += ["", "## Materials and textures", ""]
+          for m in result["materials"]:
+              lines.append(f"- **{m['name']}** — base color {m['base_color']}; image textures: {m['image_textures']}")
+          lines += ["", "## Mesh material assignments", ""]
+          for m in result["mesh_materials"]:
+              lines.append(f"- {m['mesh']}: {m['slots']}")
+          lines += ["", "Read-only inspection. Original ZIP and game assets were not modified.", ""]
+          (out / "animation-material-report.md").write_text("\\n".join(lines), encoding="utf-8")
+          print(json.dumps(result["summary"], indent=2))
+          PY
+          "$BLENDER_DIR/blender" --background --factory-startup --python "$RUNNER_TEMP/deep_inspect.py" -- "$FBX_PATH"
+
+      - name: Upload detailed report
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-animation-material-inspection
+          path: inspection-output/
+          if-no-files-found: error
+          retention-days: 14
