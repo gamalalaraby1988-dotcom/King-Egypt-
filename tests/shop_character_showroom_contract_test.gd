@@ -44,9 +44,9 @@ func _run_contract() -> void:
 		_fail("no approved character assets were discovered")
 		return
 	for outfit_file in ["tf_character_black.glb", "tf_character_burgundy.glb", "tf_character_camel.glb"]:
-		var expected_path := "res://assets/models/characters/" + outfit_file
+		var expected_path: String = "res://assets/models/characters/" + str(outfit_file)
 		if not candidates.has(expected_path):
-			_fail("approved TF outfit missing from automatic showroom discovery: " + outfit_file)
+			_fail("approved TF outfit missing from automatic showroom discovery: " + str(outfit_file))
 			return
 	var showroom := packed.instantiate()
 	root.add_child(showroom)
