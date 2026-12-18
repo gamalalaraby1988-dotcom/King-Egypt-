@@ -1,0 +1,37 @@
+name: Build TF Char retargeted walk and run clips
+on:
+  push:
+    branches: [feature/tf-char-primary-player-integration]
+    paths:
+      - tools/retarget_tf_character.py
+      - .github/workflows/build-tf-char-retarget.yml
+      - assets/TF_char_main_original_textured-rigged.glb
+      - assets/Start Walking.fbx
+      - assets/Meshy_AI_TF_Char_Mixamo_Upload_20261210_animate.glb
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retarget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Restore cached Blender
+        uses: ./.github/actions/setup-blender
+      - name: Generate retargeted clips on TF Char
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender -b -t 2 --python-exit-code 1 --python tools/retarget_tf_character.py 2>&1 | tee /tmp/tf-retarget.log
+          grep -q 'TF_RETARGET_RESULT=' /tmp/tf-retarget.log
+          test -s tf-retarget-output/tf_character_retargeted_walk_run.glb
+          test -s tf-retarget-output/retarget-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tf-char-retargeted-walk-run
+          path: tf-retarget-output/
+          if-no-files-found: error
+          retention-days: 14
