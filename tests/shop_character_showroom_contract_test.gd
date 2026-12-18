@@ -1,4 +1,5 @@
 extends SceneTree
+# The showroom workflow downloads only its three required GLBs from Git LFS.
 
 const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
 
