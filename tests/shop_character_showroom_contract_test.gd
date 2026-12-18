@@ -1,5 +1,6 @@
 extends SceneTree
 # The showroom workflow downloads only its three required GLBs from Git LFS.
+# Diagnostic rerun: inspect generated GLB node hierarchy when rig validation fails.
 
 const ShopAssetDiscovery = preload("res://scripts/shop_asset_discovery.gd")
 
