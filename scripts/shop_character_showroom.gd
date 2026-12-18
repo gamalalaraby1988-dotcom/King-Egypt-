@@ -163,6 +163,7 @@ func select_character_for_preview(character_path: String) -> bool:
 	if character_root == null:
 		return false
 	if ShopAssetDiscovery.count_renderable_meshes(character_root) < 1 or not ShopAssetDiscovery.has_skeleton(character_root):
+		_debug_print_character_tree(character_root)
 		character_root.free()
 		character_root = null
 		push_warning("SHOP_SHOWROOM: rejected character candidate; a mesh and Skeleton3D are required: " + character_path)
@@ -224,3 +225,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var delta_x: float = float(event.position.x - _last_pointer.x)
 		character_root.rotate_y(delta_x * 0.008)
 		_last_pointer = event.position
+
+func _debug_print_character_tree(node: Node, depth: int = 0) -> void:
+	print("SHOP_SHOWROOM_NODE depth=", depth, " type=", node.get_class(), " name=", node.name)
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		print("SHOP_SHOWROOM_MESH name=", node.name, " mesh=", mesh_instance.mesh != null, " skeleton_path=", mesh_instance.skeleton)
+	for child in node.get_children():
+		_debug_print_character_tree(child, depth + 1)
