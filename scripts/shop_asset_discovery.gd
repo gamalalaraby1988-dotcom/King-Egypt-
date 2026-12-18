@@ -3,7 +3,8 @@ extends RefCounted
 const VEHICLE_MODEL_DIRECTORY := "res://assets/models"
 const VEHICLE_CANDIDATE_DIRECTORY := "res://assets/vehicles"
 const APPROVED_CHARACTER_PATH := "res://assets/TF_char_main_original_textured-rigged.glb"
-const CHARACTER_MODEL_DIRECTORY := "res://assets/characters"
+const CHARACTER_MODEL_DIRECTORY := "res://assets/models/characters"
+const LEGACY_CHARACTER_MODEL_DIRECTORY := "res://assets/characters"
 const SUPPORTED_MODEL_EXTENSIONS := ["glb", "gltf"]
 const VEHICLE_FILE_ID_OVERRIDES := {
 	"volkswagen-beetle-1963-classic-ivory.glb": "volkswagen_beetle_1963_ivory",
@@ -89,6 +90,8 @@ static func discover_character_assets(
 	if not approved_character_path.is_empty() and FileAccess.file_exists(approved_character_path):
 		discovered.append(approved_character_path)
 	_collect_supported_files(character_directory, discovered)
+	if character_directory != LEGACY_CHARACTER_MODEL_DIRECTORY:
+		_collect_supported_files(LEGACY_CHARACTER_MODEL_DIRECTORY, discovered)
 	discovered.sort()
 	var unique_paths: Array[String] = []
 	for path in discovered:
