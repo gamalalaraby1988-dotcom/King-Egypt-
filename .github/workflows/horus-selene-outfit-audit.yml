@@ -327,7 +327,7 @@ jobs:
           selected=[]
           for p in obj.data.polygons:
             c=p.center
-            if p.material_index==body_slot and abs(c.x)<=0.205 and 0.695<=c.z<=1.085:
+            if p.material_index==body_slot and abs(c.x)<=0.205 and 1.085<=c.z<=1.365:
               selected.append(p.index)
           if len(selected)<100: raise RuntimeError('Too few shirt candidate faces: %d'%len(selected))
           chosen=set(selected)
@@ -367,7 +367,7 @@ jobs:
             uvfaces.append([[float(uv[j].uv.x),float(uv[j].uv.y)] for j in p.loop_indices])
           with open('/tmp/selene-shirt-isolation-report.json','w') as f:
             json.dump({'mesh':obj.name,'material':'body','selected_face_count':len(selected),
-              'selection_rule':'body slot; abs(local X) <= 0.205; 0.695 <= local Z <= 1.085',
+              'selection_rule':'body slot; abs(local X) <= 0.205; 1.085 <= local Z <= 1.365',
               'uv_faces':uvfaces},f,indent=2)
           print('TEMP_SHIRT_FACES=%d; original FBX and textures were not modified.'%len(selected))
           PY
